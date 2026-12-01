@@ -9,8 +9,7 @@
     {
       "binding": "DB",
       "database_name": "personal-website",
-      // Replace after `npx wrangler d1 create personal-website`
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "23f2cad7-a188-445e-9534-7a77a804310b",
       "migrations_dir": "migrations"
     }
   ],
