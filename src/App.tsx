@@ -84,14 +84,21 @@ export default function App() {
   const onReady = useCallback(() => setWorldReady(true), [setWorldReady])
   const onTransitionEnd = useCallback((to: 'play' | 'title') => {
     const cur = useAppStore.getState().screen
-    if ((to === 'play' && cur === 'entering') || (to === 'title' && cur === 'leaving')) useAppStore.getState().setScreen(to)
+    const ok =
+      (to === 'play' && (cur === 'entering' || cur === 'boarding')) ||
+      (to === 'title' && (cur === 'leaving' || cur === 'boarding'))
+    if (ok) useAppStore.getState().setScreen(to)
   }, [])
+  const onBoardingAsk = useCallback(() => {
+    if (useAppStore.getState().screen === 'entering') useAppStore.getState().setScreen('boarding')
+  }, [])
+  const boardingChoice = useAppStore((s) => s.boardingChoice)
 
   // Safety net: if the world never reports the end of a fly-in/out (no WebGL, older world build), finish it anyway.
   useEffect(() => {
     if (screen !== 'entering' && screen !== 'leaving') return
     const to = screen === 'entering' ? 'play' : 'title'
-    const id = window.setTimeout(() => onTransitionEnd(to), 7000)
+    const id = window.setTimeout(() => onTransitionEnd(to), screen === 'entering' ? 20000 : 15000)
     return () => window.clearTimeout(id)
   }, [screen, onTransitionEnd])
   const lastSkip = useRef(skipNonce)
@@ -124,6 +131,8 @@ export default function App() {
           screen={screen}
           skipNonce={skipNonce}
           onTransitionEnd={onTransitionEnd}
+          onBoardingAsk={onBoardingAsk}
+          boardingChoice={boardingChoice}
         />
       </Suspense>
       </WorldBoundary>

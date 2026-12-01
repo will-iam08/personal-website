@@ -250,10 +250,17 @@ export interface WorldProps {
   skipNonce?: number
   /** v3: call once a fly-in ('play') or fly-out ('title') transition has finished (or was skipped). */
   onTransitionEnd?: (to: 'play' | 'title') => void
+  /** v4: shuttle has landed and the researcher is waiting for an answer; App sets screen 'boarding'. */
+  onBoardingAsk?: () => void
+  /** v4: the visitor's answer while screen === 'boarding' (null until chosen). 'yes' → fly to the lab then onTransitionEnd('play'); 'no' → shuttle leaves then onTransitionEnd('title'). */
+  boardingChoice?: BoardingChoice
 }
 
 /** v3 app screen state (see WorldProps.screen). */
-export type Screen = 'title' | 'entering' | 'play' | 'leaving'
+export type Screen = 'title' | 'entering' | 'boarding' | 'play' | 'leaving'
+
+/** v4: the visitor's answer to the researcher at the station. */
+export type BoardingChoice = 'yes' | 'no' | null
 
 /* ───────────────────────── API (Cloudflare Pages Functions + D1) ───────────────────────── */
 

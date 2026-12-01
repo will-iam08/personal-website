@@ -3,7 +3,7 @@
  * only Opus changes the shape. UI (Sonnet) and World (Carbon) both use this.
  */
 import { create } from 'zustand'
-import type { ChapterId, Floor, Locale, NpcDef, Screen, Sign, SiteStats, StationId, ViewMode } from '@/types/portfolio'
+import type { BoardingChoice, ChapterId, Floor, Locale, NpcDef, Screen, Sign, SiteStats, StationId, ViewMode } from '@/types/portfolio'
 
 export type ModalId = 'guestbook' | 'contact' | 'resume' | 'movie' | null
 export type { Screen }
@@ -13,6 +13,8 @@ export interface AppState {
   screen: Screen
   /** v3: bump to skip the running fly-in / fly-out. */
   skipNonce: number
+  /** v4: answer to the researcher during screen 'boarding'; reset to null whenever a new call starts. */
+  boardingChoice: BoardingChoice
   /** v2: selected hotbar slot (0-8). */
   hotbarSlot: number
   locale: Locale
@@ -39,6 +41,7 @@ export interface AppState {
 
   setScreen: (s: Screen) => void
   skipTransition: () => void
+  chooseBoarding: (c: Exclude<BoardingChoice, null>) => void
   setHotbarSlot: (i: number) => void
   setLocale: (l: Locale) => void
   toggleLocale: () => void
@@ -94,6 +97,7 @@ const isTouch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: 
 export const useAppStore = create<AppState>()((set, get) => ({
   screen: 'title',
   skipNonce: 0,
+  boardingChoice: null,
   hotbarSlot: 0,
   locale: initialLocale(),
   viewMode: 'first',
@@ -112,8 +116,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
   stats: null,
   apiOffline: false,
 
-  setScreen: (screen) => set({ screen }),
+  setScreen: (screen) => set(screen === 'entering' ? { screen, boardingChoice: null } : { screen }),
   skipTransition: () => set({ skipNonce: get().skipNonce + 1 }),
+  chooseBoarding: (boardingChoice) => set({ boardingChoice }),
   setHotbarSlot: (i) => set({ hotbarSlot: ((i % 9) + 9) % 9 }),
   setLocale: (locale) => {
     write(LOCALE_KEY, locale)
