@@ -18,6 +18,7 @@ import {
 import { StationOpening } from './opening/StationOpening'
 import { LabTowerAndStations } from './LabTowerAndStations'
 import { LabNpcs } from './LabNpcs'
+import { loadLabModel, type LabData } from './labModel'
 
 /** Imperative helper matching `src/state/world-events.ts` (`pw:world-teleport`). */
 export function requestWorldTeleport(target: StationId | ChapterId): void {
@@ -164,7 +165,6 @@ const AccessibleStationFallback: React.FC<
 export const World: React.FC<WorldProps> = ({
   content,
   locale,
-  viewMode,
   paused,
   signs,
   onFocusStation,
@@ -178,6 +178,7 @@ export const World: React.FC<WorldProps> = ({
   skipNonce = 0,
   onTransitionEnd,
   onBoardingAsk,
+  onCaption,
   boardingChoice = null,
 }) => {
   const screen: Screen = screenProp ?? (cinematic ? 'title' : 'play')
@@ -203,7 +204,18 @@ export const World: React.FC<WorldProps> = ({
     return () => mq.removeEventListener?.('change', onChange)
   }, [])
 
-  const layout = useMemo(() => computeWorldLayout(content), [content])
+  // optional authored lab (public/models/lab.glb); until/unless it loads the procedural lab is used
+  const [lab, setLab] = useState<LabData | null>(null)
+  useEffect(() => {
+    let alive = true
+    void loadLabModel().then((l) => {
+      if (alive && l) setLab(l)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  const layout = useMemo(() => computeWorldLayout(content, lab), [content, lab])
   const projectShowcase = useMemo(
     () =>
       createProjectShowcaseController(content, (nextIdx) => {
@@ -327,7 +339,7 @@ export const World: React.FC<WorldProps> = ({
       data-testid="voxel-world"
       data-floor={currentFloor}
       data-screen={screen}
-      data-view-mode={viewMode}
+      data-view-mode="first"
       data-paused={String(paused)}
       data-cinematic={String(screen !== 'play')}
       data-focused-station={focusedStation ?? ''}
@@ -368,8 +380,11 @@ export const World: React.FC<WorldProps> = ({
                 boardingChoice={boardingChoice}
                 reducedMotion={reducedMotion}
                 poseRef={playerPoseRef}
+                labBaked={!!lab}
+                labLights={lab?.lights}
                 onModelsReady={fireReadyOnce}
                 onBoardingAsk={onBoardingAsk}
+                onCaption={onCaption}
                 onTransitionEnd={onTransitionEnd}
               />
             </Suspense>
@@ -377,6 +392,7 @@ export const World: React.FC<WorldProps> = ({
             <group ref={raycastWorldRef}>
               <LabTowerAndStations
                 layout={layout}
+                lab={lab}
                 content={content}
                 projectShowcase={projectShowcase}
                 locale={locale}
@@ -396,6 +412,7 @@ export const World: React.FC<WorldProps> = ({
               reducedMotion={reducedMotion}
               poseRef={playerPoseRef}
               onNearNpc={onNearNpc}
+              npcPaths={lab?.npcPaths}
             />
             </Suspense>
 
@@ -404,7 +421,6 @@ export const World: React.FC<WorldProps> = ({
               screen={screen}
               skipNonce={skipNonce}
               reducedMotion={reducedMotion}
-              viewMode={viewMode}
               paused={paused}
               poseRef={playerPoseRef}
               camZRef={camZRef}

@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import type { Locale, NpcDef, PortfolioContent } from '@/types/portfolio'
 import { makePixelCanvasTexture } from './textures'
-import { LAB_Y, type PlayerPose } from './layout'
+import { LAB_SCALE, LAB_Y, type PlayerPose } from './layout'
 
 const FALLBACK_NPCS: NpcDef[] = [
   {
@@ -77,6 +77,17 @@ function getNpcPatrolConfig(npc: NpcDef, index: number): {
   speed: number
   coatHex: number
 } {
+  const c = getNpcPatrolConfigRaw(npc, index)
+  // v5: patrol paths are authored in lab units; the lab is LAB_SCALE bigger
+  return { ...c, path: c.path.map(([x, z]) => [x * LAB_SCALE, z * LAB_SCALE] as [number, number]), speed: c.speed * LAB_SCALE }
+}
+
+function getNpcPatrolConfigRaw(npc: NpcDef, index: number): {
+  path: Array<[number, number]>
+  follow: boolean
+  speed: number
+  coatHex: number
+} {
   const idLower = npc.id.toLowerCase()
   const nameUpper = npc.name.toUpperCase()
   if (npc.kind === 'dog' || idLower.includes('byte') || nameUpper.includes('BYTE')) {
@@ -138,6 +149,8 @@ interface LabNpcsProps {
   reducedMotion: boolean
   poseRef: React.MutableRefObject<PlayerPose>
   onNearNpc?: (npc: NpcDef | null) => void
+  /** authored patrol paths (world x,z relative to the lab, from lab.glb NPC_<id>_<n> empties); falls back to the procedural paths */
+  npcPaths?: Record<string, Array<[number, number]>>
 }
 
 export const LabNpcs: React.FC<LabNpcsProps> = ({
@@ -147,6 +160,7 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
   reducedMotion,
   poseRef,
   onNearNpc,
+  npcPaths,
 }) => {
   const holderRef = useRef<THREE.Group | null>(null)
   const tickRef = useRef<number>(0)
@@ -159,7 +173,7 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
     courier: useGLTF('/models/npc-courier.glb', false),
     pong: useGLTF('/models/npc-pongbot.glb', false),
     byte: useGLTF('/models/npc-byte.glb', false),
-    volt: useGLTF('/models/anim/researcher.glb', false),
+    volt: useGLTF('/models/researcher.glb', false),
   }
   const npcDefs = content.npcs && content.npcs.length > 0 ? content.npcs : FALLBACK_NPCS
 
@@ -183,6 +197,8 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
 
     const runtimes: NpcRuntime[] = npcDefs.map((def, idx) => {
       const cfg = getNpcPatrolConfig(def, idx)
+      const authored = npcPaths?.[def.id.toLowerCase()] ?? npcPaths?.[def.id]
+      if (authored && authored.length > 0) cfg.path = authored
       const g = new THREE.Group()
       const idl = `${def.id} ${def.name}`.toLowerCase()
       let animate: NpcRuntime['animate'] = () => {}
@@ -344,7 +360,7 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
       runtimes,
       dispose: () => disposables.forEach((d) => d.dispose()),
     }
-  }, [npcDefs, models.aria, models.courier, models.pong, models.byte, models.volt])
+  }, [npcDefs, npcPaths, models.aria, models.courier, models.pong, models.byte, models.volt])
 
   useEffect(() => {
     bundle.runtimes.forEach((rt) => rt.drawBubble(locale))
@@ -376,9 +392,9 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
     const playerInLab = poseRef.current.y < 0 && poseRef.current.y >= -110.0
 
     let nearestTalking: NpcDef | null = null
-    let bestDist = 6.0
+    let bestDist = 6.0 * LAB_SCALE * 0.8
     let bubbleNpc: NpcRuntime | null = null
-    let bubbleDist = 6.5
+    let bubbleDist = 6.5 * LAB_SCALE * 0.8
 
     for (const n of bundle.runtimes) {
       let tx: number
@@ -409,7 +425,7 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
         n.wp = (n.wp + 1) % n.path.length
       }
 
-      const nearPlayer = Math.hypot(px - n.x, pz - n.z) < 6
+      const nearPlayer = Math.hypot(px - n.x, pz - n.z) < 6 * LAB_SCALE * 0.8
       n.animate(moving, nearPlayer && playerInLab, Math.min(rawDt, 0.05), t)
 
       n.group.position.set(

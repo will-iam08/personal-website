@@ -4,7 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import type { PortfolioContent } from '@/types/portfolio'
 import type { ProjectShowcaseController } from '../textures'
 import { box, geoMesh, hex, NEON, newGeo, pixTex, sc, seeded, WIN } from './geo'
-import { LAB, laneInfo, SKY_LANES, ST } from './skyline'
+import { LAB, laneAltitudeOver, laneInfo, SKY_LANES, ST } from './skyline'
 
 interface Props {
   content: PortfolioContent
@@ -17,7 +17,8 @@ const FONT_ZH = '12px Fusion, "PingFang SC", sans-serif'
 
 /**
  * Static Skyline Station 7 city (fixed layout, no recycling) plus instanced sky traffic and ground cars.
- * Buildings within 30 units of the shuttle lane are capped 18 below the lane, the station corridor is low,
+ * Buildings whose footprint comes within LANE_CLEARANCE of the data-driven flight lane are capped 16 below it (or dropped),
+ * towers just beyond that stay tall so low sections of the path read as a canyon, the station corridor is low,
  * and sky-traffic lanes keep to altitudes/axes that never intersect the lane band.
  */
 export const SkylineCity: React.FC<Props> = ({ content, projectShowcase, reducedMotion }) => {
@@ -72,8 +73,8 @@ export const SkylineCity: React.FC<Props> = ({ content, projectShowcase, reduced
         const d = 10 + rnd() * 12
         const far = Math.min(1, Math.hypot(x, z + 150) / 400)
         let h = 26 + rnd() * 90 + far * 120
-        const li = laneInfo(x, z)
-        if (li.d < 30) h = Math.min(h, li.y - 18)
+        const lay = laneAltitudeOver(x - w / 2, x + w / 2, z - d / 2, z + d / 2)
+        if (lay !== null) h = Math.min(h, lay - 16)
         if (Math.abs(x) < 34 && z > -70 && z < -20) h = Math.min(h, 32)
         if (h < 10) continue
         const tn = 0.55 + rnd() * 0.35
@@ -84,7 +85,7 @@ export const SkylineCity: React.FC<Props> = ({ content, projectShowcase, reduced
           box(B, x, top, z, w * 0.7, h2, d * 0.7, [tn * 0.5, tn * 0.55, tn * 0.7], rnd)
           top += h2
         }
-        if (!(li.d < 30 && top > li.y - 22) && rnd() < 0.5) {
+        if (!(lay !== null && top > lay - 20) && rnd() < 0.5) {
           box(N, x, top, z, 0.5, 6 + rnd() * 10, 0.5, [0.15, 0.16, 0.22])
           box(N, x, top + 10, z, 0.9, 0.9, 0.9, [1, 0.15, 0.15])
         }

@@ -19,9 +19,12 @@ import {
   type ProjectShowcaseController,
   type RGB,
 } from './textures'
+import { LabAtrium } from './LabAtrium'
+import type { LabData } from './labModel'
 import {
   BASEMENT_Y,
   LAB_DOOR_Z,
+  LAB_SCALE,
   LAB_Y,
   ROOF_Y,
   type BayPlacement,
@@ -203,6 +206,8 @@ const ServerProjectBay: React.FC<{
 
 interface LabTowerAndStationsProps {
   layout: WorldLayout
+  /** authored lab (public/models/lab.glb); replaces the procedural interior when present */
+  lab?: LabData | null
   content: PortfolioContent
   projectShowcase: ProjectShowcaseController
   locale: Locale
@@ -213,8 +218,32 @@ interface LabTowerAndStationsProps {
   reducedMotion: boolean
 }
 
+/** the authored lab: scene root + live screens + invisible click proxies at every FocusLook_<id> */
+const LabModelNode: React.FC<{ lab: LabData; projectShowcase: ProjectShowcaseController; viewportTex: THREE.Texture }> = ({ lab, projectShowcase, viewportTex }) => {
+  useEffect(() => {
+    const ps = lab.screens['project-screen']
+    if (ps) ps.material = projectShowcase.material
+    for (const k of ['viewport_L', 'viewport_R']) {
+      const m = lab.screens[k]
+      if (m) m.material = new THREE.MeshBasicMaterial({ map: viewportTex })
+    }
+  }, [lab, projectShowcase, viewportTex])
+  return (
+    <group name="lab-model">
+      <primitive object={lab.root} />
+      {lab.stationProxies.map((p) => (
+        <mesh key={p.id} position={p.pos} userData={{ stationId: p.id satisfies string }}>
+          <sphereGeometry args={[2.2, 8, 6]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
 export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
   layout,
+  lab = null,
   content,
   projectShowcase,
   locale,
@@ -271,6 +300,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
 
     const TB = createGeoBuffers()
     const TD = createGeoBuffers()
+    const LD = createGeoBuffers() // the lab interior (scaled by LAB_SCALE in the scene)
     const CY: RGB = hexToUnitRgb('#00e5ff')
     const MG: RGB = hexToUnitRgb('#ff2bd6')
     const AM: RGB = hexToUnitRgb('#ffb000')
@@ -423,49 +453,77 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
     /* ═══════════════ 2. GRAND TWO-HALL STARSHIP LAB (LAB_Y = -80.0, 34x42x11.6) ═══════════════ */
     const Y = LAB_Y
     // Floor, Grid & Ceiling Light Bars (Z ∈ [-14.3, +26.2], X ∈ [-16, +16])
-    pushBox(TD, 0, Y - 0.2, 6, 34, 0.2, 42, FL, false)
+    pushBox(LD, 0, Y - 0.2, 6, 34, 0.2, 42, FL, false)
     for (let z = -14; z <= 26; z += 2) {
-      pushBox(TD, 0, Y + 0.012, z, 32, 0.01, 0.05, scaleRgb(CY, 0.2), false)
+      pushBox(LD, 0, Y + 0.012, z, 32, 0.01, 0.05, scaleRgb(CY, 0.2), false)
     }
     for (let x = -16; x <= 16; x += 2) {
-      pushBox(TD, x, Y + 0.012, 6, 0.05, 0.01, 40, scaleRgb(CY, 0.2), false)
+      pushBox(LD, x, Y + 0.012, 6, 0.05, 0.01, 40, scaleRgb(CY, 0.2), false)
     }
-    pushBox(TD, 0, Y + 11.6, 6, 34, 0.3, 42, [0.05, 0.055, 0.08], false)
+    // ceiling with a central atrium opening (x ∈ [-9, 9], z ∈ [-12, 5]) + clerestory tower, mezzanine balconies and a cross bridge (v5)
+    const CEIL: RGB = [0.05, 0.055, 0.08]
+    pushBox(LD, -13, Y + 11.6, 6, 8, 0.3, 42, CEIL, false)
+    pushBox(LD, 13, Y + 11.6, 6, 8, 0.3, 42, CEIL, false)
+    pushBox(LD, 0, Y + 11.6, -13.5, 18, 0.3, 3, CEIL, false)
+    pushBox(LD, 0, Y + 11.6, 16, 18, 0.3, 22, CEIL, false)
+    // clerestory walls + roof over the atrium
+    pushBox(LD, 0, Y + 11.9, -12, 18.4, 5.5, 0.4, PNL2, false)
+    pushBox(LD, 0, Y + 11.9, 5, 18.4, 5.5, 0.4, PNL2, false)
+    pushBox(LD, -9, Y + 11.9, -3.5, 0.4, 5.5, 17.4, PNL2, false)
+    pushBox(LD, 9, Y + 11.9, -3.5, 0.4, 5.5, 17.4, PNL2, false)
+    pushBox(LD, 0, Y + 17.4, -3.5, 19, 0.4, 18.2, CEIL, false)
+    for (const yy of [11.9, 17.2]) {
+      pushBox(LD, 0, Y + yy, -12.05, 18.4, 0.12, 0.1, CY, false)
+      pushBox(LD, 0, Y + yy, 5.05, 18.4, 0.12, 0.1, CY, false)
+      pushBox(LD, -9.05, Y + yy, -3.5, 0.1, 0.12, 17.4, CY, false)
+      pushBox(LD, 9.05, Y + yy, -3.5, 0.1, 0.12, 17.4, CY, false)
+    }
+    // mezzanine: hung balconies along both long walls + a bridge across the atrium (decor, above head height)
+    for (const sd of [-1, 1] as const) {
+      pushBox(LD, sd * 14.3, Y + 9.3, 6, 2.4, 0.3, 36, PNL2, false)
+      pushBox(LD, sd * 15.45, Y + 9.6, 6, 0.1, 1.0, 36, scaleRgb(CY, 0.35), false)
+      for (let z = -11; z <= 23; z += 4.4) {
+        pushBox(LD, sd * 13.25, Y + 9.6, z, 0.1, 0.8, 0.1, PNL, false)
+        pushBox(LD, sd * 14.3, Y + 9.6, z, 0.16, 2.0, 0.16, PNL, false) // tie rod up to the ceiling
+      }
+    }
+    pushBox(LD, 0, Y + 10.0, -11, 31, 0.3, 1.8, PNL2, false)
+    for (let x = -15; x <= 15; x += 3) pushBox(LD, x, Y + 10.3, -11.9, 0.1, 0.8, 0.1, PNL, false)
     for (const lx of [-8, 0, 8]) {
-      pushBox(TD, lx, Y + 11.45, 6, 0.6, 0.12, 40, [0.82, 0.96, 1.0], false)
+      pushBox(LD, lx, Y + 11.45, 6, 0.6, 0.12, 40, [0.82, 0.96, 1.0], false)
     }
 
     // Ribbed Side Bulkheads + Cyan Light Slits + Magenta Trim
     for (const sd of [-1, 1] as const) {
       for (let z = -13; z <= 25; z += 2.2) {
-        pushBox(TD, sd * 16, Y, z, 0.6, 11.6, 2.0, PNL, false)
-        pushBox(TD, sd * 15.65, Y, z + 1.05, 0.2, 11.6, 0.12, PNL2, false)
+        pushBox(LD, sd * 16, Y, z, 0.6, 11.6, 2.0, PNL, false)
+        pushBox(LD, sd * 15.65, Y, z + 1.05, 0.2, 11.6, 0.12, PNL2, false)
       }
       for (const sy of [2.2, 8.6]) {
-        pushBox(TD, sd * 15.6, Y + sy, 6, 0.15, 0.12, 40, scaleRgb(CY, 0.7), false)
+        pushBox(LD, sd * 15.6, Y + sy, 6, 0.15, 0.12, 40, scaleRgb(CY, 0.7), false)
       }
-      pushBox(TD, sd * 15.2, Y, 6, 1.4, 1.1, 40, PNL2, false)
-      pushBox(TD, sd * 14.5, Y + 1.1, 6, 0.12, 0.08, 40, scaleRgb(MG, 0.8), false)
+      pushBox(LD, sd * 15.2, Y, 6, 1.4, 1.1, 40, PNL2, false)
+      pushBox(LD, sd * 14.5, Y + 1.1, 6, 0.12, 0.08, 40, scaleRgb(MG, 0.8), false)
     }
 
     // North Bridge Back Wall, Main Project Screen Frame & Viewport Mullions
-    pushBox(TD, 0, Y, -14.3, 34, 11.6, 0.6, PNL, false)
-    pushBox(TD, 0, Y + 3.1, -13.9, 13.4, 7.6, 0.2, [0.03, 0.035, 0.05], false)
-    pushBox(TD, 0, Y + 10.8, -13.85, 13.6, 0.2, 0.2, CY, false)
-    pushBox(TD, 0, Y + 2.9, -13.85, 13.6, 0.2, 0.2, CY, false)
+    pushBox(LD, 0, Y, -14.3, 34, 11.6, 0.6, PNL, false)
+    pushBox(LD, 0, Y + 3.1, -13.9, 13.4, 7.6, 0.2, [0.03, 0.035, 0.05], false)
+    pushBox(LD, 0, Y + 10.8, -13.85, 13.6, 0.2, 0.2, CY, false)
+    pushBox(LD, 0, Y + 2.9, -13.85, 13.6, 0.2, 0.2, CY, false)
     for (const sx of [-1, 1] as const) {
-      pushBox(TD, sx * 11.5, Y + 3.5, -13.95, 7.0, 5.6, 0.15, [0.02, 0.02, 0.03], false)
+      pushBox(LD, sx * 11.5, Y + 3.5, -13.95, 7.0, 5.6, 0.15, [0.02, 0.02, 0.03], false)
       for (let k = 0; k < 3; k++) {
-        pushBox(TD, sx * (8.6 + k * 2.9), Y + 3.4, -13.8, 0.3, 5.8, 0.3, PNL2, false)
+        pushBox(LD, sx * (8.6 + k * 2.9), Y + 3.4, -13.8, 0.3, 5.8, 0.3, PNL2, false)
       }
-      pushBox(TD, sx * 11.5, Y + 9.2, -13.8, 7.4, 0.25, 0.3, PNL2, false)
+      pushBox(LD, sx * 11.5, Y + 9.2, -13.8, 7.4, 0.25, 0.3, PNL2, false)
     }
 
     // Bridge Consoles with Blinking Indicator Buttons
     for (const sx of [-1, 1] as const) {
       for (let k = 0; k < 4; k++) {
         const cz = -11 + k * 2.4
-        pushBox(TD, sx * 12.3, Y, cz, 2.4, 1.6, 1.8, PNL2, false)
+        pushBox(LD, sx * 12.3, Y, cz, 2.4, 1.6, 1.8, PNL2, false)
         for (let i = 0; i < 8; i++) {
           pushBox(
             TD,
@@ -483,96 +541,96 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
     }
 
     // Central Holo Table (`skills` at (0, Y, -3))
-    pushBox(TD, 0, Y, -3, 7.4, 1.1, 7.4, [0.12, 0.13, 0.18], false)
-    pushBox(TD, 0, Y + 1.1, -3, 7.6, 0.12, 7.6, CY, false)
-    pushBox(TD, 0, Y + 0.02, -3, 11.0, 0.01, 11.0, scaleRgb(CY, 0.15), false)
+    pushBox(LD, 0, Y, -3, 7.4, 1.1, 7.4, [0.12, 0.13, 0.18], false)
+    pushBox(LD, 0, Y + 1.1, -3, 7.6, 0.12, 7.6, CY, false)
+    pushBox(LD, 0, Y + 0.02, -3, 11.0, 0.01, 11.0, scaleRgb(CY, 0.15), false)
 
     // East Lab Elevator Airlock (`trapdoor` at (13.2, Y, 7.6))
-    pushBox(TD, 14.0, Y, 7.6, 1.6, 9.0, 3.6, PNL, false)
-    pushBox(TD, 13.15, Y, 7.6, 0.15, 7.2, 2.6, [0.03, 0.04, 0.06], false)
-    pushBox(TD, 13.1, Y + 7.25, 7.6, 0.2, 0.2, 2.8, AM, false)
-    pushBox(TD, 13.1, Y + 3.6, 6.2, 0.2, 7.2, 0.14, VL, false)
-    pushBox(TD, 13.1, Y + 3.6, 9.0, 0.2, 7.2, 0.14, VL, false)
+    pushBox(LD, 14.0, Y, 7.6, 1.6, 9.0, 3.6, PNL, false)
+    pushBox(LD, 13.15, Y, 7.6, 0.15, 7.2, 2.6, [0.03, 0.04, 0.06], false)
+    pushBox(LD, 13.1, Y + 7.25, 7.6, 0.2, 0.2, 2.8, AM, false)
+    pushBox(LD, 13.1, Y + 3.6, 6.2, 0.2, 7.2, 0.14, VL, false)
+    pushBox(LD, 13.1, Y + 3.6, 9.0, 0.2, 7.2, 0.14, VL, false)
 
     // West Movie Corner Frame, Counter & Popcorn Tub (`hobbies` at (-15.14, Y + 5.4, -6.5))
-    pushBox(TD, -15.35, Y + 2.2, -6.5, 0.2, 6.5, 4.5, [0.05, 0.05, 0.08], false)
-    pushBox(TD, -15.2, Y + 8.45, -6.5, 0.2, 0.15, 4.6, MG, false)
-    pushBox(TD, -15.2, Y + 2.3, -6.5, 0.2, 0.15, 4.6, MG, false)
-    pushBox(TD, -15.2, Y + 2.3, -4.25, 0.2, 6.3, 0.15, MG, false)
-    pushBox(TD, -15.2, Y + 2.3, -8.75, 0.2, 6.3, 0.15, MG, false)
-    pushBox(TD, -14.2, Y, -6.5, 1.4, 1.1, 3.4, [0.1, 0.1, 0.14], false)
-    pushBox(TD, -14.1, Y + 1.1, -7.4, 0.5, 0.7, 0.5, [0.9, 0.15, 0.15], false)
-    pushBox(TD, -14.1, Y + 1.1, -7.4, 0.52, 0.68, 0.16, [0.98, 0.96, 0.92], false)
-    pushBox(TD, -14.1, Y + 1.8, -7.4, 0.55, 0.25, 0.55, [1.0, 0.95, 0.72], false)
+    pushBox(LD, -15.35, Y + 2.2, -6.5, 0.2, 6.5, 4.5, [0.05, 0.05, 0.08], false)
+    pushBox(LD, -15.2, Y + 8.45, -6.5, 0.2, 0.15, 4.6, MG, false)
+    pushBox(LD, -15.2, Y + 2.3, -6.5, 0.2, 0.15, 4.6, MG, false)
+    pushBox(LD, -15.2, Y + 2.3, -4.25, 0.2, 6.3, 0.15, MG, false)
+    pushBox(LD, -15.2, Y + 2.3, -8.75, 0.2, 6.3, 0.15, MG, false)
+    pushBox(LD, -14.2, Y, -6.5, 1.4, 1.1, 3.4, [0.1, 0.1, 0.14], false)
+    pushBox(LD, -14.1, Y + 1.1, -7.4, 0.5, 0.7, 0.5, [0.9, 0.15, 0.15], false)
+    pushBox(LD, -14.1, Y + 1.1, -7.4, 0.52, 0.68, 0.16, [0.98, 0.96, 0.92], false)
+    pushBox(LD, -14.1, Y + 1.8, -7.4, 0.55, 0.25, 0.55, [1.0, 0.95, 0.72], false)
 
     // West Gym Corner (`gym` at (-15.14, Y + 5.0, +0.6)): Amber Frame + Barbell Rack + Bench
-    pushBox(TD, -15.35, Y + 2.2, 0.6, 0.2, 6.0, 4.4, [0.05, 0.05, 0.08], false)
-    pushBox(TD, -15.2, Y + 8.2, 0.6, 0.2, 0.15, 4.5, AM, false)
-    pushBox(TD, -15.2, Y + 2.2, 0.6, 0.2, 0.15, 4.5, AM, false)
-    pushBox(TD, -13.6, Y, 2.2, 1.4, 0.5, 0.5, [0.15, 0.16, 0.2], false)
+    pushBox(LD, -15.35, Y + 2.2, 0.6, 0.2, 6.0, 4.4, [0.05, 0.05, 0.08], false)
+    pushBox(LD, -15.2, Y + 8.2, 0.6, 0.2, 0.15, 4.5, AM, false)
+    pushBox(LD, -15.2, Y + 2.2, 0.6, 0.2, 0.15, 4.5, AM, false)
+    pushBox(LD, -13.6, Y, 2.2, 1.4, 0.5, 0.5, [0.15, 0.16, 0.2], false)
     for (const rz of [1.8, 2.6]) {
-      pushBox(TD, -13.6, Y + 0.5, rz, 0.3, 0.9, 0.3, [0.12, 0.13, 0.18], false)
+      pushBox(LD, -13.6, Y + 0.5, rz, 0.3, 0.9, 0.3, [0.12, 0.13, 0.18], false)
     }
-    pushBox(TD, -13.6, Y + 1.4, 2.2, 0.12, 0.12, 1.8, [0.6, 0.62, 0.7], false)
+    pushBox(LD, -13.6, Y + 1.4, 2.2, 0.12, 0.12, 1.8, [0.6, 0.62, 0.7], false)
     for (const pz of [1.3, 3.1]) {
-      pushBox(TD, -13.6, Y + 1.2, pz, 0.5, 0.5, 0.5, [0.9, 0.15, 0.6], false)
+      pushBox(LD, -13.6, Y + 1.2, pz, 0.5, 0.5, 0.5, [0.9, 0.15, 0.6], false)
     }
-    pushBox(TD, -13.2, Y, -0.8, 2.6, 0.6, 1.0, [0.12, 0.13, 0.18], false)
+    pushBox(LD, -13.2, Y, -0.8, 2.6, 0.6, 1.0, [0.12, 0.13, 0.18], false)
 
     // West Hiking Corner (`hiking` at (-15.14, Y + 4.8, +6.6)): Cyan Frame + Diorama Pedestal
-    pushBox(TD, -15.35, Y + 2.2, 6.6, 0.2, 5.0, 6.0, [0.05, 0.05, 0.08], false)
-    pushBox(TD, -15.2, Y + 7.2, 6.6, 0.2, 0.15, 6.1, CY, false)
-    pushBox(TD, -13.2, Y, 6.6, 3.6, 1.0, 2.4, [0.09, 0.11, 0.18], false)
+    pushBox(LD, -15.35, Y + 2.2, 6.6, 0.2, 5.0, 6.0, [0.05, 0.05, 0.08], false)
+    pushBox(LD, -15.2, Y + 7.2, 6.6, 0.2, 0.15, 6.1, CY, false)
+    pushBox(LD, -13.2, Y, 6.6, 3.6, 1.0, 2.4, [0.09, 0.11, 0.18], false)
 
     // East Tennis Arcade Cabinet (`tennis` at (15.1, Y, 1.8))
-    pushBox(TD, 15.1, Y, 1.8, 1.6, 6.2, 2.6, [0.12, 0.13, 0.2], false)
-    pushBox(TD, 14.25, Y + 1.6, 1.8, 0.1, 0.15, 2.2, MG, false)
-    pushBox(TD, 14.3, Y + 5.8, 1.8, 0.2, 0.4, 2.6, MG, false)
-    pushBox(TD, 14.5, Y + 2.4, 1.8, 0.8, 0.25, 2.2, [0.08, 0.09, 0.13], false)
+    pushBox(LD, 15.1, Y, 1.8, 1.6, 6.2, 2.6, [0.12, 0.13, 0.2], false)
+    pushBox(LD, 14.25, Y + 1.6, 1.8, 0.1, 0.15, 2.2, MG, false)
+    pushBox(LD, 14.3, Y + 5.8, 1.8, 0.2, 0.4, 2.6, MG, false)
+    pushBox(LD, 14.5, Y + 2.4, 1.8, 0.8, 0.25, 2.2, [0.08, 0.09, 0.13], false)
 
     /* ── v3.3 Expansion: Pillared Archway (Z = 10) + Front Hall (Z ∈ [10, 26.2]) ── */
     for (const sx of [-1, 1] as const) {
-      pushBox(TD, sx * 9, Y, 10, 1.2, 11.6, 1.2, PNL, false)
-      pushBox(TD, sx * 9, Y, 10.65, 1.25, 11.6, 0.1, scaleRgb(CY, 0.5), false)
+      pushBox(LD, sx * 9, Y, 10, 1.2, 11.6, 1.2, PNL, false)
+      pushBox(LD, sx * 9, Y, 10.65, 1.25, 11.6, 0.1, scaleRgb(CY, 0.5), false)
     }
-    pushBox(TD, 0, Y + 10.2, 10, 19.0, 1.4, 1.4, PNL2, false)
-    pushBox(TD, 0, Y + 10.15, 10.75, 19.0, 0.12, 0.12, MG, false)
+    pushBox(LD, 0, Y + 10.2, 10, 19.0, 1.4, 1.4, PNL2, false)
+    pushBox(LD, 0, Y + 10.15, 10.75, 19.0, 0.12, 0.12, MG, false)
 
     // Front South Bulkhead Wall + Amber Exit Door Frame (`exit` at (0, Y, 26))
-    pushBox(TD, -10, Y, 26.2, 13.0, 11.6, 0.6, PNL, false)
-    pushBox(TD, 10, Y, 26.2, 13.0, 11.6, 0.6, PNL, false)
-    pushBox(TD, 0, Y + 8.2, 26.2, 7.0, 3.4, 0.6, PNL, false)
+    pushBox(LD, -10, Y, 26.2, 13.0, 11.6, 0.6, PNL, false)
+    pushBox(LD, 10, Y, 26.2, 13.0, 11.6, 0.6, PNL, false)
+    pushBox(LD, 0, Y + 8.2, 26.2, 7.0, 3.4, 0.6, PNL, false)
     for (const sx of [-1, 1] as const) {
-      pushBox(TD, sx * 3.55, Y, 25.85, 0.25, 8.2, 0.25, AM, false)
+      pushBox(LD, sx * 3.55, Y, 25.85, 0.25, 8.2, 0.25, AM, false)
     }
-    pushBox(TD, 0, Y + 8.05, 25.85, 7.35, 0.25, 0.25, AM, false)
-    pushBox(TD, 0, Y + 0.02, 24.6, 6.0, 0.01, 2.4, scaleRgb(AM, 0.22), false)
+    pushBox(LD, 0, Y + 8.05, 25.85, 7.35, 0.25, 0.25, AM, false)
+    pushBox(LD, 0, Y + 0.02, 24.6, 6.0, 0.01, 2.4, scaleRgb(AM, 0.22), false)
 
     // Front Hall Right: Electronics Bench (`bench` at (11.5, Y, 18))
-    pushBox(TD, 11.5, Y, 18, 3.0, 1.8, 5.4, PNL2, false)
-    pushBox(TD, 11.5, Y + 1.8, 18, 3.2, 0.12, 5.6, scaleRgb(CY, 0.6), false)
-    pushBox(TD, 13.4, Y + 1.92, 18, 0.8, 3.0, 5.0, [0.1, 0.11, 0.16], false)
+    pushBox(LD, 11.5, Y, 18, 3.0, 1.8, 5.4, PNL2, false)
+    pushBox(LD, 11.5, Y + 1.8, 18, 3.2, 0.12, 5.6, scaleRgb(CY, 0.6), false)
+    pushBox(LD, 13.4, Y + 1.92, 18, 0.8, 3.0, 5.0, [0.1, 0.11, 0.16], false)
     // ESP32 PCB + chip + module
-    pushBox(TD, 10.9, Y + 1.92, 16.4, 1.2, 0.12, 0.8, [0.08, 0.45, 0.25], false)
-    pushBox(TD, 10.7, Y + 2.04, 16.4, 0.5, 0.06, 0.4, [0.75, 0.78, 0.82], false)
-    pushBox(TD, 11.2, Y + 2.04, 16.2, 0.18, 0.08, 0.18, [0.1, 0.25, 0.8], false)
+    pushBox(LD, 10.9, Y + 1.92, 16.4, 1.2, 0.12, 0.8, [0.08, 0.45, 0.25], false)
+    pushBox(LD, 10.7, Y + 2.04, 16.4, 0.5, 0.06, 0.4, [0.75, 0.78, 0.82], false)
+    pushBox(LD, 11.2, Y + 2.04, 16.2, 0.18, 0.08, 0.18, [0.1, 0.25, 0.8], false)
     // White Solderless Breadboard + Jumper Rails
-    pushBox(TD, 10.9, Y + 1.92, 17.6, 1.6, 0.1, 0.9, [0.92, 0.92, 0.95], false)
+    pushBox(LD, 10.9, Y + 1.92, 17.6, 1.6, 0.1, 0.9, [0.92, 0.92, 0.95], false)
     for (let i = 0; i < 6; i++) {
-      pushBox(TD, 10.4 + i * 0.25, Y + 2.02, 17.6, 0.05, 0.03, 0.7, [0.2, 0.2, 0.25], false)
+      pushBox(LD, 10.4 + i * 0.25, Y + 2.02, 17.6, 0.05, 0.03, 0.7, [0.2, 0.2, 0.25], false)
     }
     // Soldering Stand + Glowing Orange Tip + Scope Housing
-    pushBox(TD, 11.8, Y + 1.92, 20.1, 0.5, 0.3, 0.5, [0.15, 0.15, 0.2], false)
-    pushBox(TD, 11.8, Y + 2.2, 20.1, 0.06, 0.9, 0.06, [0.6, 0.6, 0.65], false)
-    pushBox(TD, 11.8, Y + 3.1, 20.1, 0.12, 0.12, 0.12, [1.0, 0.45, 0.1], false)
-    pushBox(TD, 13.1, Y + 1.92, 18.6, 0.5, 1.6, 2.2, [0.09, 0.11, 0.18], false)
+    pushBox(LD, 11.8, Y + 1.92, 20.1, 0.5, 0.3, 0.5, [0.15, 0.15, 0.2], false)
+    pushBox(LD, 11.8, Y + 2.2, 20.1, 0.06, 0.9, 0.06, [0.6, 0.6, 0.65], false)
+    pushBox(LD, 11.8, Y + 3.1, 20.1, 0.12, 0.12, 0.12, [1.0, 0.45, 0.1], false)
+    pushBox(LD, 13.1, Y + 1.92, 18.6, 0.5, 1.6, 2.2, [0.09, 0.11, 0.18], false)
 
     // Front Hall Left: Awards Lounge (`awards` at (-15.0, Y, 16..20))
-    pushBox(TD, -15.35, Y + 2.4, 16, 0.2, 5.8, 6.4, [0.05, 0.05, 0.08], false)
+    pushBox(LD, -15.35, Y + 2.4, 16, 0.2, 5.8, 6.4, [0.05, 0.05, 0.08], false)
     for (const sy of [3.4, 5.2, 7.0]) {
-      pushBox(TD, -14.9, Y + sy, 16, 0.9, 0.12, 6.0, PNL2, false)
+      pushBox(LD, -14.9, Y + sy, 16, 0.9, 0.12, 6.0, PNL2, false)
     }
-    pushBox(TD, -15.2, Y + 8.3, 16, 0.2, 0.15, 6.5, AM, false)
+    pushBox(LD, -15.2, Y + 8.3, 16, 0.2, 0.15, 6.5, AM, false)
     for (const [py, pz, pc] of [
       [3.52, 14.4, AM],
       [3.52, 16.0, CY],
@@ -580,32 +638,32 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       [5.32, 17.2, AM],
       [7.12, 16.0, CY],
     ] as Array<[number, number, RGB]>) {
-      pushBox(TD, -14.8, Y + py, pz, 0.4, 0.9, 0.7, scaleRgb(pc, 0.5), false)
-      pushBox(TD, -14.8, Y + py, pz, 0.45, 0.15, 0.75, [0.15, 0.15, 0.2], false)
+      pushBox(LD, -14.8, Y + py, pz, 0.4, 0.9, 0.7, scaleRgb(pc, 0.5), false)
+      pushBox(LD, -14.8, Y + py, pz, 0.45, 0.15, 0.75, [0.15, 0.15, 0.2], false)
     }
     // Lounge Couch + Coffee Table + Potted Cyber-Plants
-    pushBox(TD, -12.6, Y, 20, 2.4, 1.0, 4.2, [0.2, 0.06, 0.22], false)
-    pushBox(TD, -13.6, Y + 1.0, 20, 0.6, 1.6, 4.2, [0.2, 0.06, 0.22], false)
-    pushBox(TD, -12.6, Y + 1.0, 20, 2.6, 0.1, 4.4, MG, false)
-    pushBox(TD, -9.4, Y, 20, 1.6, 0.7, 1.6, PNL2, false)
+    pushBox(LD, -12.6, Y, 20, 2.4, 1.0, 4.2, [0.2, 0.06, 0.22], false)
+    pushBox(LD, -13.6, Y + 1.0, 20, 0.6, 1.6, 4.2, [0.2, 0.06, 0.22], false)
+    pushBox(LD, -12.6, Y + 1.0, 20, 2.6, 0.1, 4.4, MG, false)
+    pushBox(LD, -9.4, Y, 20, 1.6, 0.7, 1.6, PNL2, false)
     for (const [px, pz] of [
       [-14, 12.4],
       [13.4, 24.8],
       [-13.4, 24.8],
     ] as const) {
-      pushBox(TD, px, Y, pz, 1.2, 1.2, 1.2, [0.12, 0.13, 0.18], false)
-      pushBox(TD, px, Y + 1.2, pz, 0.9, 1.6, 0.9, [0.1, 0.45, 0.3], false)
-      pushBox(TD, px, Y + 2.8, pz, 0.6, 0.8, 0.6, [0.15, 0.6, 0.4], false)
+      pushBox(LD, px, Y, pz, 1.2, 1.2, 1.2, [0.12, 0.13, 0.18], false)
+      pushBox(LD, px, Y + 1.2, pz, 0.9, 1.6, 0.9, [0.1, 0.45, 0.3], false)
+      pushBox(LD, px, Y + 2.8, pz, 0.6, 0.8, 0.6, [0.15, 0.6, 0.4], false)
     }
 
     // Reception Desk & Lab Data Terminal (`lectern` at (-5, Y, 21)) + Resume & Comms Stations
-    pushBox(TD, -5, Y, 21, 4.4, 1.3, 1.6, PNL2, false)
-    pushBox(TD, -5, Y + 1.3, 21, 4.6, 0.12, 1.8, CY, false)
-    pushBox(TD, -5, Y + 0.02, 21, 6.0, 0.01, 3.2, scaleRgb(CY, 0.14), false)
-    pushBox(TD, -14.2, Y, 23.6, 1.4, 4.2, 2.2, PNL2, false)
-    pushBox(TD, -14.2, Y + 4.2, 23.6, 1.5, 0.14, 2.3, AM, false)
-    pushBox(TD, 14.2, Y, 23.6, 1.4, 3.6, 2.2, PNL2, false)
-    pushBox(TD, 14.2, Y + 3.6, 23.6, 1.5, 0.14, 2.3, CY, false)
+    pushBox(LD, -5, Y, 21, 4.4, 1.3, 1.6, PNL2, false)
+    pushBox(LD, -5, Y + 1.3, 21, 4.6, 0.12, 1.8, CY, false)
+    pushBox(LD, -5, Y + 0.02, 21, 6.0, 0.01, 3.2, scaleRgb(CY, 0.14), false)
+    pushBox(LD, -14.2, Y, 23.6, 1.4, 4.2, 2.2, PNL2, false)
+    pushBox(LD, -14.2, Y + 4.2, 23.6, 1.5, 0.14, 2.3, AM, false)
+    pushBox(LD, 14.2, Y, 23.6, 1.4, 3.6, 2.2, PNL2, false)
+    pushBox(LD, 14.2, Y + 3.6, 23.6, 1.5, 0.14, 2.3, CY, false)
 
     /* ═══════════════ 3. SERVER-ROOM LAB BASEMENT (BASEMENT_Y = -140.0) ═══════════════ */
     const bLen = Math.abs(layout.basementEndZ - 4.5) + 1.0
@@ -664,7 +722,8 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
     }
     const tbGeo = buildMergedBufferGeometry(TB)
     const tdGeo = buildMergedBufferGeometry(TD)
-    disposables.push(winTex, bMat, dMat, tbGeo, tdGeo)
+    const ldGeo = buildMergedBufferGeometry(LD)
+    disposables.push(winTex, bMat, dMat, tbGeo, tdGeo, ldGeo)
 
     /* ═══════════════ 4. PIXEL POSTERS, SIGNS, LIVE SCOPE & SKILL SPRITES ═══════════════ */
     const statusC = mkCanvasTex(48, 24, (g) => {
@@ -943,6 +1002,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
     return {
       tbGeo,
       tdGeo,
+      ldGeo,
       bMat,
       dMat,
       statusTex: statusC.tex,
@@ -1187,6 +1247,11 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       </mesh>
 
       {/* ═══════════════ 2. GRAND TWO-HALL STARSHIP LAB (LAB_Y = -80.0) ═══════════════ */}
+      {/* everything in this group is authored in the original lab units and scaled up by LAB_SCALE (see layout.ts) */}
+      {lab && <LabModelNode lab={lab} projectShowcase={projectShowcase} viewportTex={staticResources.viewportTex} />}
+      <group position={[0, LAB_Y * (1 - LAB_SCALE), 0]} scale={LAB_SCALE} name="lab-interior" visible={!lab}>
+      <mesh geometry={staticResources.ldGeo} material={staticResources.dMat} />
+      <LabAtrium reducedMotion={reducedMotion} />
 
       {/* Night-City Viewports Flanking the Main Project Screen (X = ±11.5, Y = 6.3, Z = -13.85) */}
       {[-11.5, 11.5].map((vx) => (
@@ -1557,6 +1622,8 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
           <planeGeometry args={[6.0, 1.3]} />
           <meshBasicMaterial map={staticResources.exitSignTex} />
         </mesh>
+      </group>
+
       </group>
 
       {/* ═══════════════ 3. SERVER-ROOM LAB BASEMENT (BASEMENT_Y = -140.0) ═══════════════ */}

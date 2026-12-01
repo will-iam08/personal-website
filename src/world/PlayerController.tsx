@@ -1,12 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
-import type { ChapterId, Floor, Screen, StationId, ViewMode } from '@/types/portfolio'
+import type { ChapterId, Floor, Screen, StationId } from '@/types/portfolio'
 import { useAppStore } from '@/state'
 import {
   getEyeHeightForY,
   getFloorForPose,
-  LAB_ENTRY_SPAWN,
   LAB_PLAYER_SCALE,
   resolvePlayerHorizontal,
   resolveTeleportPose,
@@ -18,23 +17,19 @@ import {
   type WorldLayout,
 } from './layout'
 import type { MobileInputState } from './MobileControls'
-import { createPlayerModelResources, SKIN_PX, wrapAnglePi } from './playerModel'
+import { createPlayerModelResources } from './playerModel'
 
 export interface TeleportDetail {
   target: StationId | ChapterId
 }
 
-export type CameraPerspective = 'first' | 'behind' | 'front'
-
 export const WORLD_TELEPORT_EVENT = 'pw:world-teleport'
-export const WORLD_CAMERA_MODE_EVENT = 'pw:camera-mode'
 
 const PLAY_BASE_FOV = 64
 const PLAY_SPRINT_FOV = 70.4 // +10% sprint FOV
 const FLY_IN_DURATION = 5.0
 const FOCUS_EASE_DURATION = 0.8
 const AUTO_FOCUS_IDLE_SEC = 0.6
-const MAX_BODY_YAW_LAG = (50 * Math.PI) / 180
 const INTERACT_SWING_DURATION = 0.28
 
 function cubicEaseInOut(k: number): number {
@@ -46,7 +41,6 @@ interface PlayerControllerProps {
   screen: Screen
   skipNonce: number
   reducedMotion: boolean
-  viewMode: ViewMode
   paused: boolean
   poseRef: React.MutableRefObject<PlayerPose>
   camZRef: React.MutableRefObject<number>
@@ -61,7 +55,6 @@ interface PlayerControllerProps {
   onFloorChange: (floor: Floor) => void
   onAirlockFlash?: () => void
   onTransitionEnd?: (to: 'play' | 'title') => void
-  onPerspectiveChange?: (mode: CameraPerspective) => void
 }
 
 function findStationId(obj: THREE.Object3D | null): StationId | 'rooftop-door' | null {
@@ -87,7 +80,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   screen,
   skipNonce,
   reducedMotion,
-  viewMode,
   paused,
   poseRef,
   camZRef,
@@ -102,32 +94,8 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   onFloorChange,
   onAirlockFlash,
   onTransitionEnd,
-  onPerspectiveChange,
 }) => {
   const { camera, gl } = useThree()
-
-  const [frontSubMode, setFrontSubMode] = useState<boolean>(false)
-
-  const rawViewStr = viewMode as string
-  const perspective: CameraPerspective =
-    rawViewStr === 'first'
-      ? 'first'
-      : rawViewStr === 'third-front' || rawViewStr === 'front' || frontSubMode
-        ? 'front'
-        : 'behind'
-
-  const perspectiveRef = useRef<CameraPerspective>(perspective)
-  perspectiveRef.current = perspective
-
-  useEffect(() => {
-    if (rawViewStr === 'first') {
-      setFrontSubMode(false)
-    }
-  }, [rawViewStr])
-
-  useEffect(() => {
-    onPerspectiveChange?.(perspective)
-  }, [onPerspectiveChange, perspective])
 
   const model = useMemo(() => createPlayerModelResources(), [])
   useEffect(() => () => model.dispose(), [model])
@@ -135,7 +103,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   const velYRef = useRef<number>(0)
   const groundedRef = useRef<boolean>(true)
   const floorRef = useRef<Floor>('rooftop')
-  const bodyYawRef = useRef<number>(ROOFTOP_SPAWN.yaw)
   const limbPhaseRef = useRef<number>(0)
   const moveDirXRef = useRef<number>(0)
   const moveDirZRef = useRef<number>(0)
@@ -187,17 +154,8 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
 
   const fpRootRef = useRef<THREE.Group | null>(null)
   const fpArmPivotRef = useRef<THREE.Group | null>(null)
-  const avatarRootRef = useRef<THREE.Group | null>(null)
-  const headPivotRef = useRef<THREE.Group | null>(null)
-  const torsoGroupRef = useRef<THREE.Group | null>(null)
-  const rightArmPivotRef = useRef<THREE.Group | null>(null)
-  const leftArmPivotRef = useRef<THREE.Group | null>(null)
-  const rightLegPivotRef = useRef<THREE.Group | null>(null)
-  const leftLegPivotRef = useRef<THREE.Group | null>(null)
 
   const raycasterRef = useRef<THREE.Raycaster>(new THREE.Raycaster())
-  const camRayOriginRef = useRef<THREE.Vector3>(new THREE.Vector3())
-  const camRayDirRef = useRef<THREE.Vector3>(new THREE.Vector3())
   const pointerNdcRef = useRef<THREE.Vector2>(new THREE.Vector2(0, 0))
   const lerpEyeRef = useRef<THREE.Vector3>(new THREE.Vector3())
   const lerpLookRef = useRef<THREE.Vector3>(new THREE.Vector3())
@@ -250,7 +208,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     poseRef.current.z = st.anchor[2]
     poseRef.current.yaw = st.standPose.yaw
     poseRef.current.pitch = -0.06
-    bodyYawRef.current = st.standPose.yaw
 
     focusAnimRef.current = {
       fromEye: startEye,
@@ -302,7 +259,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     clearFocusImmediate()
     lastUnfocusedRef.current = null
     poseRef.current = { ...next }
-    bodyYawRef.current = next.yaw
     velYRef.current = 0
     groundedRef.current = true
     limbAmpRef.current = 0
@@ -327,7 +283,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
 
   const enterLabFromRooftop = () => {
     onFlashRef.current?.()
-    applyTeleport(LAB_ENTRY_SPAWN)
+    applyTeleport(layoutRef.current.labEntry)
   }
 
   const exitLabToRooftop = () => {
@@ -394,22 +350,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     }
   }
 
-  const cycleF5Perspective = () => {
-    if (activeFocusRef.current) unfocusStation()
-    const store = useAppStore.getState()
-    const cur = perspectiveRef.current
-    if (cur === 'first') {
-      setFrontSubMode(false)
-      store.setViewMode('third')
-    } else if (cur === 'behind') {
-      setFrontSubMode(true)
-      store.setViewMode('third')
-    } else {
-      setFrontSubMode(false)
-      store.setViewMode('first')
-    }
-  }
-
   const focusOnRef = useRef(focusOnStation)
   focusOnRef.current = focusOnStation
   const unfocusRef = useRef(unfocusStation)
@@ -418,8 +358,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   execTriggerRef.current = executeStationTrigger
   const primaryInteractRef = useRef(handlePrimaryInteractKeyOrTap)
   primaryInteractRef.current = handlePrimaryInteractKeyOrTap
-  const cycleF5Ref = useRef(cycleF5Perspective)
-  cycleF5Ref.current = cycleF5Perspective
 
   // Initialize / switch curves whenever `screen` changes
   useEffect(() => {
@@ -435,7 +373,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       rainStretchRef.current = 1
       if (prev === 'entering' || prev === 'title' || prev === 'boarding') {
         poseRef.current = { ...ROOFTOP_SPAWN }
-        bodyYawRef.current = ROOFTOP_SPAWN.yaw
         velYRef.current = 0
         groundedRef.current = true
         floorRef.current = 'rooftop'
@@ -486,30 +423,13 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       const stationAnchor = layoutRef.current.stationMap[detail.target] ?? null
       if (pose) applyTeleport(pose, stationAnchor)
     }
-    const onCamMode = (ev: Event) => {
-      const mode = (ev as CustomEvent<CameraPerspective>).detail
-      if (activeFocusRef.current) unfocusRef.current()
-      const store = useAppStore.getState()
-      if (mode === 'first') {
-        setFrontSubMode(false)
-        store.setViewMode('first')
-      } else if (mode === 'behind') {
-        setFrontSubMode(false)
-        store.setViewMode('third')
-      } else if (mode === 'front') {
-        setFrontSubMode(true)
-        store.setViewMode('third')
-      }
-    }
     const onPrimaryInteractEvent = () => {
       primaryInteractRef.current()
     }
     window.addEventListener(WORLD_TELEPORT_EVENT, onTeleport)
-    window.addEventListener(WORLD_CAMERA_MODE_EVENT, onCamMode)
     window.addEventListener('pw:world-primary-interact', onPrimaryInteractEvent)
     return () => {
       window.removeEventListener(WORLD_TELEPORT_EVENT, onTeleport)
-      window.removeEventListener(WORLD_CAMERA_MODE_EVENT, onCamMode)
       window.removeEventListener('pw:world-primary-interact', onPrimaryInteractEvent)
     }
   }, [])
@@ -521,12 +441,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
-        return
-      }
-
-      if (e.code === 'F5' && !frozenRef.current) {
-        e.preventDefault()
-        cycleF5Ref.current()
         return
       }
 
@@ -682,7 +596,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     // ── v4: every non-play screen is driven by the station opening director (src/world/opening) ──
     if (screen !== 'play') {
       if (fpRootRef.current) fpRootRef.current.visible = false
-      if (avatarRootRef.current) avatarRootRef.current.visible = false
       rainStretchRef.current = 1
       return
     }
@@ -721,7 +634,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         perspCamera.updateProjectionMatrix()
       }
       if (fpRootRef.current) fpRootRef.current.visible = false
-      if (avatarRootRef.current) avatarRootRef.current.visible = false
       return
     }
 
@@ -736,8 +648,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         currentLookRef.current.copy(lerpLookRef.current)
         camera.lookAt(lerpLookRef.current)
         if (fpRootRef.current) fpRootRef.current.visible = false
-        if (avatarRootRef.current) avatarRootRef.current.visible = false
-        return
+          return
       }
       focusAnimRef.current = null
     }
@@ -768,8 +679,8 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       }
 
       const sprinting = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && forwardInput > 0.1
-      const baseSpeed = inLab ? 8.0 : 4.8
-      const sprintSpeed = inLab ? 14.4 : 7.0
+      const baseSpeed = inLab ? 11.0 : 4.8
+      const sprintSpeed = inLab ? 19.5 : 7.0
       const targetMaxSpeed = sprinting ? sprintSpeed : baseSpeed
 
       const fwdX = -Math.sin(pose.yaw)
@@ -900,7 +811,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     limbAmpRef.current += (targetLimbAmount - limbAmpRef.current) * (1 - Math.pow(0.6, tickFrac))
     if (limbAmpRef.current < 0.002) limbAmpRef.current = 0
     limbPhaseRef.current += speedPerTick * 4 * tickFrac
-    const ageTicks = elapsed * 20
 
     if (swingTimerRef.current > 0) {
       swingTimerRef.current = Math.max(0, swingTimerRef.current - dt)
@@ -909,52 +819,17 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       swingTimerRef.current > 0 ? 1 - swingTimerRef.current / INTERACT_SWING_DURATION : 0
     const swingPulse = swingTimerRef.current > 0 ? Math.sin(swingProgress * Math.PI) : 0
 
-    if (realHorizSpeed > 0.25) {
-      let heading = Math.atan2(-moveDirXRef.current, -moveDirZRef.current)
-      if (Math.cos(wrapAnglePi(heading - pose.yaw)) < 0) heading += Math.PI
-      bodyYawRef.current += wrapAnglePi(heading - bodyYawRef.current) * Math.min(1, dt * 12)
-    } else if (swingPulse > 0.1) {
-      bodyYawRef.current += wrapAnglePi(pose.yaw - bodyYawRef.current) * Math.min(1, dt * 10)
-    }
-    const headDiff = wrapAnglePi(pose.yaw - bodyYawRef.current)
-    if (Math.abs(headDiff) > MAX_BODY_YAW_LAG) {
-      bodyYawRef.current = wrapAnglePi(pose.yaw - Math.sign(headDiff) * MAX_BODY_YAW_LAG)
-    }
-    const clampedHeadYaw = wrapAnglePi(pose.yaw - bodyYawRef.current)
-
-    // ── F5 3-Mode Camera Placement (`first` -> `behind` -> `front`) ──
+    // ── First-person camera (third person was removed in v5) ──
     const eyeHeight = getEyeHeightForY(pose.y)
     const eyeX = pose.x
     const eyeY = pose.y + eyeHeight
     const eyeZ = pose.z
-
     const lookX = -Math.sin(pose.yaw) * Math.cos(pose.pitch)
     const lookY = Math.sin(pose.pitch)
     const lookZ = -Math.cos(pose.yaw) * Math.cos(pose.pitch)
-    const thirdDist = 4.0 * worldScale
-
-    const raycastWallDistance = (dx: number, dy: number, dz: number, maxDist: number): number => {
-      let best = maxDist
-      if (raycastWorldRef.current) {
-        camRayOriginRef.current.set(eyeX, eyeY, eyeZ)
-        camRayDirRef.current.set(dx, dy, dz).normalize()
-        const rc = raycasterRef.current
-        rc.far = maxDist + 0.4
-        rc.set(camRayOriginRef.current, camRayDirRef.current)
-        const hits = rc.intersectObjects(raycastWorldRef.current.children, true)
-        for (const h of hits) {
-          if (findStationId(h.object)) continue
-          if (isOpaqueBlocker(h.object)) {
-            best = Math.min(best, Math.max(0.6, h.distance - 0.3))
-            break
-          }
-        }
-      }
-      return best
-    }
 
     camera.rotation.order = 'YXZ'
-    if (perspective === 'first') {
+    {
       const bobScale = reducedMotion ? 0 : Math.min(1, limbAmpRef.current)
       const bobY = Math.abs(Math.cos(limbPhaseRef.current * 0.6662)) * 0.042 * worldScale * bobScale
       const bobX = Math.sin(limbPhaseRef.current * 0.6662) * 0.028 * worldScale * bobScale
@@ -969,79 +844,14 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         ? 0
         : Math.sin(limbPhaseRef.current * 0.6662) * 0.004 * bobScale
       currentLookRef.current.set(eyeX + lookX * 8, eyeY + lookY * 8, eyeZ + lookZ * 8)
-    } else if (perspective === 'behind') {
-      const safeDist = raycastWallDistance(-lookX, -lookY, -lookZ, thirdDist)
-      camera.position.set(
-        eyeX - lookX * safeDist,
-        eyeY - lookY * safeDist,
-        eyeZ - lookZ * safeDist,
-      )
-      camera.rotation.y = pose.yaw
-      camera.rotation.x = pose.pitch
-      camera.rotation.z = 0
-      currentLookRef.current.set(eyeX, eyeY, eyeZ)
-    } else {
-      const safeDist = raycastWallDistance(lookX, lookY, lookZ, thirdDist)
-      camera.position.set(
-        eyeX + lookX * safeDist,
-        eyeY + lookY * safeDist,
-        eyeZ + lookZ * safeDist,
-      )
-      currentLookRef.current.set(eyeX, eyeY - 0.1 * worldScale, eyeZ)
-      camera.lookAt(currentLookRef.current)
     }
     if (pose.y >= 0) {
       camZRef.current = camera.position.z
     }
 
-    // ── Animate 3rd-Person 64x64 Cyber-Jacket Humanoid ──
-    if (avatarRootRef.current) {
-      const showAvatar = perspective !== 'first'
-      avatarRootRef.current.visible = showAvatar
-      if (showAvatar) {
-        avatarRootRef.current.position.set(pose.x, pose.y, pose.z)
-        avatarRootRef.current.scale.setScalar(worldScale)
-        avatarRootRef.current.rotation.y = bodyYawRef.current
-
-        if (headPivotRef.current) {
-          headPivotRef.current.rotation.y = clampedHeadYaw
-          headPivotRef.current.rotation.x = pose.pitch
-        }
-
-        if (torsoGroupRef.current) {
-          const targetLean = isSprintingNow ? 0.14 : 0
-          torsoGroupRef.current.rotation.x +=
-            (targetLean - torsoGroupRef.current.rotation.x) * Math.min(1, dt * 10)
-        }
-
-        const amp = limbAmpRef.current * (isSprintingNow ? 1.3 : 1)
-        const swing = limbPhaseRef.current * 0.6662
-        const legX = Math.cos(swing) * 1.4 * amp
-        const armX = Math.cos(swing + Math.PI) * 2.0 * amp * 0.5 * (isSprintingNow ? 1.25 : 1)
-        const idleZ = reducedMotion ? 0.04 : Math.cos(ageTicks * 0.09) * 0.05 + 0.05
-        const idleX = reducedMotion ? 0 : Math.sin(ageTicks * 0.067) * 0.05
-        const airPose = groundedRef.current ? 0 : 0.22
-
-        if (leftLegPivotRef.current && rightLegPivotRef.current) {
-          rightLegPivotRef.current.rotation.x = legX
-          leftLegPivotRef.current.rotation.x = -legX
-        }
-        if (leftArmPivotRef.current) {
-          leftArmPivotRef.current.rotation.x = -armX - idleX + airPose
-          leftArmPivotRef.current.rotation.z = -idleZ
-        }
-        if (rightArmPivotRef.current) {
-          rightArmPivotRef.current.rotation.x =
-            armX + idleX + airPose + Math.sin(swingProgress * Math.PI) * 1.6
-          rightArmPivotRef.current.rotation.y = -Math.sin(swingProgress * Math.PI) * 0.3
-          rightArmPivotRef.current.rotation.z = idleZ
-        }
-      }
-    }
-
     // ── Animate 1st-Person Cyber-Jacket Right Arm ──
     if (fpRootRef.current && fpArmPivotRef.current) {
-      const showFp = perspective === 'first'
+      const showFp = true
       fpRootRef.current.visible = showFp
       if (showFp) {
         fpRootRef.current.position.copy(camera.position)
@@ -1072,70 +882,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         <group ref={fpArmPivotRef}>
           <mesh geometry={model.geos.rightArm} material={model.fpInnerMat} renderOrder={20} />
           <mesh geometry={model.geos.rightSleeve} material={model.fpOuterMat} renderOrder={21} />
-        </group>
-      </group>
-
-      <group ref={avatarRootRef} visible={perspective !== 'first' && screen === 'play'}>
-        <group ref={headPivotRef} position={[0, 24 * SKIN_PX, 0]}>
-          <mesh position={[0, 4 * SKIN_PX, 0]} geometry={model.geos.head} material={model.innerMat} />
-          <mesh position={[0, 4 * SKIN_PX, 0]} geometry={model.geos.hat} material={model.outerMat} />
-        </group>
-
-        <group ref={torsoGroupRef} position={[0, 18 * SKIN_PX, 0]}>
-          <mesh geometry={model.geos.torso} material={model.innerMat} />
-          <mesh geometry={model.geos.jacket} material={model.outerMat} />
-        </group>
-
-        <group ref={rightArmPivotRef} position={[6 * SKIN_PX, 22 * SKIN_PX, 0]}>
-          <mesh
-            position={[0, -4 * SKIN_PX, 0]}
-            geometry={model.geos.rightArm}
-            material={model.innerMat}
-          />
-          <mesh
-            position={[0, -4 * SKIN_PX, 0]}
-            geometry={model.geos.rightSleeve}
-            material={model.outerMat}
-          />
-        </group>
-
-        <group ref={leftArmPivotRef} position={[-6 * SKIN_PX, 22 * SKIN_PX, 0]}>
-          <mesh
-            position={[0, -4 * SKIN_PX, 0]}
-            geometry={model.geos.leftArm}
-            material={model.innerMat}
-          />
-          <mesh
-            position={[0, -4 * SKIN_PX, 0]}
-            geometry={model.geos.leftSleeve}
-            material={model.outerMat}
-          />
-        </group>
-
-        <group ref={rightLegPivotRef} position={[2 * SKIN_PX, 12 * SKIN_PX, 0]}>
-          <mesh
-            position={[0, -6 * SKIN_PX, 0]}
-            geometry={model.geos.rightLeg}
-            material={model.innerMat}
-          />
-          <mesh
-            position={[0, -6 * SKIN_PX, 0]}
-            geometry={model.geos.rightPants}
-            material={model.outerMat}
-          />
-        </group>
-
-        <group ref={leftLegPivotRef} position={[-2 * SKIN_PX, 12 * SKIN_PX, 0]}>
-          <mesh
-            position={[0, -6 * SKIN_PX, 0]}
-            geometry={model.geos.leftLeg}
-            material={model.innerMat}
-          />
-          <mesh
-            position={[0, -6 * SKIN_PX, 0]}
-            geometry={model.geos.leftPants}
-            material={model.outerMat}
-          />
         </group>
       </group>
     </>

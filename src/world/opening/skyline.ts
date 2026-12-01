@@ -19,21 +19,18 @@ export const STCAM = new THREE.Vector3(0, 41.75, 3.5)
 /** Researcher stops here when asking. */
 export const SPEECH_POS = new THREE.Vector3(0, 40, -4.2)
 
-/** Fixed shuttle lane, station pad → lab pad. */
-export const LANE: THREE.Vector3[] = [
-  new THREE.Vector3(0, 41, -20.5),
-  new THREE.Vector3(0, 52, -40),
-  new THREE.Vector3(6, 72, -90),
-  new THREE.Vector3(28, 80, -165),
-  new THREE.Vector3(54, 74, -232),
-  new THREE.Vector3(62, 66, -258),
-  new THREE.Vector3(62, 60, -271.3),
-]
-export const laneCurve = new THREE.CatmullRomCurve3(LANE)
-export const backCurve = new THREE.CatmullRomCurve3([...LANE].reverse())
-const lanePts = laneCurve.getSpacedPoints(80)
+import { loadCinematic, samplePath } from './cinematics'
 
-/** Distance (xz) to the flight lane and the lane's altitude at the nearest point. */
+/**
+ * The flown lane is DATA: it is sampled from the cinematics' shuttle tracks (design/cinematics/flight_in|out.json, or the placeholders),
+ * so the city's lane-safety rules automatically follow whatever path is authored.
+ */
+const lanePts: THREE.Vector3[] = [
+  ...samplePath(loadCinematic('flight_in'), 0.25),
+  ...samplePath(loadCinematic('flight_out'), 0.25),
+]
+
+/** Distance (xz) to the flown lane and the lane's altitude at the nearest point. */
 export function laneInfo(x: number, z: number): { d: number; y: number } {
   let bd = 1e9
   let by = 0
@@ -45,6 +42,22 @@ export function laneInfo(x: number, z: number): { d: number; y: number } {
     }
   }
   return { d: bd, y: by }
+}
+
+/** Horizontal clearance kept between any building footprint and the flown lane (shuttle wingspan ~9 m + margin). */
+export const LANE_CLEARANCE = 12
+/**
+ * Lowest lane altitude among the lane points that pass within `LANE_CLEARANCE` of the footprint box (null if none).
+ * Buildings under such a point must be capped below it; buildings further out may stay tall (a canyon).
+ */
+export function laneAltitudeOver(minX: number, maxX: number, minZ: number, maxZ: number): number | null {
+  let best: number | null = null
+  const c = LANE_CLEARANCE
+  for (const p of lanePts) {
+    if (p.x < minX - c || p.x > maxX + c || p.z < minZ - c || p.z > maxZ + c) continue
+    if (best === null || p.y < best) best = p.y
+  }
+  return best
 }
 
 export const ARRIVE = new THREE.CatmullRomCurve3([

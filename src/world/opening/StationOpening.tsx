@@ -1,20 +1,21 @@
-import React, { useEffect, useMemo, useRef } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
-import type { BoardingChoice, PortfolioContent, Screen } from '@/types/portfolio'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import type { BoardingChoice, Caption, PortfolioContent, Screen } from '@/types/portfolio'
 import type { PlayerPose } from '../layout'
-import { ROOFTOP_SPAWN, PLAYER_EYE_HEIGHT } from '../layout'
+import { ROOFTOP_SPAWN, PLAYER_EYE_HEIGHT, LAB_SCALE, LAB_Y } from '../layout'
 import type { ProjectShowcaseController } from '../textures'
 import { SkylineCity } from './SkylineCity'
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { PostFx, useNeonEnvironment } from './PostFx'
 import { pixTex } from './geo'
+import { CineSampler, loadCinematic, newCineSample, type CineEvent, type CineName } from './cinematics'
 import {
   ARRIVE,
-  backCurve,
   DEPART,
-  laneCurve,
   LPAD,
   OPEN_OFFSET,
   SPEECH_POS,
@@ -23,8 +24,7 @@ import {
 } from './skyline'
 
 type Mode =
-  | 'title' | 'arrive' | 'ramp' | 'walkout' | 'ask' | 'yes' | 'fly' | 'dock' | 'exit'
-  | 'no' | 'landed' | 'back' | 'backexit'
+  | 'title' | 'arrive' | 'ramp' | 'walkout' | 'ask' | 'yes' | 'cine' | 'no' | 'landed'
 
 interface Props {
   content: PortfolioContent
@@ -34,17 +34,26 @@ interface Props {
   boardingChoice: BoardingChoice
   reducedMotion: boolean
   poseRef: React.MutableRefObject<PlayerPose>
+  /** authored lab loaded: its lighting is baked, so the procedural interior lights are dimmed and its Light_<n> empties are used */
+  labBaked?: boolean
+  labLights?: Array<{ pos: [number, number, number]; color: number; intensity: number; distance: number }>
   onModelsReady: () => void
   onBoardingAsk?: () => void
+  onCaption?: (c: Caption | null) => void
   onTransitionEnd?: (to: 'play' | 'title') => void
 }
 
-// shuttle/researcher come from the animated builds (same nodes as design/v4/models, plus baked clips)
-const MODELS = ['/models/station.glb', '/models/anim/shuttle.glb', '/models/labpad.glb', '/models/anim/researcher.glb'] as const
+// shuttle: public/models/shuttle.glb (Astra's v5 model: hollow cabin + anchors, see design/cinematics/CONTRACT.md; the v4 model still works).
+// researcher.glb (Astra) is exactly 1.78 m with its own clips (Idle Walk Talk Wave Shrug); the player's eye height is PLAYER_EYE_HEIGHT (1.65).
+const MODELS = ['/models/station.glb', '/models/shuttle.glb', '/models/labpad.glb', '/models/researcher.glb'] as const
+/** Anchor fallbacks (shuttle-local) for models without the v5 anchor empties (the v4 shuttle). */
+const ANCHOR_FALLBACK: Record<string, [number, number, number]> = {
+  CamSeat: [0, 2.0, -0.8], CamCockpit: [0, 2.2, -2.8], CamRampTop: [0, 2.5, 5.9], CamRampBottom: [0, 1.7, 9.5], PilotSeat: [-0.6, 1.2, -3.2],
+}
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2)
 const seg = (k: number, a: number, b: number) => Math.min(1, Math.max(0, (k - a) / (b - a)))
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k
-const DUR = { arrive: 5600, ramp: 1300, walkout: 3200, yes: 2600, fly: 9500, dock: 1400, exit: 3400, no: 4800, back: 9000, backexit: 2600 } as const
+const DUR = { arrive: 5600, ramp: 1300, walkout: 3200, yes: 2600, no: 4800 } as const
 const RSTART = new THREE.Vector3(0, 1.0, 3.9)
 const RBOT = new THREE.Vector3(0, 0, 7.4)
 const FOV = 56
@@ -56,7 +65,7 @@ const sfx = (name: string) => window.dispatchEvent(new CustomEvent('pw:sfx', { d
 
 export const StationOpening: React.FC<Props> = ({
   content, projectShowcase, screen, skipNonce, boardingChoice, reducedMotion, poseRef,
-  onModelsReady, onBoardingAsk, onTransitionEnd,
+  labBaked = false, labLights, onModelsReady, onBoardingAsk, onCaption, onTransitionEnd,
 }) => {
   const { scene, camera } = useThree()
   const env = useNeonEnvironment()
@@ -65,8 +74,26 @@ export const StationOpening: React.FC<Props> = ({
   const labpadG = useGLTF(MODELS[2], false)
   const researcherG = useGLTF(MODELS[3], false)
 
-  const props = useRef({ screen, boardingChoice, reducedMotion, onBoardingAsk, onTransitionEnd })
-  props.current = { screen, boardingChoice, reducedMotion, onBoardingAsk, onTransitionEnd }
+  const props = useRef({ screen, boardingChoice, reducedMotion, onBoardingAsk, onCaption, onTransitionEnd })
+  props.current = { screen, boardingChoice, reducedMotion, onBoardingAsk, onCaption, onTransitionEnd }
+
+  // optional pilot model (Astra): only used when /models/pilot.glb exists
+  const [pilotG, setPilotG] = useState<{ scene: THREE.Group; animations: THREE.AnimationClip[] } | null>(null)
+  useEffect(() => {
+    let alive = true
+    fetch('/models/pilot.glb', { method: 'HEAD' })
+      .then((r) => {
+        const ct = r.headers.get('content-type') || ''
+        if (!r.ok || ct.includes('text/html')) return
+        return new GLTFLoader().loadAsync('/models/pilot.glb').then((g) => {
+          if (alive) setPilotG(g)
+        })
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
 
   // ---------- scene environment: sky, fog, env map ----------
   const sky = useMemo(() => {
@@ -84,7 +111,7 @@ export const StationOpening: React.FC<Props> = ({
     return pixTex(c)
   }, [])
   const outFog = useMemo(() => new THREE.FogExp2(OUT_FOG, 0.0036), [])
-  const inFog = useMemo(() => new THREE.FogExp2(0x070818, 0.011), [])
+  const inFog = useMemo(() => new THREE.FogExp2(0x070818, 0.011 / LAB_SCALE), [])
   const inBg = useMemo(() => new THREE.Color(0x04050b), [])
   useEffect(() => {
     scene.background = sky
@@ -113,7 +140,8 @@ export const StationOpening: React.FC<Props> = ({
       if (o.name === 'BoardScreen' || o.name === 'BoardFrame' || o.name === 'BoardTrim') o.visible = false
     })
     // the shuttle's flight transform lives on an outer group so the Hover clip can animate the inner 'Shuttle' node
-    const shInner = shuttleG.scene
+    // clone: useGLTF caches one scene, and (StrictMode) this memo can run twice; a shared scene would be re-parented away from the committed group
+    const shInner = cloneSkinned(shuttleG.scene)
     tune(shInner)
     shInner.traverse((o) => {
       const mesh = o as THREE.Mesh
@@ -130,9 +158,15 @@ export const StationOpening: React.FC<Props> = ({
     tune(lp)
     lp.position.copy(LPAD)
     lp.rotation.y = Math.PI
-    const rs = researcherG.scene
+    const rs = cloneSkinned(researcherG.scene)
     tune(rs)
     rs.visible = false
+    // cabin + cockpit lights live on the shuttle (constant count, so no shader recompiles); intensities driven by `light` events
+    const cabinLight = new THREE.PointLight(0xffe2b8, 0, 10, 2)
+    cabinLight.position.set(0, 2.9, 0.5)
+    const cockpitLight = new THREE.PointLight(0x58d8ff, 0, 7, 2)
+    cockpitLight.position.set(0, 2.5, -3.4)
+    sh.add(cabinLight, cockpitLight)
 
     const shMixer = new THREE.AnimationMixer(shInner)
     const clip = (list: THREE.AnimationClip[], n: string) => list.find((c) => c.name === n)
@@ -154,11 +188,19 @@ export const StationOpening: React.FC<Props> = ({
       hover.setEffectiveWeight(0)
     }
 
+    // always-on loops: engine glow pulse + nav-light blinking (clips exist in Astra's shuttle; ignored otherwise)
+    for (const n of ['EngineGlow', 'NavBlink']) {
+      const c = clip(shuttleG.animations, n)
+      if (c) shMixer.clipAction(c).setLoop(THREE.LoopRepeat, Infinity).play()
+    }
+
     const rsMixer = new THREE.AnimationMixer(rs)
     const rsActs: Record<string, THREE.AnimationAction> = {}
     for (const c of researcherG.animations) rsActs[c.name] = rsMixer.clipAction(c)
+    const anchorNode = (n: string) => shInner.getObjectByName(n)
+    const thrust = [anchorNode('ThrustL'), anchorNode('ThrustR')].filter(Boolean) as THREE.Object3D[]
     return {
-      st, sh, lp, rs, shMixer, rsMixer, rsActs, rampClip, gearClip, hover,
+      st, sh, lp, rs, shMixer, rsMixer, rsActs, rampClip, gearClip, hover, cabinLight, cockpitLight, thrust, shInner,
       ramp: shInner.getObjectByName('Ramp'),
       gear: shInner.getObjectByName('Gear'),
     }
@@ -167,6 +209,98 @@ export const StationOpening: React.FC<Props> = ({
   useEffect(() => {
     onModelsReady()
   }, [onModelsReady])
+
+  /** shuttle-local position of an anchor empty (CamSeat, CamRampTop ...), with a fallback for models that lack it */
+  const anchor = (name: string): THREE.Vector3 | null => {
+    const node = m.shInner.getObjectByName(name)
+    if (node) {
+      m.sh.updateWorldMatrix(true, true)
+      return m.sh.worldToLocal(new THREE.Vector3().setFromMatrixPosition(node.matrixWorld))
+    }
+    const f = ANCHOR_FALLBACK[name]
+    return f ? new THREE.Vector3(f[0], f[1], f[2]) : null
+  }
+
+  // pilot (optional model): sits on the PilotSeat anchor, idles, turns on cue
+  const pilot = useMemo(() => {
+    if (!pilotG) return null
+    const root = pilotG.scene
+    const seat = m.shInner.getObjectByName('PilotSeat')
+    if (seat) seat.add(root)
+    else {
+      root.position.set(...ANCHOR_FALLBACK.PilotSeat)
+      m.sh.add(root)
+    }
+    const mixer = new THREE.AnimationMixer(root)
+    const acts: Record<string, THREE.AnimationAction> = {}
+    for (const c of pilotG.animations) acts[c.name] = mixer.clipAction(c)
+    acts.Idle?.play()
+    return { root, mixer, acts, cur: 'Idle' }
+  }, [pilotG, m])
+
+  // ---------- cloud layer + stars (the quiet beat above the clouds) ----------
+  const skyFx = useMemo(() => {
+    const N = 128
+    const c = document.createElement('canvas')
+    c.width = c.height = N
+    const g = c.getContext('2d')!
+    const img = g.createImageData(N, N)
+    const rnd = (() => { let a = 1234567; return () => (a = (a * 16807) % 2147483647) / 2147483647 })()
+    const grid = new Float32Array(16 * 16 * 4)
+    for (let i = 0; i < grid.length; i++) grid[i] = rnd()
+    const vn = (x: number, y: number, f: number) => {
+      const gx = (x * f) % f, gy = (y * f) % f
+      const x0 = Math.floor(gx), y0 = Math.floor(gy)
+      const fx = gx - x0, fy = gy - y0
+      const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy)
+      const at = (ix: number, iy: number) => grid[((iy % f) * 16 + (ix % f)) % grid.length]
+      const a = at(x0, y0), b = at(x0 + 1, y0), cc = at(x0, y0 + 1), d = at(x0 + 1, y0 + 1)
+      return a + (b - a) * sx + (cc - a) * sy + (a - b - cc + d) * sx * sy
+    }
+    for (let y = 0; y < N; y++)
+      for (let x = 0; x < N; x++) {
+        const u = x / N, v = y / N
+        const n = vn(u, v, 4) * 0.5 + vn(u, v, 8) * 0.3 + vn(u, v, 16) * 0.2
+        const a = Math.min(1, Math.max(0, (n - 0.42) * 3.2))
+        const i = (y * N + x) * 4
+        img.data[i] = 150 + a * 80
+        img.data[i + 1] = 110 + a * 70
+        img.data[i + 2] = 200 + a * 40
+        img.data[i + 3] = a * 255
+      }
+    g.putImageData(img, 0, 0)
+    const base = new THREE.CanvasTexture(c)
+    base.colorSpace = THREE.SRGBColorSpace
+    base.wrapS = base.wrapT = THREE.RepeatWrapping
+    const layers = [
+      { y: 100, op: 0.62, rep: 5, col: 0x6b4aa0 },
+      { y: 107, op: 0.5, rep: 7.5, col: 0x8a5fb0 },
+      { y: 115, op: 0.38, rep: 10, col: 0xb07ac8 },
+    ].map((l) => {
+      const t = base.clone()
+      t.needsUpdate = true
+      t.repeat.set(l.rep, l.rep)
+      const mat = new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: l.op, depthWrite: false, side: THREE.DoubleSide, color: l.col, toneMapped: false })
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2800, 2800), mat)
+      mesh.rotation.x = -Math.PI / 2
+      mesh.position.set(60, l.y, -170)
+      mesh.renderOrder = 2
+      return mesh
+    })
+    const NS = 900
+    const sp = new Float32Array(NS * 3)
+    for (let i = 0; i < NS; i++) {
+      const az = rnd() * Math.PI * 2
+      const el = 0.12 + Math.pow(rnd(), 0.7) * 1.4
+      sp.set([Math.cos(az) * Math.cos(el) * 1300, Math.sin(el) * 1300, Math.sin(az) * Math.cos(el) * 1300], i * 3)
+    }
+    const sg = new THREE.BufferGeometry()
+    sg.setAttribute('position', new THREE.BufferAttribute(sp, 3))
+    const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xcfd8ff, size: 1.7, sizeAttenuation: false, transparent: true, opacity: 0.8, fog: false, depthWrite: false, toneMapped: false }))
+    stars.frustumCulled = false
+    return { layers, stars, base }
+  }, [])
+  useEffect(() => () => skyFx.layers.forEach((l) => { (l.material as THREE.Material).dispose(); l.geometry.dispose() }), [skyFx])
 
   // ---------- departure board ----------
   const board = useMemo(() => {
@@ -267,7 +401,29 @@ export const StationOpening: React.FC<Props> = ({
     pendingSkip: false,
     rainStretch: 1,
     hold: null as number | null,
+    inCabin: false,
+    cine: null as null | {
+      name: CineName
+      sampler: CineSampler
+      events: CineEvent[]
+      next: number
+      t0: number
+      offset: number
+      frozen: number | null
+      shakes: Array<{ t: number; amp: number; dur: number }>
+      captionClearAt: number
+      rampAnim: { from: number; to: number; t: number; dur: number } | null
+      gearAnim: { from: number; to: number; t: number; dur: number } | null
+      rampV: number
+      gearV: number
+      cabin: number
+      cabinTarget: number
+      prevPos: THREE.Vector3 | null
+    },
   })
+  const cineSample = useMemo(() => newCineSample(), [])
+  const camUp = useMemo(() => new THREE.Vector3(), [])
+  const shipQ = useMemo(() => new THREE.Quaternion(), [])
   const outdoor = useRef<THREE.Group>(null)
   const bloomRef = useRef<UnrealBloomPass | null>(null)
   const outLights = useRef<THREE.Group>(null)
@@ -352,7 +508,7 @@ export const StationOpening: React.FC<Props> = ({
     s.fired.clear()
     if (mode === 'ask') s.fast = false
     // a skip that arrived just before this phase committed applies now (never to the question itself)
-    if (s.pendingSkip && (mode === 'arrive' || mode === 'yes' || mode === 'no' || mode === 'back')) {
+    if (s.pendingSkip && (mode === 'arrive' || mode === 'yes' || mode === 'no')) {
       s.fast = true
       s.pendingSkip = false
     }
@@ -372,18 +528,63 @@ export const StationOpening: React.FC<Props> = ({
     sfx('scene:station')
     go('arrive')
   }
+  const clearCaption = () => {
+    const s = st.current
+    if (s.cine) s.cine.captionClearAt = 0
+    props.current.onCaption?.(null)
+  }
+  /** begin a data-driven cinematic (design/cinematics/<name>.json). `silentTo` jumps in silently (skip / reduced motion / screenshots). */
+  const startCine = (name: CineName, from = 0) => {
+    const s = st.current
+    const cine = loadCinematic(name)
+    const sampler = new CineSampler(cine, anchor)
+    const open = 1 // both flights start with the ramp open
+    s.cine = {
+      name, sampler, events: [...cine.events].sort((a, b) => a.t - b.t), next: 0, t0: performance.now(), offset: 0, frozen: null,
+      shakes: [], captionClearAt: 0, rampAnim: null, gearAnim: null, rampV: open, gearV: 1, cabin: 1, cabinTarget: 1, prevPos: null,
+    }
+    m.sh.visible = true
+    m.sh.scale.setScalar(1)
+    m.rs.visible = false
+    setRamp(open)
+    setGear(1)
+    boardMode.current = 'boarding'
+    s.mode = 'cine'
+    s.fired.clear()
+    if (from > 0) applyCineSilently(from)
+  }
+  /** apply the persistent state (ramp / gear / light) of every event before `t`, without sfx / captions / shakes */
+  const applyCineSilently = (t: number) => {
+    const c = st.current.cine
+    if (!c) return
+    while (c.next < c.events.length && c.events[c.next].t <= t) {
+      const e = c.events[c.next++]
+      if (e.type === 'ramp') c.rampV = e.value === 'open' ? 1 : 0
+      else if (e.type === 'gear') c.gearV = e.value === 'down' ? 1 : 0
+      else if (e.type === 'light') c.cabin = c.cabinTarget = e.cabin
+    }
+    c.rampAnim = c.gearAnim = null
+    c.offset = t * 1000 - (performance.now() - c.t0)
+    c.shakes = []
+    clearCaption()
+  }
   const startBack = () => {
     const s = st.current
-    s.fast = props.current.reducedMotion
+    s.fast = false
     m.rs.visible = false
     m.sh.visible = true
     m.sh.position.copy(LPAD)
     m.sh.rotation.set(0, Math.PI, 0)
-    setGear(1)
-    setRamp(0)
-    go('back')
+    startCine('flight_out')
+    if (props.current.reducedMotion) applyCineSilently(st.current.cine!.sampler.cine.duration - 0.05)
+    else if (s.pendingSkip) {
+      s.pendingSkip = false
+      applyCineSilently(Math.max(0, st.current.cine!.sampler.cine.duration - 2.5))
+    }
   }
   const snapTitle = () => {
+    st.current.cine = null
+    props.current.onCaption?.(null)
     st.current.pendingSkip = false
     boardMode.current = 'idle'
     m.sh.visible = false
@@ -393,6 +594,7 @@ export const StationOpening: React.FC<Props> = ({
     setFov(FOV)
   }
   const snapLanded = () => {
+    st.current.cine = null
     st.current.pendingSkip = false
     m.sh.visible = true
     m.sh.position.copy(LPAD)
@@ -435,6 +637,13 @@ export const StationOpening: React.FC<Props> = ({
       if (P.screen === 'entering' || P.screen === 'leaving' || (P.screen === 'boarding' && P.boardingChoice)) s.pendingSkip = true
       return
     }
+    if (s.mode === 'cine' && s.cine) {
+      // skip = jump to the last 2.5 s of the flight (silent: no stale sfx / captions); never reached for the boarding question
+      const c = s.cine
+      const now = (performance.now() - c.t0 + c.offset) / 1000
+      applyCineSilently(Math.max(now, c.sampler.cine.duration - 2.5))
+      return
+    }
     s.fast = true
     // jump straight to the end of the arrival: researcher at the platform asking
     if (s.mode === 'arrive' || s.mode === 'ramp' || s.mode === 'walkout') {
@@ -459,7 +668,7 @@ export const StationOpening: React.FC<Props> = ({
     ;(window as unknown as Record<string, unknown>).__opening = {
       jump: (mode: Mode, frac: number | null) => {
         m.sh.visible = mode !== 'title'
-        if (mode === 'dock' || mode === 'exit' || mode === 'landed') {
+        if (mode === 'landed') {
           m.sh.position.copy(LPAD)
           m.sh.rotation.set(0, Math.PI, 0)
           setGear(1)
@@ -468,6 +677,14 @@ export const StationOpening: React.FC<Props> = ({
         st.current.hold = frac
         st.current.mode = mode
         st.current.t0 = performance.now()
+      },
+      state: () => ({ mode: st.current.mode, ct: st.current.cine?.frozen ?? null, cam: camera.position.toArray(), ship: m.sh.position.toArray() }),
+      /** freeze a cinematic at time t (seconds): window.__opening.cine('flight_in', 22) */
+      cine: (name: CineName, t: number) => {
+        m.rs.visible = false
+        startCine(name)
+        applyCineSilently(t)
+        st.current.cine!.frozen = t
       },
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -502,8 +719,9 @@ export const StationOpening: React.FC<Props> = ({
     if (outLights.current) outLights.current.visible = !indoors
     if (bloomRef.current) {
       // indoors the bright signage and plaques would wash out, so the glow is gentler
-      bloomRef.current.strength = indoors ? 0.12 : 0.5
-      bloomRef.current.threshold = indoors ? 1.5 : 1.0
+      const cab = st.current.inCabin
+      bloomRef.current.strength = indoors ? 0.12 : cab ? 0.16 : 0.5
+      bloomRef.current.threshold = indoors ? 1.5 : cab ? 1.8 : 1.0
     }
     if (mainLights.current) mainLights.current.visible = inMain
     if (baseLights.current) baseLights.current.visible = inBasement
@@ -599,8 +817,8 @@ export const StationOpening: React.FC<Props> = ({
         if (mode === 'yes') {
           const c = ease(seg(a, 0.15, 1))
           const sp = tmp2.copy(SPEECH_POS).setY(41.75)
-          const rb = rampWorld(new THREE.Vector3(0, 1.7, 9.5))
-          const rt = rampWorld(new THREE.Vector3(0, 2.5, 5.9))
+          const rb = rampWorld(anchor('CamRampBottom') ?? new THREE.Vector3(0, 1.7, 9.5))
+          const rt = rampWorld(anchor('CamRampTop') ?? new THREE.Vector3(0, 2.5, 5.9))
           const pos = new THREE.Vector3()
           if (c < 0.45) pos.lerpVectors(STCAM, sp, c / 0.45)
           else if (c < 0.75) pos.lerpVectors(sp, rb, (c - 0.45) / 0.3)
@@ -608,8 +826,12 @@ export const StationOpening: React.FC<Props> = ({
           cam(pos, rampWorld(new THREE.Vector3(0, 1.9, 0)))
           if (a >= 1) {
             m.rs.visible = false
-            sfx('scene:flight')
-            go('fly')
+            const skipRest = s.fast || reduce
+            startCine('flight_in')
+            if (skipRest) {
+              const d = st.current.cine!.sampler.cine.duration
+              applyCineSilently(reduce ? d - 0.05 : Math.max(0, d - 2.5))
+            }
           }
         } else {
           cam(STCAM, tmp.copy(m.sh.position).setY(42))
@@ -632,131 +854,139 @@ export const StationOpening: React.FC<Props> = ({
             P.onTransitionEnd?.('title')
           }
         }
-      } else if (mode === 'fly') {
-        const a = k(DUR.fly)
-        const u = ease(a)
-        once('rc', () => sfx('ramp-close'))
-        setRamp(1 - seg(a, 0, 0.08))
-        if (a < 0.82) setGear(1 - seg(a, 0.06, 0.14))
-        shipOn(laneCurve, u, Math.sin(u * Math.PI * 2.2) * 0.38)
-        if (a < 0.08 && t % 3 === 0) puff(STPAD, 2)
-        tmp.copy(tanV).normalize()
-        const lift = Math.sin(Math.PI * Math.min(1, a / 0.82))
-        if (a < 0.82) {
-          camera.position.copy(m.sh.position).addScaledVector(tmp, -19).add(OPEN_OFFSET)
-          camera.position.y += 6.5 + Math.sin(a * 6) * 1.5
-          camera.lookAt(tmp2.copy(m.sh.position).addScaledVector(tmp, 10).add(OPEN_OFFSET))
-        } else {
-          const b = ease(seg(a, 0.82, 1))
-          tmp2.copy(m.sh.position).addScaledVector(tmp, -19)
-          tmp2.y += 6.5
-          const dock = new THREE.Vector3(LPAD.x + 26, LPAD.y + 9, LPAD.z + 22)
-          cam(tmp2.lerp(dock, b), m.sh.position)
-          m.sh.rotation.set(0, Math.PI * ease(seg(a, 0.84, 1)), 0)
-          setGear(seg(a, 0.9, 1))
-        }
-        setFov(FOV + 12 * lift)
-        stretch = 1 + 2 * lift
-        if (a >= 1) {
-          setFov(FOV)
-          m.sh.position.copy(LPAD)
-          m.sh.rotation.set(0, Math.PI, 0)
-          sfx('shuttle-land')
-          go('dock')
-        }
-      } else if (mode === 'dock') {
-        const a = k(DUR.dock)
-        once('ro', () => sfx('ramp-open'))
-        setGear(1)
-        m.sh.rotation.set(0, Math.PI, 0)
-        m.sh.position.copy(LPAD)
-        setRamp(ease(seg(a, 0.3, 1)))
-        if (t % 4 === 0) puff(LPAD, 1)
-        cam(tmp.set(LPAD.x + 26, LPAD.y + 9, LPAD.z + 22), m.sh.position)
-        if (a >= 1) go('exit')
-      } else if (mode === 'exit') {
-        const a = k(DUR.exit)
-        const c = ease(a)
-        const top = rampWorld(new THREE.Vector3(0, 2.5, 5.9))
-        const bot = rampWorld(new THREE.Vector3(0, 1.7, 9.5))
-        const from = new THREE.Vector3(LPAD.x + 26, LPAD.y + 9, LPAD.z + 22)
-        const pos = new THREE.Vector3()
-        if (c < 0.3) pos.lerpVectors(from, top, c / 0.3)
-        else if (c < 0.55) pos.lerpVectors(top, bot, (c - 0.3) / 0.25)
-        else pos.lerpVectors(bot, SPAWN_EYE, (c - 0.55) / 0.45)
-        const portal = new THREE.Vector3(LPAD.x, LPAD.y + 4.2, LPAD.z - 40)
-        cam(pos, portal.lerp(m.sh.position, 1 - Math.min(1, c * 1.5)).lerp(SPAWN_LOOK, seg(c, 0.7, 1)))
-        if (a >= 1) {
-          setRamp(0)
-          snapLanded()
-          boardMode.current = 'idle'
-          poseRef.current = { ...ROOFTOP_SPAWN }
-          sfx('scene:lab')
-          P.onTransitionEnd?.('play')
+      } else if (mode === 'cine') {
+        const c = s.cine
+        if (c) {
+          const dur = c.sampler.cine.duration
+          const ct = c.frozen !== null ? c.frozen : Math.min(dur, (performance.now() - c.t0 + c.offset) / 1000)
+          const dts = Math.min(dt, 0.05)
+          // ---- events ----
+          while (c.next < c.events.length && c.events[c.next].t <= ct) {
+            const e = c.events[c.next++]
+            if (e.type === 'sfx') sfx(e.name)
+            else if (e.type === 'caption') {
+              P.onCaption?.({ speaker: e.speaker, en: e.en, zh: e.zh, kind: e.kind ?? 'comms' })
+              c.captionClearAt = ct + (e.hold ?? 3.5)
+            } else if (e.type === 'ramp') c.rampAnim = { from: c.rampV, to: e.value === 'open' ? 1 : 0, t: 0, dur: 1.3 }
+            else if (e.type === 'gear') c.gearAnim = { from: c.gearV, to: e.value === 'down' ? 1 : 0, t: 0, dur: 1.0 }
+            else if (e.type === 'shake') c.shakes.push({ t: ct, amp: e.amp, dur: Math.max(0.2, e.dur) })
+            else if (e.type === 'light') c.cabinTarget = e.cabin
+            else if (e.type === 'pilot' && pilot) {
+              const next = pilot.acts[e.clip]
+              if (next) {
+                const prev = pilot.acts[pilot.cur]
+                next.reset().setLoop(THREE.LoopOnce, 1)
+                next.clampWhenFinished = true
+                next.play()
+                prev?.crossFadeTo(next, 0.3, false)
+                pilot.cur = e.clip
+              }
+            }
+          }
+          if (c.captionClearAt > 0 && ct >= c.captionClearAt) {
+            c.captionClearAt = 0
+            P.onCaption?.(null)
+          }
+          // ---- ramp / gear / cabin light state ----
+          if (c.rampAnim) {
+            c.rampAnim.t += dts
+            const u = Math.min(1, c.rampAnim.t / c.rampAnim.dur)
+            c.rampV = lerp(c.rampAnim.from, c.rampAnim.to, ease(u))
+            if (u >= 1) c.rampAnim = null
+          }
+          if (c.gearAnim) {
+            c.gearAnim.t += dts
+            const u = Math.min(1, c.gearAnim.t / c.gearAnim.dur)
+            c.gearV = lerp(c.gearAnim.from, c.gearAnim.to, ease(u))
+            if (u >= 1) c.gearAnim = null
+          }
+          c.cabin += (c.cabinTarget - c.cabin) * Math.min(1, dts * 1.5)
+          setRamp(c.rampV)
+          setGear(c.gearV)
+          m.cabinLight.intensity = 7 * c.cabin
+          m.cockpitLight.intensity = 3.5 * (0.6 + 0.4 * c.cabin)
+          // ---- shuttle + camera from the data ----
+          c.sampler.sample(ct, cineSample)
+          m.sh.visible = true
+          m.sh.position.copy(cineSample.shipPos)
+          m.sh.quaternion.copy(cineSample.shipQuat)
+          m.sh.updateWorldMatrix(true, true)
+          const cam3 = camera as THREE.PerspectiveCamera
+          camUp.set(0, 1, 0)
+          let cpos: THREE.Vector3
+          if (cineSample.space === 'ship') {
+            cpos = m.sh.localToWorld(tmp.copy(cineSample.camPos))
+            const lk = m.sh.localToWorld(tmp2.copy(cineSample.camLook))
+            // the cabin banks with the shuttle: tilt the camera's up toward the shuttle's up (85%)
+            m.sh.getWorldQuaternion(shipQ)
+            camUp.lerp(v1.set(0, 1, 0).applyQuaternion(shipQ), 0.85).normalize()
+            camera.up.copy(camUp)
+            camera.position.copy(cpos)
+            camera.lookAt(lk)
+          } else {
+            cam(cineSample.camPos, cineSample.camLook)
+          }
+          // mouse parallax (look around a little) + shake
+          camera.rotateY(-s.tx * 0.35)
+          camera.rotateX(-s.ty * 0.2)
+          let shakeAmp = 0
+          for (let i = c.shakes.length - 1; i >= 0; i--) {
+            const sk = c.shakes[i]
+            const u = (ct - sk.t) / sk.dur
+            if (u >= 1 || u < 0) {
+              if (u >= 1) c.shakes.splice(i, 1)
+              continue
+            }
+            shakeAmp += sk.amp * Math.sin(Math.PI * Math.min(1, u)) ** 0.7
+          }
+          if (shakeAmp > 0 && !reduce) {
+            const w = ct * 53
+            camera.position.x += Math.sin(w * 1.7) * 0.02 * shakeAmp
+            camera.position.y += Math.sin(w * 2.3 + 1) * 0.026 * shakeAmp
+            camera.position.z += Math.sin(w * 1.3 + 2) * 0.014 * shakeAmp
+            camera.rotateZ(Math.sin(w * 1.1) * 0.006 * shakeAmp)
+          }
+          camera.up.set(0, 1, 0)
+          if (cam3.isPerspectiveCamera) setFov(cineSample.fov)
+          // engines: thrust scales with climb/speed; rain streaks with speed; no rain inside the hull
+          if (c.prevPos) {
+            const sp = cineSample.shipPos.distanceTo(c.prevPos) / Math.max(dts, 0.001)
+            stretch = 1 + Math.min(2.2, sp / 22)
+            const thr = 0.35 + Math.min(1, sp / 25) * 0.9 + (ct > 8 && ct < 12 ? 0.3 : 0)
+            for (const th of m.thrust) th.scale.set(1, 1, thr)
+          }
+          c.prevPos = (c.prevPos ?? new THREE.Vector3()).copy(cineSample.shipPos)
+          const lp = cineSample.camPos
+          const inside = cineSample.space === 'ship' && Math.abs(lp.x) < 2.4 && lp.z > -8.5 && lp.z < 5.8 && lp.y > 0.3 && lp.y < 4.2
+          rain.visible = !indoors && !inside
+          s.inCabin = inside
+          if (c.name === 'flight_out' && cineSample.space === 'world') m.sh.visible = true
+          if (ct >= dur) {
+            P.onCaption?.(null)
+            const name = c.name
+            s.cine = null
+            s.inCabin = false
+            m.cabinLight.intensity = 0
+            m.cockpitLight.intensity = 0
+            setFov(FOV)
+            if (name === 'flight_in') {
+              setRamp(0)
+              snapLanded()
+              boardMode.current = 'idle'
+              poseRef.current = { ...ROOFTOP_SPAWN }
+              P.onTransitionEnd?.('play')
+            } else {
+              m.sh.visible = false
+              boardMode.current = 'idle'
+              s.mode = 'title'
+              s.fast = false
+              P.onTransitionEnd?.('title')
+            }
+          }
         }
       } else if (mode === 'landed') {
         // waiting for the app to flip to 'play'; hold the spawn view (PlayerController owns the camera once playing)
         if (!playing) cam(SPAWN_EYE, SPAWN_LOOK)
-      } else if (mode === 'back') {
-        const a = k(DUR.back)
-        if (a < 0.18) {
-          const c = ease(seg(a, 0, 0.18))
-          once('ro', () => sfx('ramp-open'))
-          setRamp(c)
-          cam(tmp.copy(SPAWN_EYE).lerp(rampWorld(new THREE.Vector3(0, 2.5, 5.9)), c), m.sh.position)
-        } else {
-          const u = ease(seg(a, 0.2, 1))
-          once('fl', () => {
-            sfx('shuttle-takeoff')
-            sfx('scene:flight')
-          })
-          setRamp(1 - seg(a, 0.2, 0.26))
-          setGear(1 - seg(a, 0.24, 0.3))
-          shipOn(backCurve, u, -Math.sin(u * Math.PI * 2) * 0.35)
-          tmp.copy(tanV).normalize()
-          if (a < 0.85) {
-            camera.position.copy(m.sh.position).addScaledVector(tmp, -19).add(OPEN_OFFSET)
-            camera.position.y += 6.5
-            camera.lookAt(tmp2.copy(m.sh.position).addScaledVector(tmp, 10).add(OPEN_OFFSET))
-          } else {
-            const b = ease(seg(a, 0.85, 1))
-            setGear(b)
-            tmp2.copy(m.sh.position).addScaledVector(tmp, -19)
-            tmp2.y += 6.5
-            cam(tmp2.lerp(STCAM, b), m.sh.position)
-          }
-          const lift = Math.sin(Math.PI * Math.min(1, a))
-          setFov(FOV + 10 * lift)
-          stretch = 1 + 1.5 * lift
-        }
-        if (a >= 1) {
-          m.sh.position.copy(STPAD)
-          m.sh.rotation.set(0, 0, 0)
-          setGear(1)
-          setFov(FOV)
-          sfx('shuttle-land')
-          sfx('scene:station')
-          go('backexit')
-        }
-      } else if (mode === 'backexit') {
-        const a = k(DUR.backexit)
-        if (a < 0.5) setRamp(ease(a * 2))
-        else {
-          once('rc', () => sfx('ramp-close'))
-          setRamp(1 - ease((a - 0.5) * 2))
-        }
-        cam(STCAM, tmp.set(0, 42, -18))
-        if (a > 0.6) {
-          once('to', () => sfx('shuttle-takeoff'))
-          shipOn(DEPART, ease(seg(a, 0.6, 1)), 0)
-        }
-        if (a >= 1) {
-          m.sh.visible = false
-          boardMode.current = 'idle'
-          s.mode = 'title'
-          s.fast = false
-          P.onTransitionEnd?.('title')
-        }
       }
     }
 
@@ -765,6 +995,7 @@ export const StationOpening: React.FC<Props> = ({
     if (m.hover) m.hover.setEffectiveWeight(mode === 'landed' && !reduce ? 1 : 0)
     m.shMixer.update(reduce ? 0 : Math.min(dt, 0.05))
     m.rsMixer.update(reduce ? 0 : Math.min(dt, 0.05))
+    pilot?.mixer.update(reduce ? 0 : Math.min(dt, 0.05))
     for (const p of puffs) {
       if (p.life <= 0) continue
       p.life -= 0.012
@@ -776,6 +1007,9 @@ export const StationOpening: React.FC<Props> = ({
       p.s.material.opacity = Math.max(0, p.life) * 0.55
       if (p.life <= 0) p.s.visible = false
     }
+    skyFx.stars.position.copy(camera.position)
+    skyFx.stars.visible = !indoors
+    for (const l of skyFx.layers) l.visible = !indoors
     // rain follows the camera
     rain.position.set(camera.position.x, camera.position.y - 25, camera.position.z)
     rain.scale.y = stretch
@@ -803,13 +1037,18 @@ export const StationOpening: React.FC<Props> = ({
       <group ref={mainLights} visible={false}>
         {(
           [
-            [0xcfeaff, 0, -4, 220], [0xff2bd6, -10, 2, 150], [0x00e5ff, 10, 2, 150],
-            [0xffb000, -9, 17, 70], [0x00e5ff, 9, 17, 90], [0xe8f6ff, 0, 18, 110], [0x8f6bff, 0, -10, 130],
+            // [colour, x, z, height above floor (lab units), intensity] in the ORIGINAL lab units; scaled by LAB_SCALE below
+            [0xcfeaff, 0, -4, 9.2, 220], [0xff2bd6, -10, 2, 9.2, 150], [0x00e5ff, 10, 2, 9.2, 150],
+            [0xffb000, -9, 17, 9.2, 70], [0x00e5ff, 9, 17, 9.2, 90], [0xe8f6ff, 0, 18, 9.2, 110], [0x8f6bff, 0, -10, 9.2, 130],
+            [0xb8e4ff, 0, -3, 14.5, 260], [0xff2bd6, -12, -8, 5, 70], [0x00e5ff, 12, -8, 5, 70], [0xffb000, 0, 24, 6, 70],
           ] as const
-        ).map(([c, x, z, i], k) => (
-          <pointLight key={k} color={c} intensity={i} distance={30} decay={2} position={[x, -80 + 9.2, z]} />
+        ).map(([c, x, z, h, i], k) => (
+          <pointLight key={k} color={c} intensity={i * LAB_SCALE * LAB_SCALE * (labBaked ? 0.25 : 0.9)} distance={30 * LAB_SCALE} decay={2} position={[x * LAB_SCALE, LAB_Y + h * LAB_SCALE, z * LAB_SCALE]} />
         ))}
       </group>
+      {labLights?.map((l, k) => (
+        <pointLight key={`ll${k}`} color={l.color} intensity={l.intensity} distance={l.distance} decay={2} position={l.pos} />
+      ))}
       <group ref={baseLights} visible={false}>
         {([-2, -9, -16] as const).map((z, k) => (
           <pointLight key={k} color={k % 2 ? 0x00e5ff : 0x8f6bff} intensity={70} distance={22} decay={2} position={[0, -140 + 3.8, z]} />
@@ -845,6 +1084,9 @@ export const StationOpening: React.FC<Props> = ({
           </group>
           <primitive object={m.lp} />
         </group>
+        {skyFx.layers.map((l, i) => (
+          <primitive key={i} object={l} />
+        ))}
         <primitive object={m.sh} />
         <primitive object={m.rs} />
         {puffs.map((p, i) => (
@@ -852,6 +1094,7 @@ export const StationOpening: React.FC<Props> = ({
         ))}
       </group>
       <primitive object={rain} />
+      <primitive object={skyFx.stars} />
       <PostFx bloomRef={bloomRef} />
     </>
   )

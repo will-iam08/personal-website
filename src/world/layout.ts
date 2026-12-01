@@ -1,5 +1,6 @@
 import type { ChapterId, Floor, PortfolioContent, Project, StationId } from '@/types/portfolio'
 import { content as defaultContent } from '@/content'
+import type { LabData } from './labModel'
 
 export interface AABB {
   minX: number
@@ -47,7 +48,20 @@ export interface StationAnchor {
   autoFocus: boolean
 }
 
+/** walkable rectangle of the main lab hall (x/z extents) */
+export interface LabBounds {
+  minX: number
+  maxX: number
+  minZ: number
+  maxZ: number
+}
+
 export interface WorldLayout {
+  /** v5: true when the lab comes from public/models/lab.glb (anchors, colliders and spawns read from it) */
+  hasLabModel: boolean
+  labBounds: LabBounds
+  labEntry: PlayerPose
+  labElevator: PlayerPose
   bayPlacements: BayPlacement[]
   tunnelProject: Project | undefined
   basementEndZ: number
@@ -60,11 +74,21 @@ export interface WorldLayout {
 
 export const PLAYER_RADIUS = 0.36
 export const PLAYER_HEIGHT = 1.78
-export const PLAYER_EYE_HEIGHT = 1.62
+/** v5: player eye height 1.65 m, character height 1.78 m (the researcher is rescaled to match). */
+export const PLAYER_EYE_HEIGHT = 1.65
 
 /** Eye height inside the 34x42x11.6 two-hall starship lab (matches mockup's 5.2 camera & 4.05m NPCs). */
 export const LAB_EYE_HEIGHT = 4.9
 export const LAB_PLAYER_SCALE = 2.28
+/**
+ * v5: the whole interior (geometry, stations, colliders, NPC paths, lights) is authored in the original 34x42x11.6 lab units and
+ * scaled by LAB_SCALE about (x=0, z=0, y=LAB_Y). 1.7 gives a 58 x 71 hall with a ~20 m ceiling plus an atrium on top.
+ */
+export const LAB_SCALE = 1.7
+/** lab-authored (x, z) → world (x, z) */
+export const labXZ = (x: number, z: number): [number, number] => [x * LAB_SCALE, z * LAB_SCALE]
+/** lab-authored height above the lab floor → world y */
+export const labY = (h: number): number => LAB_Y + h * LAB_SCALE
 
 /** Rooftop deck Y height on the exterior Lab Tower (centered at X=0, Z=0). */
 export const ROOF_Y = 48.5
@@ -97,7 +121,7 @@ export const ROOFTOP_RETURN_POSE: PlayerPose = {
 export const LAB_ENTRY_SPAWN: PlayerPose = {
   x: 0,
   y: LAB_Y,
-  z: 22.5,
+  z: 22.5 * LAB_SCALE,
   yaw: 0,
   pitch: -0.06,
 }
@@ -114,9 +138,9 @@ export const BASEMENT_LANDING_POSE: PlayerPose = {
 }
 
 export const UPSTAIRS_RETURN_POSE: PlayerPose = {
-  x: 10.2,
+  x: 10.2 * LAB_SCALE,
   y: LAB_Y,
-  z: 7.6,
+  z: 7.6 * LAB_SCALE,
   yaw: Math.PI / 2,
   pitch: -0.04,
 }
@@ -150,7 +174,7 @@ function makePoseFacing(
   return { x: ax, y: ay, z: az, yaw, pitch }
 }
 
-export function computeWorldLayout(content: PortfolioContent): WorldLayout {
+export function computeWorldLayout(content: PortfolioContent, lab: LabData | null = null): WorldLayout {
   const bayProjects = content.projects.filter(
     (p) => p.chapter !== '00' && p.status !== 'under-excavation',
   )
@@ -231,6 +255,21 @@ export function computeWorldLayout(content: PortfolioContent): WorldLayout {
     { minX: -7.6, maxX: 7.6, minY: BASEMENT_Y - 0.5, maxY: BASEMENT_Y + 4.8, minZ: tunnelZ - 1.2, maxZ: tunnelZ - 0.35 },
   ]
 
+  // v5: lab colliders are authored in lab units; scale them (all of them start exactly at the lab floor)
+  if (lab) {
+    for (let i = colliders.length - 1; i >= 0; i--) if (colliders[i].minY === LAB_Y) colliders.splice(i, 1)
+    colliders.push(...lab.colliders)
+  }
+  for (const b of colliders) {
+    if (!lab && b.minY === LAB_Y) {
+      b.minX *= LAB_SCALE
+      b.maxX *= LAB_SCALE
+      b.minZ *= LAB_SCALE
+      b.maxZ *= LAB_SCALE
+      b.maxY = LAB_Y + (b.maxY - LAB_Y) * LAB_SCALE
+    }
+  }
+
   for (const bay of bayPlacements) {
     if (bay.side === 'west') {
       colliders.push({
@@ -261,17 +300,22 @@ export function computeWorldLayout(content: PortfolioContent): WorldLayout {
     look: [number, number, number],
     autoFocus: boolean,
     radius = 3.4,
-  ): StationAnchor => ({
-    id,
-    floor: 'main',
-    anchor: [ax, LAB_Y, az],
-    eye: [eye[0], LAB_Y + eye[1], eye[2]],
-    look: [look[0], LAB_Y + look[1], look[2]],
-    focusPos: [look[0], LAB_Y + look[1], look[2]],
-    standPose: makePoseFacing(ax, LAB_Y, az, look[0], look[2], -0.05),
-    radius,
-    autoFocus,
-  })
+  ): StationAnchor => {
+    const S = LAB_SCALE
+    const e: [number, number, number] = [eye[0] * S, LAB_Y + eye[1] * S, eye[2] * S]
+    const l: [number, number, number] = [look[0] * S, LAB_Y + look[1] * S, look[2] * S]
+    return {
+      id,
+      floor: 'main',
+      anchor: [ax * S, LAB_Y, az * S],
+      eye: e,
+      look: l,
+      focusPos: l,
+      standPose: makePoseFacing(ax * S, LAB_Y, az * S, l[0], l[2], -0.05),
+      radius: radius * 1.3,
+      autoFocus,
+    }
+  }
 
   const stations: StationAnchor[] = [
     /* ── 9 Camera-Framing Info-Panel Stations (exact coordinates from neon-noir-mockup.html) ── */
@@ -329,6 +373,24 @@ export function computeWorldLayout(content: PortfolioContent): WorldLayout {
     },
   ]
 
+  if (lab) {
+    for (let i = 0; i < stations.length; i++) {
+      const st = stations[i]
+      const d = lab.stations[st.id]
+      if (!d || st.floor !== 'main' || !d.anchor) continue
+      const eye = d.eye ?? ([d.anchor[0], d.anchor[1] + LAB_EYE_HEIGHT, d.anchor[2]] as [number, number, number])
+      const look = d.look ?? ([d.anchor[0] - Math.sin(d.yaw) * 6, d.anchor[1] + LAB_EYE_HEIGHT, d.anchor[2] - Math.cos(d.yaw) * 6] as [number, number, number])
+      stations[i] = {
+        ...st,
+        anchor: d.anchor,
+        eye,
+        look,
+        focusPos: look,
+        standPose: { x: d.anchor[0], y: d.anchor[1], z: d.anchor[2], yaw: d.yaw, pitch: -0.05 },
+        radius: d.radius,
+      }
+    }
+  }
   const stationMap: Record<string, StationAnchor> = {}
   for (const s of stations) {
     stationMap[s.id] = s
@@ -340,7 +402,14 @@ export function computeWorldLayout(content: PortfolioContent): WorldLayout {
     return ROOF_Y
   }
 
+  const S = LAB_SCALE
   return {
+    hasLabModel: !!lab,
+    labBounds: lab?.bounds
+      ? { minX: lab.bounds.minX, maxX: lab.bounds.maxX, minZ: lab.bounds.minZ, maxZ: lab.bounds.maxZ }
+      : { minX: -13.6 * S, maxX: 13.6 * S, minZ: -11.5 * S, maxZ: 25.55 * S },
+    labEntry: lab?.entry ?? LAB_ENTRY_SPAWN,
+    labElevator: lab?.elevator ?? UPSTAIRS_RETURN_POSE,
     bayPlacements,
     tunnelProject,
     basementEndZ,
@@ -397,7 +466,8 @@ export function resolvePlayerHorizontal(
       if (cz < 2.55) return true
     } else if (inLab) {
       // Grand Two-Hall Starship Lab bounds (X ∈ [-13.6, +13.6], Z ∈ [-11.5, +25.5])
-      if (cx < -13.6 || cx > 13.6 || cz < -11.5 || cz > 25.55) return true
+      const lb = layout.labBounds
+      if (cx < lb.minX || cx > lb.maxX || cz < lb.minZ || cz > lb.maxZ) return true
     } else {
       // Server-Room Basement bounds
       if (cx < -6.85 || cx > 6.85 || cz < layout.basementEndZ + 0.4 || cz > 4.05) return true
@@ -433,19 +503,19 @@ export function resolveTeleportPose(
   currentFloor: Floor,
 ): PlayerPose | null {
   if (target === '00') {
-    return LAB_ENTRY_SPAWN
+    return layout.labEntry
   }
   if (target === '05') {
     return layout.stationMap.tunnel?.standPose ?? null
   }
   if (target === 'trapdoor') {
-    return currentFloor === 'basement' ? UPSTAIRS_RETURN_POSE : BASEMENT_LANDING_POSE
+    return currentFloor === 'basement' ? layout.labElevator : BASEMENT_LANDING_POSE
   }
   if (target === 'exit' || target === ('rooftop' as string)) {
     return ROOFTOP_RETURN_POSE
   }
   if (target === ('lab' as string) || target === ('main' as string)) {
-    return LAB_ENTRY_SPAWN
+    return layout.labEntry
   }
 
   const byStation = layout.stationMap[target]
