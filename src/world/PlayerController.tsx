@@ -545,6 +545,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         return
       }
 
+      if (e.code.startsWith('Arrow')) e.preventDefault()
       keysRef.current.add(e.code)
     }
 
@@ -692,10 +693,10 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
 
     let forwardInput = mobile.forward
     let strafeInput = mobile.strafe
-    if (keys.has('KeyW') || keys.has('ArrowUp')) forwardInput += 1
-    if (keys.has('KeyS') || keys.has('ArrowDown')) forwardInput -= 1
-    if (keys.has('KeyD') || keys.has('ArrowRight')) strafeInput += 1
-    if (keys.has('KeyA') || keys.has('ArrowLeft')) strafeInput -= 1
+    if (keys.has('KeyW')) forwardInput += 1
+    if (keys.has('KeyS')) forwardInput -= 1
+    if (keys.has('KeyD')) strafeInput += 1
+    if (keys.has('KeyA')) strafeInput -= 1
 
     const hasMoveInput = !paused && Math.hypot(forwardInput, strafeInput) > 0.08
 
@@ -754,8 +755,11 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         mobile.lookDeltaY = 0
       }
 
-      if (keys.has('KeyQ')) pose.yaw += 1.9 * dt
-      if (keys.has('KeyR')) pose.yaw -= 1.9 * dt
+      // v3.4: WASD moves, the arrow keys look around (Q/R still turn as a bonus)
+      if (keys.has('KeyQ') || keys.has('ArrowLeft')) pose.yaw += 1.9 * dt
+      if (keys.has('KeyR') || keys.has('ArrowRight')) pose.yaw -= 1.9 * dt
+      if (keys.has('ArrowUp')) pose.pitch = Math.min(0.75, pose.pitch + 1.5 * dt)
+      if (keys.has('ArrowDown')) pose.pitch = Math.max(-0.85, pose.pitch - 1.5 * dt)
 
       const mag = Math.hypot(forwardInput, strafeInput)
       if (mag > 1) {

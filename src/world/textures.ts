@@ -167,6 +167,7 @@ export function buildMergedBufferGeometry(g: MergedGeoBuffers): THREE.BufferGeom
   geo.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3))
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.u, 2))
   geo.setAttribute('color', new THREE.Float32BufferAttribute(g.c, 3))
+  geo.computeVertexNormals()
   geo.computeBoundingSphere()
   return geo
 }

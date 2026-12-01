@@ -7,6 +7,7 @@ import type { PlayerPose } from '../layout'
 import { ROOFTOP_SPAWN, PLAYER_EYE_HEIGHT } from '../layout'
 import type { ProjectShowcaseController } from '../textures'
 import { SkylineCity } from './SkylineCity'
+import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { PostFx, useNeonEnvironment } from './PostFx'
 import { pixTex } from './geo'
 import {
@@ -38,7 +39,8 @@ interface Props {
   onTransitionEnd?: (to: 'play' | 'title') => void
 }
 
-const MODELS = ['/models/station.glb', '/models/shuttle.glb', '/models/labpad.glb', '/models/researcher.glb'] as const
+// shuttle/researcher come from the animated builds (same nodes as design/v4/models, plus baked clips)
+const MODELS = ['/models/station.glb', '/models/anim/shuttle.glb', '/models/labpad.glb', '/models/anim/researcher.glb'] as const
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2)
 const seg = (k: number, a: number, b: number) => Math.min(1, Math.max(0, (k - a) / (b - a)))
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k
@@ -110,9 +112,10 @@ export const StationOpening: React.FC<Props> = ({
     st.traverse((o) => {
       if (o.name === 'BoardScreen' || o.name === 'BoardFrame' || o.name === 'BoardTrim') o.visible = false
     })
-    const sh = shuttleG.scene
-    tune(sh)
-    sh.traverse((o) => {
+    // the shuttle's flight transform lives on an outer group so the Hover clip can animate the inner 'Shuttle' node
+    const shInner = shuttleG.scene
+    tune(shInner)
+    shInner.traverse((o) => {
       const mesh = o as THREE.Mesh
       const mat = mesh.material as THREE.MeshStandardMaterial | undefined
       if (mesh.isMesh && mat) {
@@ -120,6 +123,8 @@ export const StationOpening: React.FC<Props> = ({
         if (/cyan|magenta/.test(mat.name)) mat.emissiveIntensity = 0.5
       }
     })
+    const sh = new THREE.Group()
+    sh.add(shInner)
     sh.visible = false
     const lp = labpadG.scene
     tune(lp)
@@ -128,9 +133,35 @@ export const StationOpening: React.FC<Props> = ({
     const rs = researcherG.scene
     tune(rs)
     rs.visible = false
-    const limbs: Record<string, THREE.Object3D | undefined> = {}
-    ;['LegL', 'LegR', 'ArmL', 'ArmR', 'Head', 'Torso'].forEach((n) => (limbs[n] = rs.getObjectByName(n) ?? undefined))
-    return { st, sh, lp, rs, limbs, ramp: sh.getObjectByName('Ramp'), gear: sh.getObjectByName('Gear') }
+
+    const shMixer = new THREE.AnimationMixer(shInner)
+    const clip = (list: THREE.AnimationClip[], n: string) => list.find((c) => c.name === n)
+    const scrub = (c?: THREE.AnimationClip) => {
+      if (!c) return null
+      const a = shMixer.clipAction(c)
+      a.play()
+      a.paused = true
+      a.time = 0
+      return { a, dur: c.duration }
+    }
+    const rampClip = scrub(clip(shuttleG.animations, 'RampOpen'))
+    const gearClip = scrub(clip(shuttleG.animations, 'GearDown'))
+    const hoverC = clip(shuttleG.animations, 'Hover')
+    const hover = hoverC ? shMixer.clipAction(hoverC) : null
+    if (hover) {
+      hover.setLoop(THREE.LoopRepeat, Infinity)
+      hover.play()
+      hover.setEffectiveWeight(0)
+    }
+
+    const rsMixer = new THREE.AnimationMixer(rs)
+    const rsActs: Record<string, THREE.AnimationAction> = {}
+    for (const c of researcherG.animations) rsActs[c.name] = rsMixer.clipAction(c)
+    return {
+      st, sh, lp, rs, shMixer, rsMixer, rsActs, rampClip, gearClip, hover,
+      ramp: shInner.getObjectByName('Ramp'),
+      gear: shInner.getObjectByName('Gear'),
+    }
   }, [station, shuttleG, labpadG, researcherG])
 
   useEffect(() => {
@@ -237,6 +268,10 @@ export const StationOpening: React.FC<Props> = ({
     hold: null as number | null,
   })
   const outdoor = useRef<THREE.Group>(null)
+  const bloomRef = useRef<UnrealBloomPass | null>(null)
+  const outLights = useRef<THREE.Group>(null)
+  const mainLights = useRef<THREE.Group>(null)
+  const baseLights = useRef<THREE.Group>(null)
   const tmp = useMemo(() => new THREE.Vector3(), [])
   const tmp2 = useMemo(() => new THREE.Vector3(), [])
   const tanV = useMemo(() => new THREE.Vector3(), [])
@@ -253,29 +288,30 @@ export const StationOpening: React.FC<Props> = ({
     return () => window.removeEventListener('pointermove', onMove)
   }, [])
 
+  // baked clips are scrubbed (RampOpen / GearDown) so the existing timeline easing stays in charge; procedural fallback if absent
   const setRamp = (open: number) => {
-    if (m.ramp) m.ramp.rotation.x = open * 1.95
+    if (m.rampClip) m.rampClip.a.time = Math.min(1, Math.max(0, open)) * m.rampClip.dur
+    else if (m.ramp) m.ramp.rotation.x = open * 1.95
   }
   const setGear = (down: number) => {
-    if (m.gear) {
+    if (m.gearClip) m.gearClip.a.time = Math.min(1, Math.max(0, down)) * m.gearClip.dur
+    else if (m.gear) {
       m.gear.scale.y = Math.max(0.01, down)
       m.gear.position.y = (1 - down) * 0.9
     }
   }
-  const walkPose = (phase: number, amp: number) => {
-    const { LegL, LegR, ArmL, ArmR } = m.limbs
-    if (!LegL || !LegR || !ArmL || !ArmR) return
-    const s = Math.sin(phase) * amp
-    LegL.rotation.x = s
-    LegR.rotation.x = -s
-    ArmL.rotation.x = -s * 0.8
-    ArmR.rotation.x = s * 0.8
-  }
-  const idlePose = () => {
-    const { LegL, LegR, ArmL, ArmR } = m.limbs
-    if (!LegL || !LegR || !ArmL || !ArmR) return
-    LegL.rotation.x = LegR.rotation.x = ArmL.rotation.x = ArmR.rotation.x = 0
-    ArmR.rotation.z = 0
+  const curClip = useRef('')
+  const rsClip = (name: string, once = false) => {
+    if (curClip.current === name) return
+    const next = m.rsActs[name]
+    if (!next) return
+    const prev = m.rsActs[curClip.current]
+    next.reset()
+    next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity)
+    next.clampWhenFinished = once
+    next.play()
+    if (prev) prev.crossFadeTo(next, 0.2, false)
+    curClip.current = name
   }
   /** shuttle-local → opening space (localToWorld includes the scene root offset, so remove it) */
   const rampWorld = (local: THREE.Vector3) => m.sh.localToWorld(new THREE.Vector3().copy(local)).sub(OPEN_OFFSET)
@@ -326,7 +362,7 @@ export const StationOpening: React.FC<Props> = ({
     setRamp(0)
     setGear(0)
     m.rs.visible = false
-    idlePose()
+    rsClip('Idle')
     sfx('scene:station')
     go('arrive')
   }
@@ -392,7 +428,7 @@ export const StationOpening: React.FC<Props> = ({
       boardMode.current = 'boarding'
       m.rs.position.copy(SPEECH_POS)
       m.rs.rotation.set(0, Math.PI, 0)
-      idlePose()
+      rsClip('Talk')
       go('ask')
       fireAsk()
     }
@@ -427,7 +463,7 @@ export const StationOpening: React.FC<Props> = ({
     props.current.onBoardingAsk?.()
   }
 
-  useFrame(() => {
+  useFrame((_, dt) => {
     const s = st.current
     const P = props.current
     const reduce = P.reducedMotion
@@ -443,6 +479,16 @@ export const StationOpening: React.FC<Props> = ({
     // indoor / outdoor switch
     if (outdoor.current) outdoor.current.visible = !indoors
     rain.visible = !indoors
+    const inBasement = indoors && camera.position.y < -110
+    const inMain = indoors && !inBasement
+    if (outLights.current) outLights.current.visible = !indoors
+    if (bloomRef.current) {
+      // indoors the bright signage and plaques would wash out, so the glow is gentler
+      bloomRef.current.strength = indoors ? 0.22 : 0.5
+      bloomRef.current.threshold = indoors ? 1.15 : 1.0
+    }
+    if (mainLights.current) mainLights.current.visible = inMain
+    if (baseLights.current) baseLights.current.visible = inBasement
     if (indoors) {
       if (scene.background !== inBg) scene.background = inBg
       if (scene.fog !== inFog) scene.fog = inFog
@@ -492,6 +538,7 @@ export const StationOpening: React.FC<Props> = ({
         if (a >= 1) {
           m.rs.visible = true
           boardMode.current = 'boarding'
+          rsClip('Walk')
           go('walkout')
         }
       } else if (mode === 'walkout') {
@@ -501,12 +548,11 @@ export const StationOpening: React.FC<Props> = ({
         if (a < 0.4) m.rs.position.lerpVectors(p1, p2, seg(a, 0, 0.4))
         else m.rs.position.lerpVectors(p2, SPEECH_POS, ease(seg(a, 0.4, 1)))
         m.rs.rotation.set(0, Math.PI, 0)
-        walkPose(t * 0.25, 0.5)
         tmp.copy(m.rs.position)
         tmp.y += 1.4
         cam(STCAM, new THREE.Vector3(0, 42, -18).lerp(tmp, seg(a, 0.3, 1) * 0.6))
         if (a >= 1) {
-          idlePose()
+          rsClip('Wave', true)
           go('ask')
           fireAsk()
         }
@@ -516,7 +562,7 @@ export const StationOpening: React.FC<Props> = ({
         lk.x += s.tx * 6
         lk.y += 1.5 - s.ty * 3
         cam(eye, lk)
-        if (m.limbs.ArmR) m.limbs.ArmR.rotation.z = Math.sin(t * 0.08) * 0.15
+        if (performance.now() - s.t0 > 1700 || s.fast) rsClip('Talk')
         if (P.screen === 'boarding' && P.boardingChoice === 'yes') {
           sfx('board')
           go('yes')
@@ -526,14 +572,11 @@ export const StationOpening: React.FC<Props> = ({
         const p1 = rampWorld(RSTART.clone())
         const p2 = rampWorld(RBOT.clone())
         const wa = mode === 'no' ? seg(a, 0.2, 0.55) : seg(a, 0, 0.7)
-        if (m.limbs.ArmR) {
-          if (mode === 'no' && a < 0.2) m.limbs.ArmR.rotation.z = -1.2 + Math.sin(t * 0.5) * 0.4
-          else m.limbs.ArmR.rotation.z = 0
-        }
+        if (mode === 'no' && wa <= 0) rsClip('Shrug', true)
+        else rsClip('Walk')
         m.rs.rotation.set(0, 0, 0)
         if (wa < 0.6) m.rs.position.lerpVectors(SPEECH_POS, p2, wa / 0.6)
         else m.rs.position.lerpVectors(p2, p1, (wa - 0.6) / 0.4)
-        walkPose(t * 0.25, wa > 0 && wa < 1 ? 0.5 : 0)
         if (wa >= 1) m.rs.visible = false
         if (mode === 'yes') {
           const c = ease(seg(a, 0.15, 1))
@@ -701,7 +744,9 @@ export const StationOpening: React.FC<Props> = ({
 
     // ----- shared ambient motion -----
     // keep the docked shuttle bobbing subtly while the visitor roams the roof
-    if (mode === 'landed' && !reduce) m.sh.position.y = LPAD.y + Math.sin(t * 0.03) * 0.12
+    if (m.hover) m.hover.setEffectiveWeight(mode === 'landed' && !reduce ? 1 : 0)
+    m.shMixer.update(reduce ? 0 : Math.min(dt, 0.05))
+    m.rsMixer.update(reduce ? 0 : Math.min(dt, 0.05))
     for (const p of puffs) {
       if (p.life <= 0) continue
       p.life -= 0.012
@@ -736,12 +781,30 @@ export const StationOpening: React.FC<Props> = ({
     <>
       <hemisphereLight args={[0x5a5aff, 0x090612, 0.35 * Math.PI]} />
       <directionalLight color={0xa8b8ff} intensity={0.45 * Math.PI} position={[-120, 220, 140]} />
+      {/* lab interior lighting (lab coordinates). Only the set for the current floor is on, so shaders stay cheap. */}
+      <group ref={mainLights} visible={false}>
+        {(
+          [
+            [0xcfeaff, 0, -4, 220], [0xff2bd6, -10, 2, 150], [0x00e5ff, 10, 2, 150],
+            [0xffb000, -9, 17, 70], [0x00e5ff, 9, 17, 90], [0xe8f6ff, 0, 18, 110], [0x8f6bff, 0, -10, 130],
+          ] as const
+        ).map(([c, x, z, i], k) => (
+          <pointLight key={k} color={c} intensity={i} distance={30} decay={2} position={[x, -80 + 9.2, z]} />
+        ))}
+      </group>
+      <group ref={baseLights} visible={false}>
+        {([-2, -9, -16] as const).map((z, k) => (
+          <pointLight key={k} color={k % 2 ? 0x00e5ff : 0x8f6bff} intensity={70} distance={22} decay={2} position={[0, -140 + 3.8, z]} />
+        ))}
+      </group>
       <group position={OPEN_OFFSET}>
-        {lamp(0xff2bd6, -12, 47, -4, 1.6, 50)}
-        {lamp(0x00e5ff, 14, 46, -10, 1.6, 50)}
-        {lamp(0xffb000, 0, 46, -20, 1.4, 36)}
-        {lamp(0x00e5ff, 62, 66, -265, 1.6, 44)}
-        {lamp(0xffb000, 62, 64, -285, 1.2, 36)}
+        <group ref={outLights}>
+          {lamp(0xff2bd6, -12, 47, -4, 1.6, 50)}
+          {lamp(0x00e5ff, 14, 46, -10, 1.6, 50)}
+          {lamp(0xffb000, 0, 46, -20, 1.4, 36)}
+          {lamp(0x00e5ff, 62, 66, -265, 1.6, 44)}
+          {lamp(0xffb000, 62, 64, -285, 1.2, 36)}
+        </group>
         <group ref={outdoor}>
           <SkylineCity content={content} projectShowcase={projectShowcase} reducedMotion={reducedMotion} />
           {/* Skyline Station 7 */}
@@ -771,7 +834,7 @@ export const StationOpening: React.FC<Props> = ({
         ))}
       </group>
       <primitive object={rain} />
-      <PostFx />
+      <PostFx bloomRef={bloomRef} />
     </>
   )
 }

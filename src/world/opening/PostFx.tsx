@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
@@ -36,7 +36,15 @@ export function useNeonEnvironment(): THREE.Texture {
  * Bloom on neon + ACES tone mapping, rendered through an EffectComposer (`@react-three/postprocessing`
  * is not installed). Takes over the render loop (priority 1).
  */
-export function PostFx({ exposure = 0.82, bloom = 0.5 }: { exposure?: number; bloom?: number }) {
+export function PostFx({
+  exposure = 0.82,
+  bloom = 0.5,
+  bloomRef,
+}: {
+  exposure?: number
+  bloom?: number
+  bloomRef?: React.MutableRefObject<UnrealBloomPass | null>
+}) {
   const { gl, scene, camera, size } = useThree()
   const composer = useMemo(() => {
     gl.toneMapping = THREE.ACESFilmicToneMapping
@@ -44,7 +52,9 @@ export function PostFx({ exposure = 0.82, bloom = 0.5 }: { exposure?: number; bl
     const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 })
     const c = new EffectComposer(gl, target)
     c.addPass(new RenderPass(scene, camera))
-    c.addPass(new UnrealBloomPass(new THREE.Vector2(512, 512), bloom, 0.35, 1.0))
+    const bp = new UnrealBloomPass(new THREE.Vector2(512, 512), bloom, 0.35, 1.0)
+    if (bloomRef) bloomRef.current = bp
+    c.addPass(bp)
     c.addPass(new OutputPass())
     return c
     // eslint-disable-next-line react-hooks/exhaustive-deps

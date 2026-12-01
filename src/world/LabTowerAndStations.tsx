@@ -630,8 +630,38 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
     }
 
     const winTex = createWindowGridTexture('#0b0e1f', 0.22, rnd)
-    const bMat = new THREE.MeshBasicMaterial({ map: winTex, vertexColors: true, side: THREE.DoubleSide })
-    const dMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })
+    // v4 realistic-lite: lit PBR surfaces. Saturated vertex colours (neon trims, amber rings) self-illuminate so they bloom.
+    const bMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      roughness: 0.6,
+      metalness: 0.2,
+      emissive: 0xffffff,
+      emissiveMap: winTex,
+      emissiveIntensity: 1.3,
+      envMapIntensity: 0.3,
+    })
+    const dMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      roughness: 0.55,
+      metalness: 0.35,
+      envMapIntensity: 0.5,
+    })
+    dMat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        #ifdef USE_COLOR
+        {
+          float mx = max(vColor.r, max(vColor.g, vColor.b));
+          float mn = min(vColor.r, min(vColor.g, vColor.b));
+          float sat = (mx - mn) / max(mx, 1e-4);
+          totalEmissiveRadiance += vColor.rgb * 2.4 * smoothstep(0.55, 0.8, sat) * step(0.02, mx);
+        }
+        #endif`,
+      )
+    }
     const tbGeo = buildMergedBufferGeometry(TB)
     const tdGeo = buildMergedBufferGeometry(TD)
     disposables.push(winTex, bMat, dMat, tbGeo, tdGeo)
