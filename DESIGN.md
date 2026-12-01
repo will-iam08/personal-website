@@ -1,98 +1,105 @@
-# v2 Visual Redesign: look and feel like a real block game (owned by Opus)
+# v3 design: Neon Noir pixel city (locked 2026-12-01, owned by Opus)
 
-Owner feedback (2026-11-30): "Your aesthetic needs work. Can it be designed after the real Minecraft?" Reference: https://www.minecraft.net/en-us/about-minecraft
+The owner approved this direction after several rounds. The block-game look of v2 (daylight cabin, Pixel Perfection textures, parchment book) is retired.
 
-The v1 problem: it looks like a **web page dropped into a dark box**. It has floating HTML-style cards with Inter text inside the 3D world, a red carpet, a cramped dark room with noisy textures and no sky, and a book that is a two-column web layout full of dark tag chips. A player of the real game would not recognise any of it.
+**Reference implementation:** `design/neon-noir-mockup.html`. Open it in a browser. It is a single-file three.js build of the title city, the lab tower, traffic, crowd, the fly-in and fly-out, and the HUD pieces. Port from it, don't reinvent: its city generator, merged-geometry boxes, instanced traffic and camera curves are the intended approach. Live copy: https://claude.ai/artifact/SdwwcWLgmMPkEQh3fkAtAC
 
-## Goal
-Anyone who has played Minecraft should feel at home within one second, while all art stays **original and procedural**.
+## Fixed style (do not mix in anything else)
+- **Mood.** "Neon rain" only: a pixelated rainy megacity at night, Blade Runner 2049 / Cyberpunk 2077 atmosphere with a Tron touch (glowing grid lines, light walls). Use mood only. No logos, fonts, characters or UI from those works.
+- **Palette.**
+  - Ground: near-black `#05060d`, panels `#0a0f1ed9`, edges `#1b2a44`
+  - Text: ink `#d8f6ff`, muted text `#8094aa`
+  - Accents: magenta `#ff2bd6`, cyan `#00e5ff`, amber `#ffb000`, violet `#8f6bff`
+  - Sky gradient: `#03040a` → `#0d0a28` → `#2c1048`
+  - Fog: `#150d2e`
+- **Pixel look.**
+  - Render the 3D scene at 1/3 resolution and upscale with `image-rendering: pixelated`.
+  - Add a light scanline overlay and a vignette.
+  - All canvas textures use NearestFilter, no mipmaps and SRGBColorSpace.
+  - Vertex colours are authored in sRGB and converted to linear (the mockup's `pow(v, 2.2)`), so darks stay dark.
+- **Type.**
+  - Silkscreen for display, buttons and labels.
+  - VT323 for terminal and body text.
+  - Fusion Pixel (already in `public/fonts`) for all Chinese.
+  - Self-host Silkscreen and VT323 in `public/fonts`; both are OFL.
+- **UI shapes.**
+  - Panels have chamfered corners (`clip-path`), a 2px neon inset edge and a dark translucent fill.
+  - Buttons sweep a highlight on hover and press down 2px on click.
+- **No crosshair.** Interactable objects get a neon outline or glow when looked at or hovered, plus the prompt pill `[E] 动作 // action`.
+- **Naming.** The building is the **lab / 实验室**. Never call it a workshop or 工坊. The sign reads "LAB 实验室".
+- **Easter egg.** Typing `l n d` shows a glitching hologram "李南东" for 2.6 s. The Chinese name is not shown anywhere else.
+- **Reduced motion.** Under `prefers-reduced-motion`, rain, glitches and flicker stop, and transitions jump to their end.
 
-## Hard legal line (do not cross)
-- Do not use Mojang textures, sounds, the Minecraft logo or wordmark, the word "Minecraft" anywhere on the site, Steve or Alex skins, mob designs, or fan-ripped "Minecraft" fonts.
-- Use genre conventions only: voxel blocks, a hotbar, beveled gray GUI buttons, a pixel font, splash text, item tooltips, and a book GUI. Draw every texture yourself with code.
+## Flow
+1. **Title** (`screen: 'title'`). The camera glides down the street, and the mouse adds parallax. Title UI: the "WILLIAM LI" glitch logo, the line `computer_engineering @ uwaterloo // firmware · full-stack`, and these buttons:
+   - ENTER THE LAB
+   - RECRUITER MODE (opens the book immediately, with no transition)
+   - RESUME
+   - EN / 中文
+2. **Fly-in** (`screen: 'entering'`, about 5 s).
+   - The title glitches out.
+   - The camera dives down the street (FOV kick, rain streaks lengthen), climbs the lab tower and lands on the roof facing the lab pavilion door.
+   - Boot text types in: `> LINK ESTABLISHED / > loading lab.map ... OK / > welcome, recruiter.`
+   - The HUD then slides in.
+   - SKIP and Esc/Space call `skipTransition()`. The world must call `onTransitionEnd('play')` when the fly-in finishes. App has a 7 s safety net.
+3. **Play** (`screen: 'play'`). Walk the rooftop and go through the pavilion door into the lab (main floor). An elevator goes down to the server-room lab (basement).
+4. **Fly-out** (`screen: 'leaving'`, about 4 s). Triggered by BACK TO TITLE, Esc while playing, or hotbar slot 9.
+   - The HUD glitches out.
+   - The camera lifts off, pulls back over the street looking at the tower and settles at street level.
+   - The title reassembles.
+   - The world calls `onTransitionEnd('title')`.
 
-## 1. World (Carbon, `src/world/**`)
-- **Spawn outdoors in daylight.** The player starts on a grassy plot in front of the cabin. Use a bright sky gradient (`#78A7FF` at the top, paler at the horizon), a square pixel sun, flat blocky clouds drifting slowly, and distance fog in the sky colour. There is no void and no black background anywhere.
-- **Terrain.** Use a small island of about 48×48 blocks. Grass blocks get a green top, a dirt side with a ragged green fringe and a dirt bottom. Add a few dirt and gravel patches, 4 to 6 oak-style trees (log trunks with leaf canopies using alpha-cutout pixels), tall grass and flower sprites as crossed quads, and a small pond if it is cheap.
-- **Cabin exterior.** A cobblestone or deepslate foundation, dark-oak log corner pillars, plank walls, a stair-block roof, glass-pane windows with a pixel frame, a door, torches on the walls, and a lantern over the door.
-- **Interior.** Make it warm, bright and readable, not dim. Keep the planks floor and drop the red carpet. Place the bookshelves, the lectern with an open book, a chest, a crafting-table-style desk for contact, and wall torches. Put a trapdoor plus stairs into the basement.
-- **Basement.** Stone bricks, redstone dust lines on the floor, redstone lamps that light up as you approach, and a minecart rail into the barricaded tunnel (05). Show each project bay's cover image as a **framed painting or map on the wall**, a pixelated image in a plank frame, not an HTML card.
-- **Textures.** Use crisp 16×16 canvases and `NearestFilter`. Follow the real game's logic: use a **limited palette per block (4 to 6 shades)**, keep the noise subtle, give planks visible board seams, give logs bark on the sides and growth rings on top, give cobblestone irregular stones with dark mortar, and use alpha cutout for leaves and glass. Fill each block as a solid mass with no outline.
-- **Lighting.** This change matters most. Add **per-vertex ambient occlusion** (darker corners where blocks meet), face shading like the real game (top 100%, sides about 80% / 60%, bottom 50%), warm torch light inside, and soft daylight outside. Do not use dramatic shadows.
-- **No floating web cards in 3D.**
-  - Station labels become **oak signs on posts or walls**, with black pixel text drawn onto the sign texture at a size readable from about 3 blocks away.
-  - The interaction hint lives in the HUD (see UI), not in the world.
-  - Project facts belong in the book.
-- **Title panorama (`cinematic` prop).** While `cinematic` is true, slowly orbit the camera around the cabin exterior at about 1 revolution per 90 s, slightly above the ground. Take no input and do not lock the pointer. When it turns false, place the player at the spawn point facing the door.
-- **Player.** In first person, show a simple blocky arm or held item in the lower right. The third-person avatar must be original: plain blocky proportions with a UWaterloo-gold shirt. It must not look like Steve.
-- **Budget.** Keep about 60 fps on a laptop and about 300 draw calls or fewer. Merge static geometry by chunk or material, and use instancing for foliage.
+## World (Carbon, `src/world/**`, `public/textures/**`, `public/skins/**`)
+- **City.** Port it from the mockup:
+  - Stepped towers with ledges, neon corner trims and neon top edges.
+  - Shopfronts with puddle reflections, sidewalks with lamps, sky bridges, sagging cables.
+  - Vertical hanzi neon signs that flicker, animated billboards (oscilloscope, marquee, HIRE ME), and distant megatowers with blinking aviation lights.
+  - A Tron grid on the street.
+  - Recycled segments around the camera.
+- **Life.**
+  - 40 ground cars with headlights, taillights and underglow.
+  - 10 light cycles with light walls.
+  - About 30 flying cars.
+  - About 170 pedestrians, 40% with glowing umbrellas and some with visors.
+  - All instanced.
+- **Lab tower.** Port it from the mockup:
+  - Podium with an amber entrance and the "W.LI LAB" sign, glass-curtain facade, and the 实验室 blade sign.
+  - Roof: railing and grid deck, a glass pavilion with server racks and blinking LEDs, an amber door with a scan bar and a LAB-01 ONLINE screen, a rotating radar dish, a beacon, a holo ring and searchlights.
+- **Interior: the lab main floor.** Stations keep their `StationId`s; only the look changes.
+  - `lectern`: a holo terminal with a floating data-shard book. It opens the book.
+  - `resume-chest`: a resume locker or terminal.
+  - `sign-wall`: the Signal Wall, a holographic board showing guestbook `signs`.
+  - `contact-desk`: a comms terminal.
+  - `trapdoor`: an elevator down. It still triggers the floor change.
+  - Use the same palette, neon trims and glass.
+- **Basement: the server-room lab.**
+  - `bay:<projectId>`: a glowing rack or bay per project with its cover image on a screen.
+  - `tunnel` (05): a sealed corridor with hazard tape, flicker and "UNDER CONSTRUCTION".
+- **Interaction.** The focused station gets a neon outline. There is no crosshair.
+- **Player.** Keep DESIGN v2 §1b behaviour: the skin-format blocky model, Java-Edition-style animation curves, the F5 camera cycle and the first-person arm. Restyle the default skin to fit: a dark jacket with neon trim. It must stay original.
+- **Remove** the v2 daylight island, cabin and Pixel Perfection textures. Delete `public/textures/**`, since CC BY-SA attribution is no longer needed once those files are gone.
+- **Performance.** At least 50 fps on a laptop. Use merged geometry and instancing. The world chunk may grow, but keep it under about 450 KB gzip.
 
-## 2. UI (Sonnet, `src/ui/**`, `src/styles/**`, plus new `public/fonts/**`)
-- **Font.** Use **Fusion Pixel 12px proportional** (OFL-1.1, https://github.com/TakWolf/fusion-pixel-font, zh_hans variant), self-hosted from `public/fonts/`. It covers Latin and Simplified Chinese in one pixel font.
-  - Draw text the game way: white with a 1-step (`2px` at 2× scale) dark-gray drop shadow `#3F3F3F` on dark backgrounds, and black with no shadow on parchment.
-  - Use integer scales only (12 / 24 / 36 px, or 16 px if it renders crisply) and turn off font smoothing.
-  - Drop Inter and Noto Sans SC entirely if the pixel font stays readable at body size, which should be 16 to 24 px. Tell Opus which `index.html` font links to remove.
-- **Title screen** (`screen === 'title'`). This is the new landing page and the recruiter fast path.
-  - The panorama world sits behind it, blurred very slightly.
-  - Show an original **"WILLIAM LI" logo** in chunky stone-textured pixel letters with a bevel, drawn in CSS or canvas, not the game's logo. Under it, show `title.subtitle`.
-  - Show a **yellow splash text** rotated −20°, pulsing gently, chosen at random from `content.splashes`.
-  - The buttons are classic **wide gray beveled GUI buttons**: light-gray face `#8B8B8B` / `#C6C6C6`, a white top-left bevel, a dark bottom-right bevel, a black 2px outline, and a hover state with a white or highlight border.
-    - Row 1, full width: `title.play`, which calls `setScreen('play')`.
-    - Row 2, full width: `title.book`, which opens the book straight away for the under-30 s recruiter path.
-    - Row 3, half width each: `hud.resume` and the language toggle.
-    - Add small corner text: bottom left shows `v2.0 · github.com/will-iam08`, bottom right shows the email.
-- **In-game HUD** (`screen === 'play'`).
-  - Use a **9-slot hotbar** at the bottom centre with dark translucent slots and a white selection frame. The slots hold pixel item icons drawn as small canvas or SVG pixel art: 1 Book (目录), 2 Resume (paper), 3 Map or compass (jump to basement), 4 Sign (guestbook), 5 Feather (contact), 6 Globe (EN/中文), 7 Eye (1st/3rd view), 8 Note block (mute), 9 Door (`menu.backToTitle`).
-  - Keys 1–9 and the mouse wheel change `hotbarSlot`. Click, or right-click or E on the selected slot, uses it. When the slot changes, the item name shows above the hotbar for about 2 s, exactly like the game.
-  - Show a small **crosshair** in the middle.
-  - The focus hint is a **game-style tooltip** with a dark purple-black box and pixel text, for example "Lectern · Press E", placed above the hotbar.
-  - Visitor count and stars go in a small debug-style text block in the top left, white with a shadow.
-  - Remove the top button bar. Title-screen buttons and the hotbar replace it.
-  - **Mobile:** the hotbar stays at the bottom (it may scroll horizontally if needed). Joystick at bottom left, jump and use buttons at bottom right, all in the same beveled style.
-- **Book** (book-and-quill GUI). Show a single parchment page centred on screen, about the size of the game's book screen scaled to the viewport, with a dark dimmed background.
-  - Put "Page 1 of N" at the top right in small dark text, and the pixel-arrow page buttons at the bottom corners.
-  - Use **black pixel text on parchment**. Drop the dark chips, coloured stat cards and two-column web layout. Keep the facts and add game-native styling:
-    - Chapter titles are bold or underlined, the way the game formats book text.
-    - Stack lists read like `▪ ESP32  ▪ React …`.
-    - Metrics are simple lines such as `90–100%  rep detection`.
-    - The cover image is a framed pixel picture with `image-rendering: pixelated` on a small rescale, or a normal image in a plank frame.
-    - Links are underlined dark-blue text.
-  - The first page is the 目录 (contents), with each chapter as a clickable line. Keep the coloured ribbon tabs on the right edge as book ribbons.
-  - Navigation is the arrow keys or the on-screen arrows. Esc closes the book.
-  - On a desktop, a two-page spread is allowed only if it still looks like two book pages, not a web layout.
-- **Modals** for Resume, Guestbook and Contact use the game's **container GUI**: a light-gray `#C6C6C6` panel with a bevel, a dark title at the top left, slot-style insets for fields, and beveled buttons. The guestbook looks like the sign-editing screen (a big oak sign with 4 text lines).
-- **Loading screen.** Show a dirt-texture tiled background with "Generating world…" and a pixel progress bar.
+## UI (Sonnet, `src/ui/**`, `src/styles/**`, `public/fonts/**`)
+- Restyle everything to the fixed style above:
+  - Title screen and buttons
+  - Skip button and boot text
+  - HUD: the location line `> rooftop // lab.map`, BACK TO TITLE and REPLAY INTRO, the prompt pill, and the 9-slot chamfered hotbar with item-name pop
+  - Stats
+  - Book as data shards: chamfered cyan panel, amber big numbers, `>` bullet lists, 00–05 tabs, scan-wipe page change
+  - Modals: guestbook is "LEAVE A SIGNAL / TRANSMIT"; contact and resume use the same window style
+  - Loading screen
+- **Screen flow.**
+  - ENTER THE LAB calls `setScreen('entering')`.
+  - BACK TO TITLE, Esc while playing and hotbar slot 9 call `setScreen('leaving')`.
+  - SKIP and Esc/Space during a transition call `skipTransition()`.
+  - The HUD shows only when `screen === 'play'`; the title UI only when `screen === 'title'`.
+  - Boot text plays when the screen turns `'play'`.
+  - Recruiter Mode works from any screen.
+- **Housekeeping.** Remove the Pixel Perfection credit line. Remove the crosshair. Add the `lnd` easter egg.
 
-## 3. Content (Neon, `src/content/**`)
-- Fill the 4 new `UIStringKey`s (`title.play`, `title.book`, `title.subtitle`, `menu.backToTitle`) in EN and ZH.
-- Add `splashes`: 8 to 12 short, playful, **resume-backed** lines in EN and ZH, for example "320+ unit tests!", "Now with Bluetooth!", "Firmware lead!", "Offline-first!" and "Also try Pebble!". They must be true and not cringe.
-- Write short sign texts so the 3D signs fit 3 short lines.
-- If the book now reads as plain text, make sure each chapter fits roughly 2 to 3 book pages: short paragraphs, then bullet lines.
-
-## 4. Integration (Opus)
-- The contract change in `src/types/portfolio.ts` and `src/state/store.ts` is done:
-  - `screen: 'title' | 'play'` and `setScreen`
-  - `hotbarSlot` and `setHotbarSlot`
-  - `WorldProps.cinematic`
-  - `PortfolioContent.splashes`
-  - 4 new UI string keys
-- `selectPaused` is now also true on the title screen.
-- After all three deliver, Opus wires everything, Hydrogen re-runs QA (including the <30 s path title → book), and Opus posts screenshots for the owner.
-
-## 1b. Player model and third-person camera (Carbon), added 2026-11-30 after owner feedback
-Owner: "I want the third-person view to be like the real game; the current one is bad. I'd rather use the real action/animation setup."
-Java mods and Steve's skin cannot be used, because they are Java-only and copyrighted. Reproduce the same **behaviour** with our own model and skin:
-- **Model.** Standard blocky humanoid in pixel units: head 8×8×8, body 8×12×4, arms 4×12×4, legs 4×12×4, with an outer "hat/jacket" layer slightly inflated. Map UVs to the standard **64×64 skin layout**, so any skin made in a common skin editor drops in at `public/skins/player.png`. Ship an **original default skin**: dark hair, UWaterloo gold-and-black hoodie, jeans, sneakers. It must not look like Steve or Alex.
-- **Animations** (driven by real movement speed, not timers):
-  - Walking: legs swing opposite each other (about ±0.6 rad × speed), arms swing opposite their legs, amplitude eased in and out.
-  - Sprinting: faster and larger swing, plus +10% FOV.
-  - Idle: a subtle arm sway as breathing.
-  - Jumping: limbs ease.
-  - Head pitch follows the camera. Body yaw lags behind head yaw by up to 50° and catches up when the player walks, like the real game.
-  - Interacting (E or click): a quick right-arm swing.
-- **Camera modes** cycle like the F5 key: **first person → third person behind → third person front** (F5 key and hotbar slot 7).
-  - Behind: the camera sits 4 blocks behind the eye along the view direction, using the same yaw and pitch as first person. It raycasts against blocks and pulls in so it never clips through walls.
-  - Front: the camera faces the player's face.
-  - Mouse look and WASD stay relative to the view, exactly as in first person.
-- **First-person view.** The player's own right arm, from the skin, shows in the lower right. It bobs while walking and swings on interact. Add gentle view bobbing, which can be disabled under `prefers-reduced-motion`.
-- **Implementation.** Write a small custom module inside `src/world`. Do not add a second copy of three.js; for example, skinview3d bundles its own three version, so no extra npm package unless it is peer-compatible with three 0.187. Ask Opus before adding any dependency.
+## Content (Neon, `src/content/**`)
+- Rename everything from cabin, workshop or chest wording to lab wording, in EN and ZH. For example: lab terminal, resume locker, Signal Wall, comms terminal, elevator, server-room bay, sealed corridor.
+- Update the sign copy for the new stations.
+- Replace the splashes with short neon-terminal lines, or drop them; the title no longer shows a splash.
+- Never put 李南东 in visible copy. It lives only in the easter egg.

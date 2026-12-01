@@ -2,7 +2,7 @@
  * App shell. OWNED BY OPUS. Wires World (Carbon) + UIRoot (Sonnet) + api/sfx (Sol) + content (Neon)
  * through the shared store in src/state.
  */
-import { Component, lazy, Suspense, useCallback, useEffect, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, type ReactNode } from 'react'
 import type { Floor, StationId } from '@/types/portfolio'
 import { selectPaused, useAppStore } from '@/state'
 import { content } from '@/content'
@@ -33,7 +33,9 @@ export default function App() {
   const viewMode = useAppStore((s) => s.viewMode)
   const signs = useAppStore((s) => s.signs)
   const paused = useAppStore(selectPaused)
-  const cinematic = useAppStore((s) => s.screen === 'title')
+  const screen = useAppStore((s) => s.screen)
+  const skipNonce = useAppStore((s) => s.skipNonce)
+  const cinematic = screen !== 'play'
   const setFocusedStation = useAppStore((s) => s.setFocusedStation)
   const setFloor = useAppStore((s) => s.setFloor)
   const setWorldReady = useAppStore((s) => s.setWorldReady)
@@ -78,6 +80,27 @@ export default function App() {
   )
   const onFocusStation = useCallback((id: StationId | null) => setFocusedStation(id), [setFocusedStation])
   const onReady = useCallback(() => setWorldReady(true), [setWorldReady])
+  const onTransitionEnd = useCallback((to: 'play' | 'title') => {
+    const cur = useAppStore.getState().screen
+    if ((to === 'play' && cur === 'entering') || (to === 'title' && cur === 'leaving')) useAppStore.getState().setScreen(to)
+  }, [])
+
+  // Safety net: if the world never reports the end of a fly-in/out (no WebGL, older world build), finish it anyway.
+  useEffect(() => {
+    if (screen !== 'entering' && screen !== 'leaving') return
+    const to = screen === 'entering' ? 'play' : 'title'
+    const id = window.setTimeout(() => onTransitionEnd(to), 7000)
+    return () => window.clearTimeout(id)
+  }, [screen, onTransitionEnd])
+  const lastSkip = useRef(skipNonce)
+  useEffect(() => {
+    if (skipNonce === lastSkip.current) return
+    lastSkip.current = skipNonce
+    const cur = useAppStore.getState().screen
+    if (cur !== 'entering' && cur !== 'leaving') return
+    const id = window.setTimeout(() => onTransitionEnd(cur === 'entering' ? 'play' : 'title'), 400)
+    return () => window.clearTimeout(id)
+  }, [skipNonce, onTransitionEnd])
 
   return (
     <>
@@ -94,6 +117,9 @@ export default function App() {
           onFloorChange={onFloorChange}
           onReady={onReady}
           cinematic={cinematic}
+          screen={screen}
+          skipNonce={skipNonce}
+          onTransitionEnd={onTransitionEnd}
         />
       </Suspense>
       </WorldBoundary>

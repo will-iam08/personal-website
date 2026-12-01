@@ -3,14 +3,16 @@
  * only Opus changes the shape. UI (Sonnet) and World (Carbon) both use this.
  */
 import { create } from 'zustand'
-import type { ChapterId, Floor, Locale, Sign, SiteStats, StationId, ViewMode } from '@/types/portfolio'
+import type { ChapterId, Floor, Locale, Screen, Sign, SiteStats, StationId, ViewMode } from '@/types/portfolio'
 
 export type ModalId = 'guestbook' | 'contact' | 'resume' | null
-export type Screen = 'title' | 'play'
+export type { Screen }
 
 export interface AppState {
-  /** v2: Minecraft-style title screen first, then the walkable world. Book Mode can open from either. */
+  /** v3: 'title' | 'entering' (fly-in) | 'play' | 'leaving' (fly-out). Book Mode can open from any. */
   screen: Screen
+  /** v3: bump to skip the running fly-in / fly-out. */
+  skipNonce: number
   /** v2: selected hotbar slot (0-8). */
   hotbarSlot: number
   locale: Locale
@@ -30,6 +32,7 @@ export interface AppState {
   apiOffline: boolean
 
   setScreen: (s: Screen) => void
+  skipTransition: () => void
   setHotbarSlot: (i: number) => void
   setLocale: (l: Locale) => void
   toggleLocale: () => void
@@ -79,6 +82,7 @@ const isTouch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: 
 
 export const useAppStore = create<AppState>()((set, get) => ({
   screen: 'title',
+  skipNonce: 0,
   hotbarSlot: 0,
   locale: initialLocale(),
   viewMode: 'first',
@@ -95,6 +99,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   apiOffline: false,
 
   setScreen: (screen) => set({ screen }),
+  skipTransition: () => set({ skipNonce: get().skipNonce + 1 }),
   setHotbarSlot: (i) => set({ hotbarSlot: ((i % 9) + 9) % 9 }),
   setLocale: (locale) => {
     write(LOCALE_KEY, locale)
@@ -124,4 +129,4 @@ export const useAppStore = create<AppState>()((set, get) => ({
 }))
 
 /** True when the 3D world should freeze input and release pointer lock. */
-export const selectPaused = (s: AppState) => s.bookOpen || s.modal !== null || s.screen === 'title'
+export const selectPaused = (s: AppState) => s.bookOpen || s.modal !== null || s.screen !== 'play'

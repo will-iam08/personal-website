@@ -195,9 +195,19 @@ export interface WorldProps {
   onFloorChange?: (floor: Floor) => void
   /** Fires once textures + scene are ready (hide loading screen). */
   onReady?: () => void
-  /** v2: title screen is showing. Camera slowly orbits the cabin exterior as a panorama; no input, no pointer lock. */
+  /** @deprecated v2 field; equals `screen !== 'play'`. Use `screen`. */
   cinematic?: boolean
+  /** v3: which screen the app is on. 'title' = street flythrough behind the title UI; 'entering' = play the fly-in to the lab
+   *  rooftop; 'play' = walkable; 'leaving' = play the fly-out back to the street. */
+  screen?: Screen
+  /** v3: increments when the user presses Skip/Esc during 'entering' or 'leaving'; jump the transition to its end. */
+  skipNonce?: number
+  /** v3: call once a fly-in ('play') or fly-out ('title') transition has finished (or was skipped). */
+  onTransitionEnd?: (to: 'play' | 'title') => void
 }
+
+/** v3 app screen state (see WorldProps.screen). */
+export type Screen = 'title' | 'entering' | 'play' | 'leaving'
 
 /* ───────────────────────── API (Cloudflare Pages Functions + D1) ───────────────────────── */
 
