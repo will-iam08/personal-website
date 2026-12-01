@@ -3,7 +3,7 @@
  * through the shared store in src/state.
  */
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, type ReactNode } from 'react'
-import type { Floor, NpcDef, StationId } from '@/types/portfolio'
+import type { Floor, NpcDef, SfxName, StationId } from '@/types/portfolio'
 import { selectPaused, useAppStore } from '@/state'
 import { content } from '@/content'
 import { api } from '@/api/client'
@@ -65,7 +65,11 @@ export default function App() {
   useEffect(() => {
     const onSfx = (e: Event) => {
       const d = (e as CustomEvent<string>).detail
-      if (d === 'footstep' || d === 'redstone-on') sfx.play(d)
+      if (typeof d !== 'string') return
+      if (d.startsWith('scene:')) {
+        const sc = d.slice(6)
+        sfx.setScene?.(sc === 'off' ? null : (sc as 'station' | 'flight' | 'lab'))
+      } else sfx.play(d as SfxName)
     }
     window.addEventListener('pw:sfx', onSfx)
     return () => window.removeEventListener('pw:sfx', onSfx)
