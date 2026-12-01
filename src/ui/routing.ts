@@ -19,9 +19,7 @@ export function handleStationInteract(id: StationId) {
       st.openModal('resume')
       return
     case 'sign-wall':
-      play('click')
-      st.openModal('guestbook')
-      return
+      return // v3.2: the Signal Wall info panel has the LEAVE A SIGNAL button
     case 'contact-desk':
       play('click')
       st.openModal('contact')
@@ -32,6 +30,14 @@ export function handleStationInteract(id: StationId) {
       st.openBook(p?.chapter ?? '05')
       return
     }
+    // v3.2: these stations are handled by the focus info panel (src/ui/Info.tsx), not by E/onInteract
+    case 'hobbies':
+    case 'project-screen':
+    case 'skills':
+    case 'gym':
+    case 'hiking':
+    case 'tennis':
+      return
     case 'trapdoor':
       play('trapdoor')
       return

@@ -1,12 +1,12 @@
 /**
- * Portfolio chapters 01–05 (data-driven).
+ * Portfolio chapters 01–05 (data-driven, v3 Neon Noir Lab).
  * OWNED BY NEON — facts verified against William Li's technical resume and project repositories.
- * Written with short paragraphs and tight bullet lines so each chapter fits ~2–3 parchment book pages.
+ * Written with short paragraphs and tight bullet lines for crisp data-shard display.
  *
  * To add a future project:
  *   1. Drop optimized media into `public/projects/<slug>/`.
  *   2. Insert a new `Project` object before chapter `'05'` (or bump `'05'` to `'06'`).
- *   3. The Lectern Book tabs and Basement Redstone Bays automatically pick it up.
+ *   3. The Lab Terminal data shards and Server-Room Bays automatically pick it up.
  */
 import type { Project } from '@/types/portfolio'
 
@@ -15,7 +15,7 @@ export const projects: Project[] = [
   {
     id: 'motion-track',
     chapter: '01',
-    tabColor: '#0f766e',
+    tabColor: '#00e5ff',
     shortTitle: {
       en: 'MotionTrack',
       zh: '康复穿戴系统',
@@ -181,7 +181,7 @@ export const projects: Project[] = [
   {
     id: 'internship-notebook',
     chapter: '02',
-    tabColor: '#b33812',
+    tabColor: '#ff2bd6',
     shortTitle: {
       en: 'Intern Notes',
       zh: '实习手账',
@@ -287,7 +287,7 @@ export const projects: Project[] = [
   {
     id: 'pebble',
     chapter: '03',
-    tabColor: '#d97706',
+    tabColor: '#ffb000',
     shortTitle: {
       en: 'Pebble AI',
       zh: 'Pebble 助教',
@@ -378,18 +378,18 @@ export const projects: Project[] = [
     status: 'shipped',
   },
 
-  /* ───────────────────────── Chapter 04: Hardware & Lab Workbench ───────────────────────── */
+  /* ───────────────────────── Chapter 04: Electrium Mobility & Hardware Lab ───────────────────────── */
   {
     id: 'hardware-lab',
     chapter: '04',
-    tabColor: '#2563eb',
+    tabColor: '#8f6bff',
     shortTitle: {
       en: 'Hardware Lab',
       zh: '硬件实验室',
     },
     title: {
-      en: 'Electrium Mobility & Hardware Lab Workbench',
-      zh: 'Electrium Mobility 固件与硬件实验台',
+      en: 'Electrium Mobility & Hardware Lab',
+      zh: 'Electrium Mobility 固件与硬件实验室',
     },
     tagline: {
       en: 'Firmware Subteam Lead (10 members) on Electrium Mobility’s Stealth Bike (VESC & ESP32/SSD1309 OLED), plus lab sensor & sorting builds.',
@@ -422,7 +422,7 @@ export const projects: Project[] = [
         zh: '设计 Mini Smart Factory 5 路红外与 HuskyLens 2 多数投票分拣状态机，异常或不确定均安全落入兜底通道。',
       },
       {
-        en: 'Prototyped a multi-bus ESP32 bench (`MPU6050CurlMonitor`) running SSD1306 OLED, MAX30105 optical pulse, and 50 Hz MPU6050 via dual hardware I²C + `SoftWire`.',
+        en: 'Prototyped a multi-bus ESP32 lab rig (`MPU6050CurlMonitor`) running SSD1306 OLED, MAX30105 optical pulse, and 50 Hz MPU6050 via dual hardware I²C + `SoftWire`.',
         zh: '搭建多总线 ESP32 实验台（`MPU6050CurlMonitor`），结合双硬件 I²C 与 `SoftWire` 驱动 OLED、心率与 50 Hz 惯导。',
       },
     ],
@@ -509,53 +509,53 @@ export const projects: Project[] = [
     status: 'in-progress',
   },
 
-  /* ───────────────────────── Chapter 05: Under Excavation ───────────────────────── */
+  /* ───────────────────────── Chapter 05: Sealed Corridor (Under Construction) ───────────────────────── */
   {
     id: 'under-excavation',
     chapter: '05',
-    tabColor: '#dc2626',
+    tabColor: '#ff3355',
     shortTitle: {
-      en: 'Excavation',
-      zh: '地下扩建中',
+      en: 'Sector 05',
+      zh: '05 号封锁区',
     },
     title: {
-      en: 'Vault 05 — Under Excavation',
-      zh: '05 号矿道 — 地下扩建中',
+      en: 'Sector 05 — Sealed Corridor (Under Construction)',
+      zh: '05 号通道 — 封锁施工中',
     },
     tagline: {
-      en: 'Barricaded redstone tunnel reserved for upcoming Computer Engineering, firmware, and software builds.',
-      zh: '红石封锁矿道已就绪，预留给即将落地的计算机工程、固件与软件新作。',
+      en: 'Sealed server-room corridor reserved for upcoming Computer Engineering, firmware, and software builds.',
+      zh: '机房封锁通道已预留，等待即将上线的计算机工程、固件与软件新作。',
     },
     summary: {
-      en: 'This basement tunnel is data-driven: adding one entry in `src/content/projects.ts` automatically adds a new book ribbon tab and powers on a new basement display bay. Check back soon, or leave a note on the upstairs Guestbook Wall.',
-      zh: '本矿道采用数据驱动架构：只需在 `src/content/projects.ts` 新增一条项目配置，目录书便会自动生成新书签并点亮地下室新展台。欢迎常回来看看，或在楼上留言墙刻下足迹。',
+      en: 'This server-room corridor is data-driven: adding one entry in `src/content/projects.ts` automatically mounts a new data-shard tab and powers on a new server-room bay. Check back soon, or transmit a note on the Signal Wall upstairs.',
+      zh: '本机房通道采用数据驱动架构：只需在 `src/content/projects.ts` 新增一条配置，实验室终端便会自动挂载新章节并点亮一座机房展台。欢迎常回来看看，或在楼上信号留言墙发送信号。',
     },
     role: {
-      en: 'Next Engineering Build',
-      zh: '下一项工程探索',
+      en: 'Next Lab Deployment',
+      zh: '下一项实验室部署',
     },
     period: {
-      en: 'Ongoing',
-      zh: '持续扩建中',
+      en: 'Under Construction',
+      zh: '施工封锁中',
     },
     stack: ['Data-Driven Slot', 'Embedded Firmware', 'Full-Stack Systems', 'Cloudflare Edge'],
     highlights: [
       {
-        en: 'Data-driven slot: one new entry in `src/content/projects.ts` spawns a book chapter and 3D basement bay automatically.',
-        zh: '数据驱动槽位：在 `src/content/projects.ts` 新增一项即可自动生成书本章节与 3D 展台。',
+        en: 'Data-driven slot: one new entry in `src/content/projects.ts` mounts a new data-shard chapter and lights up a new server-room bay.',
+        zh: '数据驱动槽位：在 `src/content/projects.ts` 新增一项即可自动挂载终端章节并点亮新机房展台。',
       },
       {
-        en: 'Up next: Stealth Bike VESC + OLED hardware milestones, PostgreSQL adapters, and Computer Engineering lab builds.',
-        zh: '即将上线：Stealth Bike VESC 与 OLED 实车联调、PostgreSQL 扩展及更多计算机工程实验。',
+        en: 'Queued for deployment: Stealth Bike VESC + OLED hardware milestones, PostgreSQL adapters, and Computer Engineering lab builds.',
+        zh: '待部署方向：Stealth Bike VESC 与 OLED 实车联调、PostgreSQL 扩展及更多计算机工程实验。',
       },
       {
-        en: 'Hiring for SWE, Firmware, or Hardware Co-op? Open the Resume Chest or send a message at the Contact Desk.',
-        zh: '招聘 SWE、嵌入式固件或硬件 Co-op？欢迎打开简历宝箱或在联系信箱台留言。',
+        en: 'Hiring for SWE, Firmware, or Hardware Co-op? Access the Resume Locker or transmit a message at the Comms Terminal.',
+        zh: '招聘 SWE、嵌入式固件或硬件 Co-op？欢迎访问简历档案柜或在通讯终端直接留言。',
       },
     ],
     metrics: [
-      { value: 'Bay 05+', label: { en: 'Expandable Slot', zh: '可扩展展位' } },
-      { value: '1 File', label: { en: 'To Publish Project', zh: '单文件即上线' } },
+      { value: 'Bay 05+', label: { en: 'Expandable Bay Slot', zh: '可扩展机房展位' } },
+      { value: '1 File', label: { en: 'To Deploy New Bay', zh: '单文件即部署' } },
       { value: 'Co-op', label: { en: 'SWE · Firmware · HW', zh: '软件·固件·硬件' } },
     ],
     links: [
@@ -570,12 +570,12 @@ export const projects: Project[] = [
         kind: 'image',
         src: '/projects/under-excavation/excavation-blueprint.png',
         alt: {
-          en: 'Deepslate and redstone blueprint schematic for Vault 05 Under Excavation tunnel',
-          zh: '05 号地下扩建红石矿道深板岩工程蓝图',
+          en: 'Neon-noir holographic schematic for Sector 05 Sealed Corridor under construction',
+          zh: '05 号机房封锁通道霓虹全息施工蓝图',
         },
         caption: {
-          en: 'Vault 05 redstone excavation blueprint — next build loading soon',
-          zh: '05 号红石扩建矿道蓝图 — 新项目即将点亮',
+          en: 'Sector 05 server-room expansion schematic — next lab bay coming online soon',
+          zh: '05 号机房通道扩建蓝图 — 下一座实验室展台即将上线',
         },
         width: 1200,
         height: 675,

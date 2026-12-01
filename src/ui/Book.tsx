@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { content } from '@/content'
-import { requestWorldTeleport, t, useAppStore } from '@/state'
-import type { ExternalLink, MediaAsset, Project, StationId } from '@/types/portfolio'
-import { OVERVIEW_COLOR, play, useS, useX } from './hooks'
-import { TextureCredit } from './Credit'
-import { arrowImage } from './pixel'
+import { t, useAppStore } from '@/state'
+import type { ExternalLink, MediaAsset, Project } from '@/types/portfolio'
+import { play, useS, useX } from './hooks'
+import { setPendingTeleport } from './pending'
+import { requestWorldTeleport } from '@/state'
 
 type Kind = 'toc' | 'ov1' | 'ov2' | 'p1' | 'p2' | 'p3' | 'excav'
 interface PageDef {
@@ -26,8 +26,10 @@ function buildPages(): PageDef[] {
   return pages
 }
 
-const mailto = (e: string) => (e.startsWith('mailto:') ? e : `mailto:${e}`)
+const mailto = (e: string) => `mailto:${e.replace(/^mailto:/, '')}`
+const NAME = () => content.profile.name.en // the Chinese name only ever appears in the easter egg
 
+/** Data-shard book: chamfered cyan panel, 00–05 tabs, scan-wipe page change. */
 export function Book() {
   const s = useS()
   const x = useX()
@@ -37,17 +39,16 @@ export function Book() {
   const closeBook = useAppStore((st) => st.closeBook)
   const pages = useMemo(buildPages, [])
   const firstOf = (ch: string) => Math.max(0, pages.findIndex((p) => p.chapter === ch && p.kind !== 'toc'))
-  // Contents first for the generic "open book" path; deep links (bays/tunnel) land on their chapter.
+  // Contents first for the generic path; deep links (bays/tunnel) land on their chapter.
   const [page, setPage] = useState(() => (chapter === '00' ? 0 : firstOf(chapter)))
-  const [turn, setTurn] = useState<'next' | 'prev' | null>(null)
-  const [hover, setHover] = useState<'prev' | 'next' | null>(null)
+  const [turn, setTurn] = useState(false)
 
   const cur = pages[page]
   const go = (n: number) => {
     const i = Math.min(pages.length - 1, Math.max(0, n))
     if (i === page) return
     play('page-turn')
-    setTurn(i > page ? 'next' : 'prev')
+    setTurn(true)
     setPage(i)
     setChapter(pages[i].chapter)
   }
@@ -56,59 +57,49 @@ export function Book() {
     closeBook()
   }
 
-  const stateRef = useRef({ page, go, close })
-  stateRef.current = { page, go, close }
+  const ref = useRef({ page, go, close })
+  ref.current = { page, go, close }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const st = stateRef.current
-      if (e.key === 'Escape') st.close()
-      else if (e.key === 'ArrowRight' || e.key === 'PageDown') st.go(st.page + 1)
+      const st = ref.current
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        st.close()
+      } else if (e.key === 'ArrowRight' || e.key === 'PageDown') st.go(st.page + 1)
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') st.go(st.page - 1)
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [])
 
-  const ribbons = [
-    { id: '00', color: OVERVIEW_COLOR, label: content.profile.name, idx: 1 },
-    ...content.projects.map((p) => ({ id: p.chapter, color: p.tabColor, label: p.shortTitle, idx: firstOf(p.chapter) })),
+  const tabs = [
+    { id: '00', idx: 1, label: NAME() },
+    ...content.projects.map((p) => ({ id: p.chapter, idx: firstOf(p.chapter), label: t(p.shortTitle, locale) })),
   ]
 
   return (
-    <div className="mc-scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="mc-bookwrap" role="dialog" aria-modal="true" aria-label={s('book.contents')}>
-        <div className="mc-book">
-          <div className="mc-pageno">{x('page', { n: page + 1, total: pages.length })}</div>
+    <div className="nn-overlay" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="nn-book" role="dialog" aria-modal="true" aria-label={s('book.contents')}>
+        <div className="nn-tabs" role="tablist">
+          <button role="tab" className="nn-tab" aria-selected={cur.kind === 'toc'} title={s('book.contents')} onClick={() => go(0)}>目录</button>
+          {tabs.map((tab) => (
+            <button key={tab.id} role="tab" className="nn-tab" aria-selected={cur.chapter === tab.id && cur.kind !== 'toc'} title={tab.label} onClick={() => go(tab.idx)}>
+              {tab.id}
+            </button>
+          ))}
+          <button className="nn-tab nn-tab--x" onClick={close} aria-label={s('hud.closeBook')}>[X]</button>
+        </div>
 
-          <div className="mc-bookpage" key={page} data-turn={turn ?? undefined} onAnimationEnd={() => setTurn(null)}>
+        <div className="nn-shard">
+          <div className="nn-page" key={page} data-turn={turn ? 1 : undefined} onAnimationEnd={() => setTurn(false)}>
             <PageBody def={cur} pages={pages} go={go} />
-            {page === pages.length - 1 && <p className="mc-dim mc-center mc-credit"><TextureCredit /></p>}
           </div>
-
-          <button className="mc-pagebtn mc-pagebtn--prev" disabled={page === 0} aria-label={s('book.prev')} onClick={() => go(page - 1)} onMouseEnter={() => setHover('prev')} onMouseLeave={() => setHover(null)}>
-            <img className="mc-px" src={arrowImage('prev', hover === 'prev')} alt="" />
-          </button>
-          <button className="mc-pagebtn mc-pagebtn--next" disabled={page === pages.length - 1} aria-label={s('book.next')} onClick={() => go(page + 1)} onMouseEnter={() => setHover('next')} onMouseLeave={() => setHover(null)}>
-            <img className="mc-px" src={arrowImage('next', hover === 'next')} alt="" />
-          </button>
-
-          <div className="mc-ribbons" role="tablist" aria-orientation="vertical">
-            {ribbons.map((r) => (
-              <button
-                key={r.id}
-                role="tab"
-                aria-selected={cur.chapter === r.id && cur.kind !== 'toc'}
-                className="mc-ribbon"
-                style={{ ['--c' as string]: r.color }}
-                title={t(r.label, locale)}
-                onClick={() => go(r.idx)}
-              >
-                <span>{r.id}</span>
-              </button>
-            ))}
+          <div className="nn-pager">
+            <button className="nn-btn nn-btn--sm" disabled={page === 0} onClick={() => go(page - 1)}>◂ {x('prev')}</button>
+            <span>{x('page', { n: page + 1, total: pages.length })}</span>
+            <button className="nn-btn nn-btn--sm" disabled={page === pages.length - 1} onClick={() => go(page + 1)}>{x('next')} ▸</button>
           </div>
         </div>
-        <button className="mc-btn" style={{ minWidth: 200 }} onClick={close}>{s('hud.closeBook')}</button>
       </div>
     </div>
   )
@@ -141,13 +132,13 @@ function useTr() {
 function Links({ links }: { links: ExternalLink[] }) {
   const tr = useTr()
   return (
-    <>
+    <ul className="nn-ul">
       {links.filter((l) => l.href).map((l, i) => (
-        <div key={l.href + i} className="mc-line">
+        <li key={l.href + i}>
           <a href={l.href} target="_blank" rel="noopener noreferrer" onClick={() => play('click')}>{tr(l.label)}</a>
-        </div>
+        </li>
       ))}
-    </>
+    </ul>
   )
 }
 
@@ -156,34 +147,31 @@ function TocPage({ pages, go }: { pages: PageDef[]; go: (i: number) => void }) {
   const x = useX()
   const tr = useTr()
   const { profile } = content
-  const rows: { id: string; color: string; title: string; page: number }[] = [
-    { id: '00', color: OVERVIEW_COLOR, title: x('overviewTitle'), page: pages.findIndex((p) => p.kind === 'ov1') },
-    ...content.projects.map((p) => ({ id: p.chapter, color: p.tabColor, title: tr(p.title), page: pages.findIndex((q) => q.project === p) })),
+  const rows = [
+    { id: '00', title: x('overviewTitle'), page: pages.findIndex((p) => p.kind === 'ov1') },
+    ...content.projects.map((p) => ({ id: p.chapter, title: tr(p.title), page: pages.findIndex((q) => q.project === p) })),
   ]
   return (
     <>
-      <h2 className="mc-h1">{s('book.contents')}</h2>
-      <p className="mc-center" style={{ marginBottom: 2 }}><b>{tr(profile.name)}</b></p>
-      <p className="mc-center mc-dim" style={{ fontSize: 16 }}>{tr(profile.school)}</p>
-      <ul className="mc-toc">
+      <h2>00 // {s('book.contents')}</h2>
+      <div className="nn-meta">{NAME()} · {tr(profile.school)}</div>
+      <ul className="nn-toc">
         {rows.map((r) => (
           <li key={r.id}>
             <button onClick={() => go(r.page)}>
-              <span className="mc-swatch" style={{ background: r.color }} />
               <b>{r.id}</b>
               <span>{r.title}</span>
-              <i />
               <em>{r.page + 1}</em>
             </button>
           </li>
         ))}
       </ul>
-      <h3 className="mc-h2">{x('find')}</h3>
-      <div className="mc-stack" style={{ gap: '0 16px' }}>
-        <a href={profile.githubUrl} target="_blank" rel="noopener noreferrer">GitHub</a>
-        {profile.linkedinUrl && <a href={profile.linkedinUrl} target="_blank" rel="noopener noreferrer">LinkedIn</a>}
-        {profile.email && <a href={mailto(profile.email)}>{profile.email.replace(/^mailto:/, '')}</a>}
-        {profile.resumePdf && <a href={profile.resumePdf} target="_blank" rel="noopener noreferrer">{s('hud.resume')} (PDF)</a>}
+      <h4>{x('find')}</h4>
+      <div className="nn-tags">
+        <span><a href={profile.githubUrl} target="_blank" rel="noopener noreferrer">GitHub</a></span>
+        {profile.linkedinUrl && <span><a href={profile.linkedinUrl} target="_blank" rel="noopener noreferrer">LinkedIn</a></span>}
+        {profile.email && <span><a href={mailto(profile.email)}>{profile.email.replace(/^mailto:/, '')}</a></span>}
+        {profile.resumePdf && <span><a href={profile.resumePdf} target="_blank" rel="noopener noreferrer">{s('hud.resume')} (PDF)</a></span>}
       </div>
     </>
   )
@@ -195,13 +183,26 @@ function OverviewA() {
   const { profile } = content
   return (
     <>
-      <h2 className="mc-h1">00 · {x('overviewTitle')}</h2>
-      <p className="mc-center"><b>{tr(profile.name)}</b></p>
-      <p className="mc-center mc-dim">{tr(profile.program)}</p>
-      <p className="mc-center mc-dim">{tr(profile.school)}{profile.location ? ` · ${tr(profile.location)}` : ''}</p>
-      <h3 className="mc-h2">{tr(profile.headline)}</h3>
+      <h2>00 // {x('overviewTitle')}</h2>
+      <div className="nn-meta">{NAME()} · {tr(profile.school)}{profile.location ? ` · ${tr(profile.location)}` : ''}</div>
+      <p className="nn-dim">{tr(profile.program)}</p>
+      <h4>{tr(profile.headline)}</h4>
       <p>{tr(profile.bio)}</p>
     </>
+  )
+}
+
+function Metrics({ items }: { items: { value: string; label: Parameters<typeof t>[0] }[] }) {
+  const tr = useTr()
+  return (
+    <div className="nn-metrics">
+      {items.map((m, i) => (
+        <div key={i}>
+          <div className="nn-big">{m.value}</div>
+          <span>{tr(m.label)}</span>
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -211,29 +212,27 @@ function OverviewB() {
   const { profile } = content
   return (
     <>
-      <h2 className="mc-h1">00 · {x('stats')}</h2>
-      {profile.stats.map((m, i) => (
-        <div className="mc-line" key={i}><b>{m.value}</b><span>{tr(m.label)}</span></div>
-      ))}
-      <h3 className="mc-h2">{x('skills')}</h3>
+      <h2>00 // {x('stats')}</h2>
+      <Metrics items={profile.stats} />
+      <h4>{x('skills')}</h4>
       {profile.skills.map((g, i) => (
         <div key={i}>
-          <div><b>{tr(g.label)}</b></div>
-          <div className="mc-stack">{g.items.map((it) => <span key={it}>{it}</span>)}</div>
+          <div className="nn-dim">{tr(g.label)}</div>
+          <div className="nn-tags">{g.items.map((it) => <span key={it}>{it}</span>)}</div>
         </div>
       ))}
     </>
   )
 }
 
-function Frame({ m }: { m: MediaAsset }) {
+function Pic({ m }: { m: MediaAsset }) {
   const tr = useTr()
   return (
-    <figure className="mc-frame" style={{ margin: '6px auto 10px' }}>
+    <figure className="nn-pic" style={{ margin: '8px 0' }}>
       {m.kind === 'video' ? (
         <video src={m.src} poster={m.poster} controls muted loop playsInline preload="metadata" />
       ) : m.kind === 'pdf' ? (
-        <a href={m.src} target="_blank" rel="noopener noreferrer" style={{ background: '#efe2b8', padding: 4, display: 'block' }}>{tr(m.alt)}</a>
+        <a href={m.src} target="_blank" rel="noopener noreferrer" style={{ display: 'block', padding: 8 }}>{tr(m.alt)}</a>
       ) : (
         <img src={m.src} alt={tr(m.alt)} loading="lazy" decoding="async" />
       )}
@@ -248,12 +247,12 @@ function ProjectA({ p }: { p: Project }) {
   const cover = p.media[Math.min(Math.max(p.coverIndex, 0), Math.max(0, p.media.length - 1))]
   return (
     <>
-      <h2 className="mc-h1">{p.chapter} · {tr(p.title)}</h2>
-      <p className="mc-center"><b>{tr(p.tagline)}</b></p>
-      <p className="mc-center mc-dim" style={{ fontSize: 16 }}>{tr(p.role)} · {tr(p.period)}</p>
-      {cover && <Frame m={cover} />}
+      <h2>{p.chapter} // {tr(p.title)}</h2>
+      <div className="nn-meta">{tr(p.role)} · {tr(p.period)}</div>
+      <p style={{ color: 'var(--amb)' }}>{tr(p.tagline)}</p>
+      {cover && <Pic m={cover} />}
       <p>{tr(p.summary)}</p>
-      <p className="mc-dim">{p.status === 'shipped' ? x('shipped') : x('wip')}</p>
+      <p className="nn-dim">{p.status === 'shipped' ? x('shipped') : x('wip')}</p>
     </>
   )
 }
@@ -265,14 +264,12 @@ function ProjectB({ p }: { p: Project }) {
   const extra = p.media.filter((_, i) => i !== ci).slice(0, 2)
   return (
     <>
-      <h2 className="mc-h1">{p.chapter} · {tr(p.shortTitle)}</h2>
-      <h3 className="mc-h2">{x('keyNumbers')}</h3>
-      {p.metrics.map((m, i) => (
-        <div className="mc-line" key={i}><b>{m.value}</b><span>{tr(m.label)}</span></div>
-      ))}
-      <h3 className="mc-h2">{x('highlights')}</h3>
-      {p.highlights.map((h, i) => <div className="mc-bullet" key={i}>{tr(h)}</div>)}
-      {extra.map((m) => <Frame key={m.src} m={m} />)}
+      <h2>{p.chapter} // {tr(p.shortTitle)}</h2>
+      <h4>{x('keyNumbers')}</h4>
+      <Metrics items={p.metrics} />
+      <h4>{x('highlights')}</h4>
+      <ul className="nn-ul">{p.highlights.map((h, i) => <li key={i}>{tr(h)}</li>)}</ul>
+      {extra.map((m) => <Pic key={m.src} m={m} />)}
     </>
   )
 }
@@ -284,23 +281,28 @@ function ProjectC({ p }: { p: Project }) {
   const closeBook = useAppStore((st) => st.closeBook)
   return (
     <>
-      <h2 className="mc-h1">{p.chapter} · {tr(p.shortTitle)}</h2>
-      <h3 className="mc-h2">{x('techStack')}</h3>
-      <div className="mc-stack">{p.stack.map((it) => <span key={it}>{it}</span>)}</div>
+      <h2>{p.chapter} // {tr(p.shortTitle)}</h2>
+      <h4>{x('techStack')}</h4>
+      <div className="nn-tags">{p.stack.map((it) => <span key={it}>{it}</span>)}</div>
       {p.links.length > 0 && (
         <>
-          <h3 className="mc-h2">{x('links')}</h3>
+          <h4>{x('links')}</h4>
           <Links links={p.links} />
         </>
       )}
-      <div style={{ marginTop: 18 }} className="mc-center">
+      <div style={{ marginTop: 18 }}>
         <button
-          className="mc-btn mc-btn--sm"
+          className="nn-btn nn-btn--sm nn-btn--main"
           onClick={() => {
             play('trapdoor')
             closeBook()
-            useAppStore.getState().setScreen('play')
-            requestWorldTeleport(`bay:${p.id}` as StationId)
+            const target = `bay:${p.id}`
+            const st = useAppStore.getState()
+            if (st.screen === 'play') requestWorldTeleport(target as never)
+            else {
+              setPendingTeleport(target)
+              if (st.screen === 'title') st.setScreen('entering')
+            }
           }}
         >
           {s('book.visitBay')}
@@ -310,16 +312,15 @@ function ProjectC({ p }: { p: Project }) {
   )
 }
 
-function ExcavPage({ p }: { p: Project }): ReactNode {
+function ExcavPage({ p }: { p: Project }) {
   const tr = useTr()
   return (
     <>
-      <h2 className="mc-h1">{p.chapter} · {tr(p.title)}</h2>
-      <div className="mc-excav">
+      <h2>{p.chapter} // {tr(p.title)}</h2>
+      <div className="nn-excav">
         <div>
-          <p style={{ fontSize: 24, marginBottom: 6 }} aria-hidden>🚧</p>
-          <p><b>{tr(p.tagline)}</b></p>
-          <p className="mc-dim">{tr(p.summary)}</p>
+          <p style={{ color: 'var(--amb)' }}><b>{tr(p.tagline)}</b></p>
+          <p className="nn-dim">{tr(p.summary)}</p>
         </div>
       </div>
     </>

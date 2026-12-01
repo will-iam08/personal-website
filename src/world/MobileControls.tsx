@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import type { Locale, StationId, UIStringKey, UIStrings } from '@/types/portfolio'
+import type { Locale, Screen, StationId, UIStringKey, UIStrings } from '@/types/portfolio'
 import { t, ui } from '@/state'
 
 export interface MobileInputState {
@@ -20,30 +20,49 @@ export function createInitialMobileInput(): MobileInputState {
   }
 }
 
-function resolveStationActionKey(station: StationId): UIStringKey {
+function resolveStationActionText(
+  station: StationId,
+  uiStrings: UIStrings,
+  locale: Locale,
+): string {
+  if (station === 'hobbies') {
+    return locale === 'zh' ? '兴趣 · 电影' : 'Hobbies'
+  }
+  if (station === 'project-screen') {
+    return locale === 'zh' ? '切换项目大屏' : 'Next Project'
+  }
+  let key: UIStringKey = 'station.bay'
   switch (station) {
     case 'lectern':
-      return 'station.lectern'
+      key = 'station.lectern'
+      break
     case 'resume-chest':
-      return 'station.resumeChest'
+      key = 'station.resumeChest'
+      break
     case 'sign-wall':
-      return 'station.signWall'
+      key = 'station.signWall'
+      break
     case 'contact-desk':
-      return 'station.contactDesk'
+      key = 'station.contactDesk'
+      break
     case 'trapdoor':
-      return 'station.trapdoor'
+      key = 'station.trapdoor'
+      break
     case 'tunnel':
-      return 'station.tunnel'
+      key = 'station.tunnel'
+      break
     default:
-      return 'station.bay'
+      key = 'station.bay'
+      break
   }
+  return t(uiStrings[key], locale) || (locale === 'zh' ? '交互' : 'Interact')
 }
 
 interface MobileControlsProps {
   inputRef: React.MutableRefObject<MobileInputState>
   visible: boolean
   paused: boolean
-  cinematic: boolean
+  screen: Screen
   locale: Locale
   uiStrings: UIStrings
   focusedStation: StationId | null
@@ -52,21 +71,22 @@ interface MobileControlsProps {
 
 const STICK_RADIUS = 38
 
-const BEVEL_PANEL_STYLE: React.CSSProperties = {
-  background: 'rgba(139, 139, 139, 0.82)',
-  border: '2px solid #000000',
-  boxShadow: 'inset 2px 2px 0 #FFFFFF, inset -2px -2px 0 #555555',
-  borderRadius: 0,
+const CHAMFER_CLIP =
+  'polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px)'
+
+const NEON_PANEL_STYLE: React.CSSProperties = {
+  background: 'rgba(10, 15, 30, 0.85)',
+  boxShadow: 'inset 0 0 0 2px #1b2a44, 0 0 18px rgba(0, 229, 255, 0.14)',
+  clipPath: CHAMFER_CLIP,
 }
 
-const BEVEL_BUTTON_STYLE: React.CSSProperties = {
-  background: '#9E9E9E',
-  border: '2px solid #000000',
-  boxShadow: 'inset 2px 2px 0 #FFFFFF, inset -2px -2px 0 #555555',
-  borderRadius: 0,
-  color: '#FFFFFF',
-  textShadow: '2px 2px 0 #3F3F3F',
-  fontFamily: '"Fusion Pixel", "Silkscreen", "Press Start 2P", monospace',
+const NEON_BUTTON_STYLE: React.CSSProperties = {
+  background: 'rgba(10, 15, 30, 0.88)',
+  border: 0,
+  boxShadow: 'inset 0 0 0 2px #00e5ff, 0 0 14px rgba(0, 229, 255, 0.25)',
+  clipPath: CHAMFER_CLIP,
+  color: '#d8f6ff',
+  fontFamily: '"Silkscreen", "Fusion Pixel", monospace',
   WebkitFontSmoothing: 'none',
   cursor: 'pointer',
   touchAction: 'manipulation',
@@ -76,7 +96,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   inputRef,
   visible,
   paused,
-  cinematic,
+  screen,
   locale,
   uiStrings,
   focusedStation,
@@ -86,7 +106,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const activePointerId = useRef<number | null>(null)
   const originRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
 
-  if (!visible || paused || cinematic) return null
+  if (!visible || paused || screen !== 'play') return null
 
   const updateStick = (clientX: number, clientY: number) => {
     const dx = clientX - originRef.current.x
@@ -109,8 +129,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   }
 
   const actionText = focusedStation
-    ? t(uiStrings[resolveStationActionKey(focusedStation)], locale) ||
-      (locale === 'zh' ? '交互' : 'interact')
+    ? resolveStationActionText(focusedStation, uiStrings, locale)
     : locale === 'zh'
       ? '交互'
       : 'interact'
@@ -129,7 +148,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         zIndex: 6,
       }}
     >
-      {/* Classic Beveled Gray Joystick Pad (bottom-left, positioned above hotbar) */}
+      {/* Chamfered Neon-Noir Joystick Pad (bottom-left, above hotbar) */}
       <div
         data-testid="mobile-joystick"
         role="application"
@@ -157,10 +176,10 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         }}
         onPointerCancel={resetStick}
         style={{
-          ...BEVEL_PANEL_STYLE,
+          ...NEON_PANEL_STYLE,
           position: 'absolute',
           left: 'max(14px, env(safe-area-inset-left, 14px))',
-          bottom: 'calc(74px + env(safe-area-inset-bottom, 0px))',
+          bottom: 'calc(78px + env(safe-area-inset-bottom, 0px))',
           width: 100,
           height: 100,
           pointerEvents: 'auto',
@@ -174,7 +193,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             position: 'absolute',
             width: 2,
             height: 68,
-            background: 'rgba(0, 0, 0, 0.25)',
+            background: 'rgba(0, 229, 255, 0.22)',
           }}
         />
         <div
@@ -182,13 +201,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             position: 'absolute',
             width: 68,
             height: 2,
-            background: 'rgba(0, 0, 0, 0.25)',
+            background: 'rgba(0, 229, 255, 0.22)',
           }}
         />
         <div
           style={{
-            ...BEVEL_BUTTON_STYLE,
-            background: '#C6C6C6',
+            ...NEON_BUTTON_STYLE,
             width: 36,
             height: 36,
             transform: `translate3d(${Math.round(knob.x)}px, ${Math.round(knob.y)}px, 0)`,
@@ -196,12 +214,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         />
       </div>
 
-      {/* Beveled Gray Jump + Use Buttons (bottom-right, above hotbar) */}
+      {/* Chamfered Neon Jump + Interact Buttons (bottom-right, above hotbar) */}
       <div
         style={{
           position: 'absolute',
           right: 'max(14px, env(safe-area-inset-right, 14px))',
-          bottom: 'calc(74px + env(safe-area-inset-bottom, 0px))',
+          bottom: 'calc(78px + env(safe-area-inset-bottom, 0px))',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'flex-end',
@@ -218,7 +236,8 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               onInteractFocused()
             }}
             style={{
-              ...BEVEL_BUTTON_STYLE,
+              ...NEON_BUTTON_STYLE,
+              boxShadow: 'inset 0 0 0 2px #ff2bd6, 0 0 16px rgba(255, 43, 214, 0.35)',
               padding: '10px 14px',
               fontSize: 12,
               lineHeight: 1.2,
@@ -237,10 +256,10 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             inputRef.current.jumpQueued = true
           }}
           style={{
-            ...BEVEL_BUTTON_STYLE,
+            ...NEON_BUTTON_STYLE,
             width: 48,
             height: 48,
-            fontSize: 16,
+            fontSize: 15,
             display: 'grid',
             placeItems: 'center',
           }}

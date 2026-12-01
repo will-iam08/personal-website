@@ -1,7 +1,7 @@
 /**
- * Complete bilingual (EN / 中文) UI strings table.
- * OWNED BY NEON — covers every `UIStringKey` locked in `src/types/portfolio.ts` (v2).
- * Station strings double as short 3D oak-sign labels (fit 1–3 short lines) and HUD tooltips.
+ * Complete bilingual (EN / 中文) UI strings table (v3 Neon Noir Lab).
+ * OWNED BY NEON — covers every `UIStringKey` locked in `src/types/portfolio.ts`.
+ * Strictly uses lab terminology (never cabin, workshop, chest, or 工坊).
  */
 import type { UIStrings } from '@/types/portfolio'
 
@@ -11,19 +11,19 @@ export const uiStrings: UIStrings = {
     zh: '打开目录',
   },
   'hud.closeBook': {
-    en: 'Close Book',
-    zh: '合上书本',
+    en: 'Close Shard',
+    zh: '关闭目录',
   },
   'hud.resume': {
     en: 'Resume',
     zh: '简历',
   },
   'hud.view.first': {
-    en: '1st View',
+    en: '1st Person',
     zh: '第一人称',
   },
   'hud.view.third': {
-    en: '3rd View',
+    en: '3rd Person',
     zh: '第三人称',
   },
   'hud.mute': {
@@ -31,7 +31,7 @@ export const uiStrings: UIStrings = {
     zh: '静音',
   },
   'hud.unmute': {
-    en: 'Sound On',
+    en: 'Audio On',
     zh: '开启音效',
   },
   'hud.language': {
@@ -39,8 +39,8 @@ export const uiStrings: UIStrings = {
     zh: '中文 / EN',
   },
   'book.contents': {
-    en: 'Contents · 目录',
-    zh: '目录 · Contents',
+    en: '00 // CONTENTS',
+    zh: '00 // 目录',
   },
   'book.prev': {
     en: 'Prev',
@@ -51,96 +51,96 @@ export const uiStrings: UIStrings = {
     zh: '下一页',
   },
   'book.visitBay': {
-    en: 'Visit Basement Bay',
-    zh: '前往地下室展台',
+    en: 'Jump to Server Bay',
+    zh: '前往机房展台',
   },
   'prompt.interact': {
-    en: '{action} · Press E',
-    zh: '{action} · 按 E 交互',
+    en: '[E] {action}',
+    zh: '[E] {action}',
   },
   'prompt.tapToInteract': {
-    en: '{action} · Tap',
-    zh: '{action} · 点击交互',
+    en: '[TAP] {action}',
+    zh: '[点击] {action}',
   },
   'prompt.clickToLook': {
-    en: 'Click world to look around · ESC for cursor',
+    en: 'Click viewport to look · ESC for cursor',
     zh: '点击画面环顾四周 · 按 ESC 释放鼠标',
   },
   'station.lectern': {
-    en: 'Lectern · 目录',
-    zh: '讲台 · 目录书',
+    en: 'Lab Terminal',
+    zh: '实验室终端',
   },
   'station.resumeChest': {
-    en: 'Resume Chest',
-    zh: '简历宝箱',
+    en: 'Resume Locker',
+    zh: '简历档案柜',
   },
   'station.signWall': {
-    en: 'Guestbook Wall',
-    zh: '留言告示牌墙',
+    en: 'Signal Wall',
+    zh: '信号留言墙',
   },
   'station.contactDesk': {
-    en: 'Contact Desk',
-    zh: '联系信箱台',
+    en: 'Comms Terminal',
+    zh: '通讯终端',
   },
   'station.trapdoor': {
-    en: 'Basement Stairs',
-    zh: '地下室楼梯',
+    en: 'Lab Elevator',
+    zh: '实验室电梯',
   },
   'station.bay': {
-    en: 'Project Bay',
-    zh: '项目展台',
+    en: 'Server-Room Bay',
+    zh: '机房展台',
   },
   'station.tunnel': {
-    en: 'Vault 05 Tunnel',
-    zh: '05 号扩建矿道',
+    en: 'Sealed Corridor',
+    zh: '封锁通道',
   },
   'guestbook.title': {
-    en: 'Guestbook Sign Wall',
-    zh: '访客留言告示牌墙',
+    en: 'LEAVE A SIGNAL',
+    zh: '发送访客信号',
   },
   'guestbook.name': {
-    en: 'Your Name (max 24 chars)',
-    zh: '你的名字（最多 24 字）',
+    en: 'Callsign / Name (max 24 chars)',
+    zh: '代号 / 名字（最多 24 字）',
   },
   'guestbook.message': {
-    en: 'Carve a short note on an oak sign (max 80 chars)',
-    zh: '在橡木告示牌刻下一句话（最多 80 字）',
+    en: 'Transmit a short signal (max 80 chars)',
+    zh: '输入一条短信号（最多 80 字）',
   },
   'guestbook.submit': {
-    en: 'Place Oak Sign',
-    zh: '挂上告示牌',
+    en: 'TRANSMIT',
+    zh: '发送信号',
   },
   'guestbook.offline': {
-    en: 'Offline preview mode — showing local starter signs.',
-    zh: '离线预览模式 — 当前展示本地预置告示牌留言。',
+    en: 'Offline cache active — displaying local starter signals.',
+    zh: '离线缓存模式 — 当前展示本地预置访客信号。',
   },
   'contact.title': {
-    en: 'Contact Desk',
-    zh: '联系信箱台',
+    en: 'COMMS TERMINAL',
+    zh: '通讯终端',
   },
   'contact.name': {
     en: 'Your Name',
     zh: '你的称呼',
   },
   'contact.email': {
-    en: 'Email Address',
-    zh: '电子邮箱',
+    en: 'Return Email',
+    zh: '联系邮箱',
   },
   'contact.message': {
     en: 'Message (co-op role, engineering chat, or hello)',
     zh: '留言内容（Co-op 岗位、技术交流或打个招呼）',
   },
   'contact.submit': {
-    en: 'Send Message',
+    en: 'TRANSMIT MESSAGE',
     zh: '发送消息',
   },
   'contact.sent': {
-    en: 'Message received! William will get back to you soon.',
-    zh: '消息已送达！William 会尽快与你联系。',
+    en: 'Transmission confirmed! William will reply soon.',
+    zh: '信号已送达！William 会尽快回复。',
   },
   'contact.error': {
-    en: 'Unable to deliver right now — please reach out via email or LinkedIn.',
-    zh: '暂时无法发送，请改用邮箱或 LinkedIn 联系。',
+    en: 'Uplink unavailable — please reach out via email or LinkedIn.',
+    zh: '暂时无法连接，请改用邮箱或 LinkedIn 联系。',
   },
   'stats.visitors': {
     en: 'Visitors',
@@ -151,31 +151,31 @@ export const uiStrings: UIStrings = {
     zh: 'GitHub 星标',
   },
   'loading': {
-    en: 'Generating world...',
-    zh: '正在生成世界...',
+    en: 'Loading lab.map...',
+    zh: '正在加载实验室地图...',
   },
   'controls.desktop': {
     en: 'WASD Move · Mouse Look · 1–9 Hotbar · E Interact',
     zh: 'WASD 移动 · 鼠标视角 · 1–9 快捷栏 · E 交互',
   },
   'controls.mobile': {
-    en: 'Joystick Move · Drag Look · Tap Hotbar or Stations',
-    zh: '摇杆移动 · 拖动转向 · 点击快捷栏或展台',
+    en: 'Joystick Move · Drag Look · Tap Hotbar or Terminals',
+    zh: '摇杆移动 · 拖动转向 · 点击快捷栏或终端',
   },
   'title.play': {
-    en: 'Explore the World',
-    zh: '进入世界',
+    en: 'ENTER THE LAB',
+    zh: '进入实验室',
   },
   'title.book': {
-    en: 'Recruiter Quick View (目录)',
-    zh: '招聘官速览（目录书）',
+    en: 'RECRUITER MODE',
+    zh: '招聘官速览',
   },
   'title.subtitle': {
-    en: 'Computer Engineering · University of Waterloo',
-    zh: '计算机工程 · 滑铁卢大学',
+    en: 'computer_engineering @ uwaterloo // firmware · full-stack',
+    zh: '滑铁卢大学 · 计算机工程 // 固件 · 全栈',
   },
   'menu.backToTitle': {
-    en: 'Back to Title Screen',
-    zh: '返回标题画面',
+    en: 'BACK TO TITLE',
+    zh: '返回标题',
   },
 }

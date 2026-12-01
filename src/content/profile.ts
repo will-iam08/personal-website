@@ -1,14 +1,14 @@
 /**
- * Owner profile & Chapter 00 ("Overview & Character Stats") content.
- * OWNED BY NEON — sourced from William Li's technical resume (no phone number in public source).
- * Kept concise so Chapter 00 reads cleanly across ~2 parchment book pages.
+ * Owner profile & Chapter 00 ("Overview") content (v3 Neon Noir Lab).
+ * OWNED BY NEON — sourced from William Li's technical resume.
+ * No phone number in public source; Chinese name stays hidden in the easter egg only.
  */
 import type { Profile } from '@/types/portfolio'
 
 export const profile: Profile = {
   name: {
     en: 'William Li',
-    zh: '李南东',
+    zh: 'William Li',
   },
   school: {
     en: 'University of Waterloo',

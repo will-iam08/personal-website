@@ -1,14 +1,13 @@
 import React, { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import * as THREE from 'three'
+import type * as THREE from 'three'
 import { Canvas } from '@react-three/fiber'
-import type { ChapterId, Floor, StationId, WorldProps } from '@/types/portfolio'
+import type { ChapterId, Floor, Screen, StationId, WorldProps } from '@/types/portfolio'
 import { t, useAppStore } from '@/state'
-import { createVoxelTexturePack } from './textures'
-import { buildVoxelGeometries } from './voxelMesher'
+import { createProjectShowcaseController } from './textures'
 import {
   computeWorldLayout,
-  OUTDOOR_SPAWN,
   resolveTeleportPose,
+  ROOFTOP_SPAWN,
   type PlayerPose,
 } from './layout'
 import { createInitialMobileInput, MobileControls } from './MobileControls'
@@ -17,8 +16,8 @@ import {
   WORLD_TELEPORT_EVENT,
   type TeleportDetail,
 } from './PlayerController'
-import { SkyAndEnvironment } from './SkyAndEnvironment'
-import { StationsAndProps } from './StationsAndProps'
+import { NeonCityBackdrop } from './NeonCityBackdrop'
+import { LabTowerAndStations } from './LabTowerAndStations'
 
 /** Imperative helper matching `src/state/world-events.ts` (`pw:world-teleport`). */
 export function requestWorldTeleport(target: StationId | ChapterId): void {
@@ -67,20 +66,22 @@ class WorldErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryStat
 const AccessibleStationFallback: React.FC<
   Pick<WorldProps, 'content' | 'locale' | 'onFocusStation' | 'onInteract'> & {
     floor: Floor
-    cinematic: boolean
+    screen: Screen
     onToggleFloor: () => void
   }
-> = ({ content, locale, floor, cinematic, onFocusStation, onInteract, onToggleFloor }) => {
+> = ({ content, locale, floor, screen, onFocusStation, onInteract, onToggleFloor }) => {
   const bayProjects = content.projects.filter(
     (p) => p.chapter !== '00' && p.status !== 'under-excavation',
   )
 
   const mainButtons: Array<{ id: StationId; label: string }> = [
-    { id: 'lectern', label: t(content.ui['station.lectern'], locale) || 'Lectern' },
-    { id: 'resume-chest', label: t(content.ui['station.resumeChest'], locale) || 'Resume Chest' },
-    { id: 'sign-wall', label: t(content.ui['station.signWall'], locale) || 'Sign Wall' },
-    { id: 'contact-desk', label: t(content.ui['station.contactDesk'], locale) || 'Contact Desk' },
-    { id: 'trapdoor', label: t(content.ui['station.trapdoor'], locale) || 'Trapdoor' },
+    { id: 'lectern', label: t(content.ui['station.lectern'], locale) || 'Lab Terminal' },
+    { id: 'project-screen', label: locale === 'zh' ? '项目大屏' : 'Project Screen' },
+    { id: 'hobbies', label: locale === 'zh' ? '兴趣 · 电影' : 'Hobbies · Film' },
+    { id: 'resume-chest', label: t(content.ui['station.resumeChest'], locale) || 'Resume Locker' },
+    { id: 'sign-wall', label: t(content.ui['station.signWall'], locale) || 'Signal Wall' },
+    { id: 'contact-desk', label: t(content.ui['station.contactDesk'], locale) || 'Comms Terminal' },
+    { id: 'trapdoor', label: t(content.ui['station.trapdoor'], locale) || 'Lab Elevator' },
   ]
 
   const basementButtons: Array<{ id: StationId; label: string }> = [
@@ -88,11 +89,11 @@ const AccessibleStationFallback: React.FC<
       id: `bay:${p.id}` as StationId,
       label: `${p.chapter} · ${t(p.title, locale)}`,
     })),
-    { id: 'tunnel', label: t(content.ui['station.tunnel'], locale) || '05 · Excavating' },
-    { id: 'trapdoor', label: locale === 'zh' ? '↑ 返回小屋' : '↑ Back Upstairs' },
+    { id: 'tunnel', label: t(content.ui['station.tunnel'], locale) || '05 · Under Construction' },
+    { id: 'trapdoor', label: locale === 'zh' ? '↑ 返回主层实验室' : '↑ Main Lab' },
   ]
 
-  const activeList = floor === 'main' ? mainButtons : basementButtons
+  const activeList = floor === 'basement' ? basementButtons : mainButtons
 
   return (
     <div
@@ -102,19 +103,20 @@ const AccessibleStationFallback: React.FC<
         inset: 0,
         display: 'grid',
         placeItems: 'center',
-        background: 'linear-gradient(180deg, #78A7FF 0%, #CFE4FF 65%, #64B030 65%, #4F9122 100%)',
+        background: 'linear-gradient(180deg, #03040a 0%, #0d0a28 58%, #2c1048 100%)',
         padding: 24,
       }}
     >
-      {!cinematic && (
+      {screen === 'play' && (
         <div
           style={{
-            maxWidth: 620,
+            maxWidth: 660,
             width: '100%',
-            padding: 16,
-            background: '#C6C6C6',
-            border: '2px solid #000000',
-            boxShadow: 'inset 2px 2px 0 #FFFFFF, inset -2px -2px 0 #555555',
+            padding: 18,
+            background: 'rgba(10, 15, 30, 0.9)',
+            boxShadow: 'inset 0 0 0 2px #00e5ff, 0 0 24px rgba(0, 229, 255, 0.22)',
+            clipPath:
+              'polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px)',
             textAlign: 'center',
           }}
         >
@@ -133,13 +135,12 @@ const AccessibleStationFallback: React.FC<
                   if (btn.id === 'trapdoor') onToggleFloor()
                 }}
                 style={{
-                  padding: '8px 12px',
-                  background: '#8B8B8B',
-                  border: '2px solid #000000',
-                  boxShadow: 'inset 2px 2px 0 #FFFFFF, inset -2px -2px 0 #555555',
-                  color: '#FFFFFF',
-                  textShadow: '2px 2px 0 #3F3F3F',
-                  fontFamily: '"Fusion Pixel", "Silkscreen", monospace',
+                  padding: '9px 13px',
+                  background: '#05060d',
+                  border: 0,
+                  boxShadow: 'inset 0 0 0 2px #1b2a44',
+                  color: '#d8f6ff',
+                  fontFamily: '"Silkscreen", "Fusion Pixel", monospace',
                   fontSize: 12,
                   cursor: 'pointer',
                 }}
@@ -165,25 +166,37 @@ export const World: React.FC<WorldProps> = ({
   onFloorChange,
   onReady,
   cinematic = false,
+  screen: screenProp,
+  skipNonce = 0,
+  onTransitionEnd,
 }) => {
+  const screen: Screen = screenProp ?? (cinematic ? 'title' : 'play')
   const storeIsTouch = useAppStore((s) => s.isTouch)
   const [touchDetected, setTouchDetected] = useState<boolean>(storeIsTouch)
   const [focusedStation, setFocusedStation] = useState<StationId | null>(null)
-  const [currentFloor, setCurrentFloor] = useState<Floor>('main')
+  const [currentFloor, setCurrentFloor] = useState<Floor>('rooftop')
   const [webglAvailable] = useState<boolean>(() => detectWebGLSupport())
 
-  const pack = useMemo(() => createVoxelTexturePack(), [])
-  useEffect(() => () => pack.dispose(), [pack])
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      : false,
+  )
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    if (!mq) return
+    const onChange = () => setReducedMotion(mq.matches)
+    mq.addEventListener?.('change', onChange)
+    return () => mq.removeEventListener?.('change', onChange)
+  }, [])
 
   const layout = useMemo(() => computeWorldLayout(content), [content])
+  const projectShowcase = useMemo(() => createProjectShowcaseController(content), [content])
+  useEffect(() => () => projectShowcase.dispose(), [projectShowcase])
 
-  const meshed = useMemo(
-    () => buildVoxelGeometries(layout.grid, layout.foliage),
-    [layout],
-  )
-  useEffect(() => () => meshed.dispose(), [meshed])
-
-  const playerPoseRef = useRef<PlayerPose>({ ...OUTDOOR_SPAWN })
+  const playerPoseRef = useRef<PlayerPose>({ ...ROOFTOP_SPAWN })
+  const camZRef = useRef<number>(170)
+  const rainStretchRef = useRef<number>(1)
   const mobileInputRef = useRef(createInitialMobileInput())
   const raycastWorldRef = useRef<THREE.Group | null>(null)
   const focusedStationRef = useRef<StationId | null>(null)
@@ -204,6 +217,13 @@ export const World: React.FC<WorldProps> = ({
     return () => window.clearTimeout(timer)
   }, [fireReadyOnce, webglAvailable])
 
+  // If WebGL is unavailable, finish 'entering' / 'leaving' transitions immediately
+  useEffect(() => {
+    if (webglAvailable) return
+    if (screen === 'entering') onTransitionEnd?.('play')
+    else if (screen === 'leaving') onTransitionEnd?.('title')
+  }, [onTransitionEnd, screen, webglAvailable])
+
   const handleFocusChange = useCallback(
     (id: StationId | null) => {
       setFocusedStation(id)
@@ -222,30 +242,36 @@ export const World: React.FC<WorldProps> = ({
 
   const handleInteractStation = useCallback(
     (id: StationId) => {
+      if (id === 'project-screen') {
+        projectShowcase.advance()
+      }
       onInteract(id)
     },
-    [onInteract],
+    [onInteract, projectShowcase],
   )
 
   const handleMobileInteract = useCallback(() => {
     const active = focusedStationRef.current
     if (!active) return
+    if (active === 'project-screen') {
+      projectShowcase.advance()
+    }
     onInteract(active)
     if (active === 'trapdoor') {
       const nextPose = resolveTeleportPose(layout, 'trapdoor', currentFloor)
       if (nextPose) requestWorldTeleport('trapdoor')
     }
-  }, [currentFloor, layout, onInteract])
+  }, [currentFloor, layout, onInteract, projectShowcase])
 
   const fallbackNode = (
     <AccessibleStationFallback
       content={content}
       locale={locale}
       floor={currentFloor}
-      cinematic={cinematic}
+      screen={screen}
       onFocusStation={handleFocusChange}
       onInteract={handleInteractStation}
-      onToggleFloor={() => handleFloorChange(currentFloor === 'main' ? 'basement' : 'main')}
+      onToggleFloor={() => handleFloorChange(currentFloor === 'basement' ? 'main' : 'basement')}
     />
   )
 
@@ -253,9 +279,10 @@ export const World: React.FC<WorldProps> = ({
     <div
       data-testid="voxel-world"
       data-floor={currentFloor}
+      data-screen={screen}
       data-view-mode={viewMode}
       data-paused={String(paused)}
-      data-cinematic={String(cinematic)}
+      data-cinematic={String(screen !== 'play')}
       data-focused-station={focusedStation ?? ''}
       onTouchStart={() => {
         if (!touchDetected) setTouchDetected(true)
@@ -266,7 +293,7 @@ export const World: React.FC<WorldProps> = ({
         width: '100%',
         height: '100%',
         zIndex: 0,
-        background: '#9CC2FF',
+        background: '#05060d',
         touchAction: 'none',
         userSelect: 'none',
         overflow: 'hidden',
@@ -275,79 +302,69 @@ export const World: React.FC<WorldProps> = ({
       {webglAvailable ? (
         <WorldErrorBoundary fallback={fallbackNode}>
           <Canvas
-            dpr={[1, 1.75]}
-            camera={{ fov: 70, near: 0.1, far: 110, position: [7.5, 4.6, 16.5] }}
+            dpr={1 / 2}
+            camera={{ fov: 62, near: 0.25, far: 700, position: [0, 8, 170] }}
             gl={{ antialias: false, powerPreference: 'high-performance' }}
+            style={{ width: '100%', height: '100%', imageRendering: 'pixelated' }}
             onCreated={({ gl }) => {
-              gl.setClearColor('#9CC2FF', 1)
+              gl.setClearColor('#05060d', 1)
+              gl.domElement.style.imageRendering = 'pixelated'
               fireReadyOnce()
             }}
           >
-            {/* Distance Fog in Pale Horizon Sky Color (only kicks in far across island edges) */}
-            <fog attach="fog" args={['#C8E0FF', 26, 64]} />
+            <NeonCityBackdrop
+              content={content}
+              projectShowcase={projectShowcase}
+              screen={screen}
+              reducedMotion={reducedMotion}
+              camZRef={camZRef}
+              rainStretchRef={rainStretchRef}
+            />
 
-            <SkyAndEnvironment torches={layout.torches} />
-
-            {/* Raycastable World Group: Merged Opaque Voxels (1 draw call!) + Stations */}
             <group ref={raycastWorldRef}>
-              <mesh geometry={meshed.opaqueGeo}>
-                <meshBasicMaterial map={pack.atlas} vertexColors />
-              </mesh>
-
-              <StationsAndProps
-                pack={pack}
+              <LabTowerAndStations
                 layout={layout}
                 content={content}
+                projectShowcase={projectShowcase}
                 locale={locale}
+                screen={screen}
                 signs={signs}
                 focusedStation={focusedStation}
-                playerPoseRef={playerPoseRef}
+                reducedMotion={reducedMotion}
               />
             </group>
 
-            {/* Alpha-Cutout Leaves & Glass Panes (1 draw call!) */}
-            <mesh geometry={meshed.cutoutGeo}>
-              <meshBasicMaterial
-                map={pack.atlas}
-                vertexColors
-                alphaTest={0.5}
-                side={THREE.DoubleSide}
-              />
-            </mesh>
-
-            {/* Translucent Pond Water (1 draw call!) */}
-            <mesh geometry={meshed.waterGeo}>
-              <meshBasicMaterial
-                map={pack.atlas}
-                vertexColors
-                transparent
-                opacity={0.8}
-              />
-            </mesh>
-
-            {/* Merged Crossed-Quad Tall Grass & Flowers (1 draw call!) */}
-            <mesh geometry={meshed.foliageGeo}>
-              <meshBasicMaterial
-                map={pack.props.foliageAtlas}
-                vertexColors
-                alphaTest={0.5}
-              />
-            </mesh>
-
             <PlayerController
               layout={layout}
+              screen={screen}
+              skipNonce={skipNonce}
+              reducedMotion={reducedMotion}
               viewMode={viewMode}
               paused={paused}
-              cinematic={cinematic}
               poseRef={playerPoseRef}
+              camZRef={camZRef}
+              rainStretchRef={rainStretchRef}
               mobileInputRef={mobileInputRef}
               raycastWorldRef={raycastWorldRef}
               focusedStationRef={focusedStationRef}
               onFocusChange={handleFocusChange}
               onInteractStation={handleInteractStation}
               onFloorChange={handleFloorChange}
+              onTransitionEnd={onTransitionEnd}
             />
           </Canvas>
+
+          {/* Subtle Scanline + Radial Vignette Post-Layer (DESIGN.md Pixel Look) */}
+          <div
+            aria-hidden
+            style={{
+              position: 'absolute',
+              inset: 0,
+              pointerEvents: 'none',
+              background:
+                'repeating-linear-gradient(0deg, transparent 0 3px, rgba(0, 0, 0, 0.18) 3px 4px), radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.68) 100%)',
+            }}
+          />
         </WorldErrorBoundary>
       ) : (
         fallbackNode
@@ -357,7 +374,7 @@ export const World: React.FC<WorldProps> = ({
         inputRef={mobileInputRef}
         visible={touchDetected || storeIsTouch}
         paused={paused}
-        cinematic={cinematic}
+        screen={screen}
         locale={locale}
         uiStrings={content.ui}
         focusedStation={focusedStation}

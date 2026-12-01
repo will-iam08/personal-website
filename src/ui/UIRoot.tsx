@@ -1,35 +1,28 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { sfx } from '@/audio'
-import { useAppStore } from '@/state'
+import { requestWorldTeleport, useAppStore } from '@/state'
+import type { StationId } from '@/types/portfolio'
+import { Boot } from './Boot'
 import { Book } from './Book'
-import { CrosshairTooltip, DebugText, Hotbar } from './Hotbar'
-import { ContactModal, GuestbookModal, ResumeModal } from './Modals'
-import { dirtTile, parchmentTile, planksTile } from './pixel'
-import { TitleScreen } from './Title'
-import { useS } from './hooks'
+import { Egg } from './Egg'
+import { Hud } from './Hud'
+import { InfoPanel } from './Info'
+import { ContactModal, GuestbookModal, MovieModal, ResumeModal } from './Modals'
+import { TitleScreen as Title } from './Title'
+import { takePendingTeleport } from './pending'
+import { useX } from './hooks'
 
-/** Entire 2D layer: title screen, hotbar HUD, crosshair/tooltip, book GUI, container-GUI modals, loading. */
+/** Entire 2D layer: neon title, transitions (skip/boot), HUD, data-shard book, modals, loading, easter egg. */
 export const UIRoot: React.FC = () => {
-  const s = useS()
+  const x = useX()
   const locale = useAppStore((st) => st.locale)
   const muted = useAppStore((st) => st.muted)
   const screen = useAppStore((st) => st.screen)
   const bookOpen = useAppStore((st) => st.bookOpen)
   const modal = useAppStore((st) => st.modal)
   const ready = useAppStore((st) => st.worldReady)
+  const skipTransition = useAppStore((st) => st.skipTransition)
 
-  // original procedural textures, exposed to CSS as complete url(...) values
-  const texVars = useMemo(
-    () =>
-      ({
-        '--tex-dirt': `url("${dirtTile()}")`,
-        '--tex-planks': `url("${planksTile()}")`,
-        '--tex-parchment': `url("${parchmentTile()}")`,
-      }) as CSSProperties,
-    [],
-  )
-
-  // keep <html lang> in sync (drives font fallbacks)
   useEffect(() => {
     document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en'
   }, [locale])
@@ -53,7 +46,6 @@ export const UIRoot: React.FC = () => {
         const pt = (e as PointerEvent).pointerType
         if (pt !== 'touch' && pt !== 'pen') return
       }
-      // iOS/Android don't count touch pointerdown as activation: keep listening until pointerup/click/keydown
       const touchDown = e.type === 'pointerdown' && (e as PointerEvent).pointerType !== 'mouse'
       if (!touchDown) done = true
       try {
@@ -67,30 +59,97 @@ export const UIRoot: React.FC = () => {
     return cleanup
   }, [])
 
-  const playing = screen === 'play'
+  // Esc / Space skip a transition; Esc while playing (nothing open, no station focused) flies back to the title.
+  // Esc on a focused station belongs to the world (it un-focuses); never leave in the same keypress.
+  const focusClearedAt = useRef(0)
+  useEffect(
+    () =>
+      useAppStore.subscribe((st, prev) => {
+        if (prev.focusedStation && !st.focusedStation) focusClearedAt.current = performance.now()
+      }),
+    [],
+  )
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
+      const st = useAppStore.getState()
+      if ((e.key === 'Escape' || e.key === ' ') && (st.screen === 'entering' || st.screen === 'leaving')) {
+        e.preventDefault()
+        st.skipTransition()
+      } else if (e.key === 'Escape' && st.screen === 'play' && !st.bookOpen && st.modal === null) {
+        if (st.focusedStation || performance.now() - focusClearedAt.current < 200) return
+        st.setScreen('leaving')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // title visibility + "came from" memory
+  const prev = useRef(screen)
+  const [outShown, setOutShown] = useState(false)
+  const [bootDone, setBootDone] = useState(true)
+  useEffect(() => {
+    const from = prev.current
+    prev.current = screen
+    if (screen === 'entering' && from === 'title') {
+      setOutShown(true)
+      const id = window.setTimeout(() => setOutShown(false), 650)
+      return () => window.clearTimeout(id)
+    }
+    if (screen === 'entering') setBootDone(false) // boot text runs once the fly-in lands
+    return undefined
+  }, [screen])
+
+  // run the boot text only when play follows a fly-in
+  const [bootActive, setBootActive] = useState(false)
+  const lastScreen = useRef(screen)
+  useEffect(() => {
+    if (screen === 'play' && lastScreen.current === 'entering' && !bootDone) setBootActive(true)
+    else if (screen === 'play') setBootDone(true)
+    lastScreen.current = screen
+  }, [screen, bootDone])
+
+  // teleport requested before the fly-in (e.g. "visit bay" from Recruiter Mode)
+  useEffect(() => {
+    if (screen !== 'play' || !bootDone) return
+    const target = takePendingTeleport()
+    if (!target) return
+    const id = window.setTimeout(() => requestWorldTeleport(target as StationId), 300)
+    return () => window.clearTimeout(id)
+  }, [screen, bootDone])
+
+  const showTitle = screen === 'title' || (screen === 'entering' && outShown)
+  const titlePhase = screen === 'entering' ? 'out' : prev.current === 'leaving' ? 'in' : 'idle'
+  const inTransition = screen === 'entering' || screen === 'leaving'
+  const showHud = (screen === 'play' && bootDone) || screen === 'leaving'
 
   return (
-    <div className="mc-ui" style={texVars}>
-      {/* dirt backdrop under the title until the world is ready (also the no-WebGL fallback) */}
-      {!playing && <div className="mc-loading mc-dirt" data-done={ready ? 1 : 0} aria-hidden />}
-      {!playing && <TitleScreen />}
-      {playing && (
-        <>
-          <CrosshairTooltip />
-          <DebugText />
-          <Hotbar />
-        </>
+    <div className="nn-ui">
+      <div className="nn-fx" aria-hidden />
+      {screen === 'title' && !ready && <div className="nn-loading" aria-hidden />}
+      {showTitle && <Title phase={titlePhase} />}
+      {inTransition && (
+        <button className="nn-skip" onClick={skipTransition}>
+          {x('skip')}<small>esc</small>
+        </button>
       )}
+      {bootActive && screen === 'play' && !bootDone && <Boot onDone={() => { setBootDone(true); setBootActive(false) }} />}
+      {showHud && <Hud leaving={screen === 'leaving'} />}
+      {screen === 'play' && <InfoPanel />}
       {bookOpen && <Book />}
       {modal === 'guestbook' && <GuestbookModal />}
       {modal === 'contact' && <ContactModal />}
       {modal === 'resume' && <ResumeModal />}
-      {playing && <LoadingCover ready={ready} label={s('loading')} />}
+      {modal === 'movie' && <MovieModal />}
+      {screen !== 'title' && <LoadingCover ready={ready} label={x('bootLoading')} />}
+      <Egg />
     </div>
   )
 }
 
-/** Shown only after "Play" while the world is still generating. */
+/** Covers the screen only while the world is still booting after the player left the title. */
 function LoadingCover({ ready, label }: { ready: boolean; label: string }) {
   const [pct, setPct] = useState(8)
   useEffect(() => {
@@ -98,11 +157,12 @@ function LoadingCover({ ready, label }: { ready: boolean; label: string }) {
     const id = window.setInterval(() => setPct((p) => Math.min(92, p + Math.max(1, (92 - p) * 0.12))), 200)
     return () => window.clearInterval(id)
   }, [ready])
+  if (ready) return null
   return (
-    <div className="mc-loading mc-loading--cover mc-dirt" data-done={ready ? 1 : 0} aria-hidden={ready}>
-      <div>
-        <div className="mc-text" style={{ fontSize: 24 }}>{label}</div>
-        <div className="mc-bar"><i style={{ width: `${ready ? 100 : pct}%` }} /></div>
+    <div className="nn-loading nn-loading--cover" aria-live="polite">
+      <div style={{ textAlign: 'center' }}>
+        <div style={{ color: 'var(--cy)', fontSize: 22 }}>{label}</div>
+        <div className="nn-bar2"><i style={{ width: `${pct}%` }} /></div>
       </div>
     </div>
   )

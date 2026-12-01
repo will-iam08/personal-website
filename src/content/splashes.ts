@@ -1,18 +1,16 @@
 /**
- * Title-screen yellow splash lines (v2).
- * OWNED BY NEON — short (<= 28 chars EN), playful, and 100% resume/repo-backed.
+ * Short neon-terminal status lines (v3).
+ * OWNED BY NEON — resume/repo-backed, <= 28 chars EN (title screen no longer renders splashes).
  */
 import type { LocalizedText } from '@/types/portfolio'
 
 export const splashes: LocalizedText[] = [
-  { en: '320+ unit tests!', zh: '320+ 单元测试！' },
-  { en: '120+ E2E tests!', zh: '120+ 端到端测试！' },
-  { en: 'Now with Bluetooth!', zh: '现已支持蓝牙！' },
-  { en: 'Firmware subteam lead!', zh: '固件子团队负责人！' },
-  { en: 'Offline-first PWA!', zh: '离线优先 PWA！' },
-  { en: 'Also try Pebble!', zh: '也来试试 Pebble！' },
-  { en: '90-100% rep detection!', zh: '90-100% 动作识别率！' },
-  { en: 'Zero runtime deps!', zh: '前端零运行时依赖！' },
-  { en: 'Software I2C verified!', zh: '软件 I2C 验证通过！' },
-  { en: 'Powered by ESP32!', zh: '由 ESP32 驱动！' },
+  { en: '> 320+ unit tests: PASS', zh: '> 320+ 单元测试：通过' },
+  { en: '> 120+ E2E specs: PASS', zh: '> 120+ 端到端测试：通过' },
+  { en: '> ble_telemetry: ONLINE', zh: '> 蓝牙遥测链路：在线' },
+  { en: '> firmware_lead: 10 devs', zh: '> 固件子团队：10 人' },
+  { en: '> pwa_mode: OFFLINE_OK', zh: '> PWA 离线模式：就绪' },
+  { en: '> rep_detect: 90-100%', zh: '> 动作识别率：90-100%' },
+  { en: '> runtime_deps: 0', zh: '> 前端运行时依赖：0' },
+  { en: '> sw_i2c_oled: VERIFIED', zh: '> 软 I2C OLED：验证通过' },
 ]

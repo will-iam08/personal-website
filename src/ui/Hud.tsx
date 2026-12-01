@@ -1,0 +1,224 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { content } from '@/content'
+import { requestWorldTeleport, selectPaused, ui as uiText, useAppStore } from '@/state'
+import type { StationId, UIStringKey } from '@/types/portfolio'
+import { INFO_STATIONS } from './Info'
+import { play, useS, useX } from './hooks'
+import type { XKey } from './strings'
+
+interface SlotDef {
+  code: string
+  label: (c: { floor: string; view: string; muted: boolean }) => { ui?: UIStringKey; x?: XKey }
+}
+
+const SLOTS: SlotDef[] = [
+  { code: '目录', label: () => ({ ui: 'hud.openBook' }) },
+  { code: 'CV', label: () => ({ ui: 'hud.resume' }) },
+  { code: 'MAP', label: ({ floor }) => ({ x: floor === 'basement' ? 'goUp' : 'goDown' }) },
+  { code: 'MSG', label: () => ({ ui: 'station.signWall' }) },
+  { code: '@', label: () => ({ ui: 'station.contactDesk' }) },
+  { code: 'EN', label: () => ({ ui: 'hud.language' }) },
+  { code: 'CAM', label: ({ view }) => ({ ui: view === 'first' ? 'hud.view.first' : 'hud.view.third' }) },
+  { code: 'SND', label: ({ muted }) => ({ ui: muted ? 'hud.unmute' : 'hud.mute' }) },
+  { code: 'EXIT', label: () => ({ ui: 'menu.backToTitle' }) },
+]
+
+function typingTarget(el: EventTarget | null) {
+  const n = el as HTMLElement | null
+  return !!n && (n.tagName === 'INPUT' || n.tagName === 'TEXTAREA' || n.isContentEditable)
+}
+
+export function Hud({ leaving }: { leaving: boolean }) {
+  const s = useS()
+  const x = useX()
+  const slot = useAppStore((st) => st.hotbarSlot)
+  const setSlot = useAppStore((st) => st.setHotbarSlot)
+  const floor = useAppStore((st) => st.floor)
+  const view = useAppStore((st) => st.viewMode)
+  const muted = useAppStore((st) => st.muted)
+  const paused = useAppStore(selectPaused)
+  const [labelOn, setLabelOn] = useState(false)
+  const first = useRef(true)
+
+  const nameOf = (i: number) => {
+    const k = SLOTS[i].label({ floor, view, muted })
+    return k.ui ? s(k.ui) : x(k.x!)
+  }
+
+  const use = useCallback((i: number) => {
+    const st = useAppStore.getState()
+    switch (i) {
+      case 0: play('book-open'); st.openBook(); break
+      case 1: play('chest-open'); st.openModal('resume'); break
+      case 2: {
+        play('trapdoor')
+        if (st.floor === 'basement') requestWorldTeleport('lectern' as StationId)
+        else requestWorldTeleport('trapdoor')
+        break
+      }
+      case 3: play('click'); st.openModal('guestbook'); break
+      case 4: play('click'); st.openModal('contact'); break
+      case 5: play('click'); st.toggleLocale(); break
+      case 6: play('click'); st.toggleViewMode(); break
+      case 7: st.toggleMuted(); if (st.muted) play('click'); break
+      case 8: play('click'); st.setScreen('leaving'); break
+    }
+  }, [])
+
+  // item-name pop whenever the selection changes
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    setLabelOn(true)
+    const id = window.setTimeout(() => setLabelOn(false), 2000)
+    return () => window.clearTimeout(id)
+  }, [slot])
+
+  useEffect(() => {
+    if (paused) return
+    const onKey = (e: KeyboardEvent) => {
+      if (typingTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key >= '1' && e.key <= '9') setSlot(Number(e.key) - 1)
+      else if ((e.key === 'e' || e.key === 'E') && !useAppStore.getState().focusedStation && !useAppStore.getState().nearStation) use(useAppStore.getState().hotbarSlot)
+    }
+    const onWheel = (e: WheelEvent) => {
+      if (typingTarget(e.target) || !e.deltaY) return
+      const st = useAppStore.getState()
+      st.setHotbarSlot(st.hotbarSlot + (e.deltaY > 0 ? 1 : -1))
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('wheel', onWheel, { passive: true })
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('wheel', onWheel)
+    }
+  }, [paused, setSlot, use])
+
+  const locKey: XKey = floor === 'basement' ? 'locBase' : floor === 'rooftop' ? 'locRoof' : 'locFloor'
+
+  return (
+    <div className="nn-hud" data-leave={leaving ? 1 : 0}>
+      <div className="nn-loc">{x(locKey)}</div>
+      <div className="nn-acts">
+        <button className="nn-chip" onClick={() => { play('click'); useAppStore.getState().setScreen('leaving') }}>{x('backTitle')} <span>esc</span></button>
+        <button className="nn-chip" onClick={() => { play('click'); useAppStore.getState().setScreen('entering') }}>{x('replay')}</button>
+      </div>
+      <Stats />
+      <Pill />
+      <div className="nn-hb-wrap">
+        <div className="nn-itemname" data-show={labelOn ? 1 : 0} aria-live="polite">&gt; {nameOf(slot)}</div>
+        <div className="nn-hb" role="toolbar" aria-label="Hotbar">
+          {SLOTS.map((d, i) => (
+            <button
+              key={d.code}
+              className="nn-slot"
+              aria-pressed={i === slot}
+              aria-label={nameOf(i)}
+              title={nameOf(i)}
+              onClick={() => { setSlot(i); use(i) }}
+            >
+              <kbd>{i + 1}</kbd>
+              {d.code}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const STATION_KEY: Record<string, UIStringKey> = {
+  lectern: 'station.lectern',
+  'resume-chest': 'station.resumeChest',
+  'sign-wall': 'station.signWall',
+  'contact-desk': 'station.contactDesk',
+  trapdoor: 'station.trapdoor',
+  tunnel: 'station.tunnel',
+}
+// v3.1 stations without a UIStringKey: bilingual labels live here
+const EXTRA_STATION: Record<string, { zh: string; en: string }> = {
+  hobbies: { zh: '兴趣 · 电影', en: 'Hobbies' },
+  'project-screen': { zh: '项目大屏', en: 'Project Screen' },
+  skills: { zh: '技能全息图', en: 'Skills Hologram' },
+  gym: { zh: '健身', en: 'Gym' },
+  hiking: { zh: '爬山', en: 'Hiking' },
+  tennis: { zh: '网球街机', en: 'Tennis Arcade' },
+  bench: { zh: '电子工作台', en: 'Electronics Bench' },
+  awards: { zh: '奖项休息区', en: 'Awards Lounge' },
+  exit: { zh: '出口 ▸ 屋顶', en: 'Exit ▸ Rooftop' },
+}
+
+/**
+ * Prompt pill. Near a station: `[E] 查看 · name`. Focused on an info station: `[E] 返回 · 移动离开`.
+ * Otherwise a walk hint. (No crosshair; the world outlines the target.)
+ */
+function Pill() {
+  const x = useX()
+  const focused = useAppStore((st) => st.focusedStation)
+  const near = useAppStore((st) => st.nearStation)
+  const npc = useAppStore((st) => st.npcLine)
+  const locale = useAppStore((st) => st.locale)
+  const isTouch = useAppStore((st) => st.isTouch)
+  const paused = useAppStore(selectPaused)
+  if (paused) return null
+
+  const both = (key: UIStringKey) => ({ zh: uiText(content.ui, key, 'zh'), en: uiText(content.ui, key, 'en') })
+  const nameOf = (id: string) => {
+    if (id.startsWith('bay:')) {
+      const p = content.projects.find((q) => q.id === id.slice(4))
+      const b = both('station.bay')
+      return { zh: `${b.zh}${p ? ` · ${p.shortTitle.zh}` : ''}`, en: `${b.en}${p ? ` · ${p.shortTitle.en}` : ''}` }
+    }
+    if (EXTRA_STATION[id]) return EXTRA_STATION[id]
+    if (STATION_KEY[id]) return both(STATION_KEY[id])
+    return { zh: '', en: '' }
+  }
+  const key = isTouch ? x('tapShort') : 'E'
+
+  if (focused && INFO_STATIONS.includes(focused)) {
+    return (
+      <div className="nn-pill" role="status">
+        <span className="nn-key">{key}</span>
+        返回 · 移动离开<em> // back · walk away</em>
+      </div>
+    )
+  }
+  const id = focused ?? near
+  if (id) {
+    const n = nameOf(id)
+    return (
+      <div className="nn-pill" role="status">
+        <span className="nn-key">{key}</span>
+        查看 · {n.zh}<em> // view · {n.en}</em>
+      </div>
+    )
+  }
+  if (npc) {
+    return (
+      <div className="nn-pill nn-pill--npc" role="status">
+        <span className="nn-key">NPC</span>
+        <b>{npc.name}</b>: {npc.line[locale] || npc.line.en}<em> // {locale === 'zh' ? npc.line.en : npc.line.zh}</em>
+      </div>
+    )
+  }
+  return (
+    <div className="nn-pill" role="status">
+      {!isTouch && <span className="nn-key">WASD</span>}
+      {isTouch ? x('walkHintTouch') : x('walkHint')}
+    </div>
+  )
+}
+/** Top-right visitor / star readout. */
+function Stats() {
+  const s = useS()
+  const stats = useAppStore((st) => st.stats)
+  if (!stats) return null
+  return (
+    <div className="nn-stats" aria-hidden>
+      <div>{s('stats.visitors')} <b>{stats.visitors.toLocaleString()}</b></div>
+      <div>{s('stats.stars')} <b>{stats.totalStars.toLocaleString()}</b></div>
+    </div>
+  )
+}
