@@ -176,3 +176,20 @@ Shown in the mockup: you enter at the front hall.
   - **BYTE**: a robot dog that follows the visitor.
   - A speech bubble with the name and a short line shows within about 6 units, and the nearest NPC's full EN/ZH line appears in the prompt pill. The dog only shows a bubble.
   - Lines come from `content.npcs` (Neon). They must be short and true, and point visitors to things in the lab.
+
+## v3.4 changes (owner, 2026-12-01): shuttle intro, WASD + arrow look, sharper pixels
+Shown in the mockup.
+- **Shuttle pickup (Carbon).** This replaces the plain camera fly-in. An original "W.LI-01" shuttle carries the visitor: a fuselage, cyan canopy, short wings with nav lights, twin engine pods with glow and flame cones, a magenta underglow, a rear hatch ramp with a lit bay, and side decals. It must not resemble any existing film or game ship.
+  - **Fly-in** (`entering`, about 7.6 s):
+    - The shuttle descends into the street ahead with its engines toward the camera.
+    - The rear hatch lowers, showing the lit bay, and the camera boards.
+    - The hatch closes. Chase camera: the shuttle climbs above the sky bridges (y ≈ 40+), banks along a curve and flies to the lab tower.
+    - It docks hovering beside the right edge of the roof, and the camera steps off to the rooftop pose facing the lab door.
+    - The shuttle stays docked and bobbing while the visitor is on the roof.
+  - **Fly-out** (`leaving`, about 5.8 s):
+    - The camera walks to the docked shuttle and the hatch opens.
+    - Chase camera: it flies back over the street at altitude.
+    - The camera drops to street level while the shuttle climbs away, and the title reassembles.
+  - Skip works as before. Reduced motion jumps to the end. REPLAY INTRO restarts from the street pose.
+- **Controls (Carbon + Sonnet).** **WASD only** moves (W forward, S back, A/D strafe, Shift sprint). The **arrow keys look around** (←/→ yaw, ↑/↓ pitch). Drag to look still works. Arrows also look around on the rooftop. The HUD hint becomes `[WASD] 移动 · [←↑↓→] 视角`.
+- **Pixels.** Render at **1/1.5 resolution** (sharper than 1/2) to keep the pixel look while making text and details readable.
