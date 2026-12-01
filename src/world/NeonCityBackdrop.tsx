@@ -210,7 +210,7 @@ export const NeonCityBackdrop: React.FC<NeonCityBackdropProps> = ({
         h.g.textBaseline = 'top'
         h.g.fillText('HIRE ME', 6, 4)
         h.g.font = '6px "Silkscreen", monospace'
-        h.g.fillText('SUMMER CO-OP', 11, 20)
+        h.g.fillText('WINTER 2027 CO-OP', 2, 20, 60)
         h.g.fillText(emailShort || 'W624LI@UWATERLOO', 3, 28)
         h.t.needsUpdate = true
       }

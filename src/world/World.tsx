@@ -1,4 +1,4 @@
-import React, { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type * as THREE from 'three'
 import { Canvas } from '@react-three/fiber'
 import type { ChapterId, Floor, Screen, StationId, WorldProps } from '@/types/portfolio'
@@ -15,7 +15,7 @@ import {
   WORLD_TELEPORT_EVENT,
   type TeleportDetail,
 } from './PlayerController'
-import { NeonCityBackdrop } from './NeonCityBackdrop'
+import { StationOpening } from './opening/StationOpening'
 import { LabTowerAndStations } from './LabTowerAndStations'
 import { LabNpcs } from './LabNpcs'
 
@@ -177,6 +177,8 @@ export const World: React.FC<WorldProps> = ({
   screen: screenProp,
   skipNonce = 0,
   onTransitionEnd,
+  onBoardingAsk,
+  boardingChoice = null,
 }) => {
   const screen: Screen = screenProp ?? (cinematic ? 'title' : 'play')
   const storeIsTouch = useAppStore((s) => s.isTouch)
@@ -239,7 +241,8 @@ export const World: React.FC<WorldProps> = ({
       fireReadyOnce()
       return
     }
-    const timer = window.setTimeout(fireReadyOnce, 300)
+    // models normally report ready; this is only a safety net if loading stalls
+    const timer = window.setTimeout(fireReadyOnce, 8000)
     return () => window.clearTimeout(timer)
   }, [fireReadyOnce, webglAvailable])
 
@@ -346,24 +349,29 @@ export const World: React.FC<WorldProps> = ({
       {webglAvailable ? (
         <WorldErrorBoundary fallback={fallbackNode}>
           <Canvas
-            dpr={1 / 2}
-            camera={{ fov: 62, near: 0.25, far: 700, position: [0, 8, 170] }}
+            dpr={0.72}
+            camera={{ fov: 56, near: 0.25, far: 1500, position: [0, 8, 170] }}
             gl={{ antialias: false, powerPreference: 'high-performance' }}
             style={{ width: '100%', height: '100%', imageRendering: 'pixelated' }}
             onCreated={({ gl }) => {
               gl.setClearColor('#05060d', 1)
               gl.domElement.style.imageRendering = 'pixelated'
-              fireReadyOnce()
             }}
           >
-            <NeonCityBackdrop
-              content={content}
-              projectShowcase={projectShowcase}
-              screen={screen}
-              reducedMotion={reducedMotion}
-              camZRef={camZRef}
-              rainStretchRef={rainStretchRef}
-            />
+            <Suspense fallback={null}>
+              <StationOpening
+                content={content}
+                projectShowcase={projectShowcase}
+                screen={screen}
+                skipNonce={skipNonce}
+                boardingChoice={boardingChoice}
+                reducedMotion={reducedMotion}
+                poseRef={playerPoseRef}
+                onModelsReady={fireReadyOnce}
+                onBoardingAsk={onBoardingAsk}
+                onTransitionEnd={onTransitionEnd}
+              />
+            </Suspense>
 
             <group ref={raycastWorldRef}>
               <LabTowerAndStations
@@ -411,7 +419,7 @@ export const World: React.FC<WorldProps> = ({
             />
           </Canvas>
 
-          {/* Subtle Scanline + Radial Vignette Post-Layer (DESIGN.md Pixel Look) */}
+          {/* Radial vignette (v4 realistic-lite: no heavy scanlines) */}
           <div
             aria-hidden
             style={{
@@ -419,7 +427,7 @@ export const World: React.FC<WorldProps> = ({
               inset: 0,
               pointerEvents: 'none',
               background:
-                'repeating-linear-gradient(0deg, transparent 0 3px, rgba(0, 0, 0, 0.18) 3px 4px), radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.68) 100%)',
+                'radial-gradient(ellipse at center, transparent 60%, rgba(0, 0, 0, 0.62) 100%)',
             }}
           />
 

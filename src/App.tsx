@@ -99,19 +99,22 @@ export default function App() {
   const boardingChoice = useAppStore((s) => s.boardingChoice)
 
   // Safety net: if the world never reports the end of a fly-in/out (no WebGL, older world build), finish it anyway.
+  // v4: 'entering' ends in the boarding question (never skip past it); after a choice, finish toward play/title.
   useEffect(() => {
-    if (screen !== 'entering' && screen !== 'leaving') return
-    const to = screen === 'entering' ? 'play' : 'title'
-    const id = window.setTimeout(() => onTransitionEnd(to), screen === 'entering' ? 20000 : 15000)
+    let id = 0
+    if (screen === 'entering') id = window.setTimeout(onBoardingAsk, 20000)
+    else if (screen === 'leaving') id = window.setTimeout(() => onTransitionEnd('title'), 15000)
+    else if (screen === 'boarding' && boardingChoice)
+      id = window.setTimeout(() => onTransitionEnd(boardingChoice === 'yes' ? 'play' : 'title'), 20000)
     return () => window.clearTimeout(id)
-  }, [screen, onTransitionEnd])
+  }, [screen, boardingChoice, onTransitionEnd, onBoardingAsk])
   const lastSkip = useRef(skipNonce)
   useEffect(() => {
     if (skipNonce === lastSkip.current) return
     lastSkip.current = skipNonce
-    const cur = useAppStore.getState().screen
-    if (cur !== 'entering' && cur !== 'leaving') return
-    const id = window.setTimeout(() => onTransitionEnd(cur === 'entering' ? 'play' : 'title'), 400)
+    // Only the fly-out is finished from here; the world fast-forwards 'entering' to the question and handles skips after a choice.
+    if (useAppStore.getState().screen !== 'leaving') return
+    const id = window.setTimeout(() => onTransitionEnd('title'), 400)
     return () => window.clearTimeout(id)
   }, [skipNonce, onTransitionEnd])
 

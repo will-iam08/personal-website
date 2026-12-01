@@ -44,7 +44,7 @@ const SEED_SIGNS: Sign[] = [
   {
     id: 'seed-3',
     author: 'ece26',
-    message: 'good luck on Summer co-op!',
+    message: 'good luck on Winter 2027 co-op!',
     createdAt: '2026-12-01',
   },
 ]
@@ -339,11 +339,18 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
 
     // Rooftop Deck, Railings & Grid
     pushBox(TD, 0, 48.2, -1.4, 24.4, 0.3, 27.0, DK2, false)
-    pushBox(TD, 0, ROOF_Y, 11.85, 23.6, 0.12, 0.12, scaleRgb(MG, 0.8), false)
-    pushBox(TD, 0, ROOF_Y + 1.0, 11.85, 23.6, 0.1, 0.1, scaleRgb(MG, 0.55), false)
+    // v4: the front rail has a gate opening (|x| < 2.6) where the landing-pad walkway arrives
+    pushBox(TD, 0, ROOF_Y + 0.55, 11.85, 5.0, 0.05, 0.05, scaleRgb(AM, 0.8), false)
+    pushBox(TD, 0, ROOF_Y + 0.95, 11.85, 5.0, 0.05, 0.05, scaleRgb(AM, 0.5), false)
+    for (const sx of [-1, 1]) {
+      pushBox(TD, sx * 7.2, ROOF_Y, 11.85, 9.2, 0.12, 0.12, scaleRgb(MG, 0.8), false)
+      pushBox(TD, sx * 7.2, ROOF_Y + 1.0, 11.85, 9.2, 0.1, 0.1, scaleRgb(MG, 0.55), false)
+      pushBox(TD, sx * 2.6, ROOF_Y, 11.85, 0.16, 1.2, 0.16, scaleRgb(AM, 0.9), false)
+    }
     pushBox(TD, -11.65, ROOF_Y + 1.0, 7.3, 0.1, 0.12, 9.2, scaleRgb(MG, 0.75), false)
     pushBox(TD, 11.65, ROOF_Y + 1.0, 7.3, 0.1, 0.12, 9.2, scaleRgb(MG, 0.75), false)
     for (let x = -11.5; x <= 11.5; x += 2.3) {
+      if (Math.abs(x) < 3) continue
       pushBox(TD, x, ROOF_Y, 11.85, 0.12, 1.05, 0.12, DK, false)
     }
     for (let z = 3.4; z <= 11.4; z += 2.0) {

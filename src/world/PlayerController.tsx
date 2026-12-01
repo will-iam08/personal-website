@@ -8,7 +8,6 @@ import {
   getFloorForPose,
   LAB_ENTRY_SPAWN,
   LAB_PLAYER_SCALE,
-  PLAYER_EYE_HEIGHT,
   resolvePlayerHorizontal,
   resolveTeleportPose,
   ROOF_Y,
@@ -30,11 +29,9 @@ export type CameraPerspective = 'first' | 'behind' | 'front'
 export const WORLD_TELEPORT_EVENT = 'pw:world-teleport'
 export const WORLD_CAMERA_MODE_EVENT = 'pw:camera-mode'
 
-const TITLE_FOV = 62
 const PLAY_BASE_FOV = 64
 const PLAY_SPRINT_FOV = 70.4 // +10% sprint FOV
 const FLY_IN_DURATION = 5.0
-const FLY_OUT_DURATION = 3.8
 const FOCUS_EASE_DURATION = 0.8
 const AUTO_FOCUS_IDLE_SEC = 0.6
 const MAX_BODY_YAW_LAG = (50 * Math.PI) / 180
@@ -429,68 +426,14 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     const prev = prevScreenRef.current
     prevScreenRef.current = screen
 
-    if (screen === 'entering') {
+    if (screen === 'entering' || screen === 'leaving') {
+      // v4: the station/shuttle opening (src/world/opening) owns the camera during transitions.
       clearFocusImmediate()
-      camZRef.current = 170
-      camera.position.set(0, 8, 170)
-      camera.lookAt(0, 12, 120)
-      const persp = camera as THREE.PerspectiveCamera
-      if (persp.isPerspectiveCamera) {
-        persp.fov = TITLE_FOV
-        persp.updateProjectionMatrix()
-      }
-      transitionRef.current = {
-        kind: 'entering',
-        elapsed: reducedMotion ? FLY_IN_DURATION : 0,
-        duration: FLY_IN_DURATION,
-        doneFired: false,
-        posCurve: new THREE.CatmullRomCurve3([
-          new THREE.Vector3(0, 8, 170),
-          new THREE.Vector3(0, 12, 96),
-          new THREE.Vector3(0, 28, 44),
-          new THREE.Vector3(0, 56, 26),
-          new THREE.Vector3(
-            ROOFTOP_SPAWN.x,
-            ROOFTOP_SPAWN.y + PLAYER_EYE_HEIGHT,
-            ROOFTOP_SPAWN.z,
-          ),
-        ]),
-        lookCurve: new THREE.CatmullRomCurve3([
-          new THREE.Vector3(0, 12, 120),
-          new THREE.Vector3(0, 26, 12),
-          new THREE.Vector3(0, 29, 12),
-          new THREE.Vector3(0, 50, 4),
-          new THREE.Vector3(0, ROOF_Y + 2.4, 2.8),
-        ]),
-      }
-    } else if (screen === 'leaving') {
-      clearFocusImmediate()
-      // Always lift off cleanly from the Lab Tower rooftop (even if leaving from inside the Lab!)
-      const p0 = new THREE.Vector3(0, ROOF_Y + PLAYER_EYE_HEIGHT + 1.5, 11.5)
-      transitionRef.current = {
-        kind: 'leaving',
-        elapsed: reducedMotion ? FLY_OUT_DURATION : 0,
-        duration: FLY_OUT_DURATION,
-        doneFired: false,
-        posCurve: new THREE.CatmullRomCurve3([
-          p0,
-          new THREE.Vector3(0, p0.y + 12, p0.z + 14),
-          new THREE.Vector3(0, 40, 90),
-          new THREE.Vector3(0, 16, 150),
-          new THREE.Vector3(0, 8, 210),
-        ]),
-        lookCurve: new THREE.CatmullRomCurve3([
-          new THREE.Vector3(0, ROOF_Y + 2.0, 0),
-          new THREE.Vector3(0, 50, 0),
-          new THREE.Vector3(0, 34, 0),
-          new THREE.Vector3(0, 16, 0),
-          new THREE.Vector3(0, 13, 160),
-        ]),
-      }
+      transitionRef.current.kind = null
     } else if (screen === 'play') {
       transitionRef.current.kind = null
       rainStretchRef.current = 1
-      if (prev === 'entering' || prev === 'title') {
+      if (prev === 'entering' || prev === 'title' || prev === 'boarding') {
         poseRef.current = { ...ROOFTOP_SPAWN }
         bodyYawRef.current = ROOFTOP_SPAWN.yaw
         velYRef.current = 0
@@ -735,71 +678,11 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     mt.tx += (mt.mx - mt.tx) * Math.min(1, dt * 3.5)
     mt.ty += (mt.my - mt.ty) * Math.min(1, dt * 3.5)
 
-    // ── 1. Title Screen Street Glide (`screen === 'title'`) ──
-    if (screen === 'title') {
-      if (!reducedMotion) {
-        camZRef.current -= 12.0 * dt
-      }
-      const cz = camZRef.current
-      camera.position.set(mt.tx * 5, 8 - mt.ty * 4, cz)
-      camera.lookAt(
-        mt.tx * 3,
-        13 - mt.ty * 8 + (reducedMotion ? 0 : Math.sin(elapsed * 0.6) * 0.5),
-        cz - 40,
-      )
+    // ── v4: every non-play screen is driven by the station opening director (src/world/opening) ──
+    if (screen !== 'play') {
+      if (fpRootRef.current) fpRootRef.current.visible = false
+      if (avatarRootRef.current) avatarRootRef.current.visible = false
       rainStretchRef.current = 1
-      if (perspCamera.isPerspectiveCamera && Math.abs(perspCamera.fov - TITLE_FOV) > 0.05) {
-        perspCamera.fov = TITLE_FOV
-        perspCamera.updateProjectionMatrix()
-      }
-      if (fpRootRef.current) fpRootRef.current.visible = false
-      if (avatarRootRef.current) avatarRootRef.current.visible = false
-      return
-    }
-
-    // ── 2. Fly-In (`entering`, ~5s) & Fly-Out (`leaving`, ~3.8s) Transitions ──
-    if (screen === 'entering' || screen === 'leaving') {
-      const tr = transitionRef.current
-      if (fpRootRef.current) fpRootRef.current.visible = false
-      if (avatarRootRef.current) avatarRootRef.current.visible = false
-
-      if (tr.posCurve && tr.lookCurve) {
-        tr.elapsed = reducedMotion ? tr.duration : Math.min(tr.duration, tr.elapsed + dt)
-        const k = tr.duration > 0 ? Math.min(1, tr.elapsed / tr.duration) : 1
-        const e = cubicEaseInOut(k)
-
-        camera.position.copy(tr.posCurve.getPoint(e))
-        const lk = tr.lookCurve.getPoint(e)
-        currentLookRef.current.copy(lk)
-        camera.lookAt(lk)
-        camZRef.current = camera.position.z
-
-        const kickFov = screen === 'entering' ? 20 : 14
-        if (perspCamera.isPerspectiveCamera) {
-          perspCamera.fov = TITLE_FOV + kickFov * Math.sin(Math.PI * k)
-          perspCamera.updateProjectionMatrix()
-        }
-        rainStretchRef.current = 1 + 2.5 * Math.sin(Math.PI * k)
-
-        if (k >= 1 && !tr.doneFired) {
-          tr.doneFired = true
-          rainStretchRef.current = 1
-          if (perspCamera.isPerspectiveCamera) {
-            perspCamera.fov = screen === 'entering' ? PLAY_BASE_FOV : TITLE_FOV
-            perspCamera.updateProjectionMatrix()
-          }
-          if (screen === 'entering') {
-            poseRef.current = { ...ROOFTOP_SPAWN }
-            bodyYawRef.current = ROOFTOP_SPAWN.yaw
-            floorRef.current = 'rooftop'
-            onFloorChangeRef.current('rooftop')
-            onTransitionEndRef.current?.('play')
-          } else {
-            camZRef.current = 210
-            onTransitionEndRef.current?.('title')
-          }
-        }
-      }
       return
     }
 
