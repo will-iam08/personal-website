@@ -549,14 +549,14 @@ export const projects: Project[] = [
         zh: '待部署方向：Stealth Bike VESC 与 OLED 实车联调、PostgreSQL 扩展及更多计算机工程实验。',
       },
       {
-        en: 'Hiring for SWE, Firmware, or Hardware Co-op? Access the Resume Locker or transmit a message at the Comms Terminal.',
-        zh: '招聘 SWE、嵌入式固件或硬件 Co-op？欢迎访问简历档案柜或在通讯终端直接留言。',
+        en: 'Hiring for a Winter 2027 SWE, Firmware, or Hardware Co-op? Access the Resume Locker or transmit a message at the Comms Terminal.',
+        zh: '招聘 2027 年冬季 SWE、嵌入式固件或硬件 Co-op？欢迎访问简历档案柜或在通讯终端直接留言。',
       },
     ],
     metrics: [
       { value: 'Bay 05+', label: { en: 'Expandable Bay Slot', zh: '可扩展机房展位' } },
       { value: '1 File', label: { en: 'To Deploy New Bay', zh: '单文件即部署' } },
-      { value: 'Co-op', label: { en: 'SWE · Firmware · HW', zh: '软件·固件·硬件' } },
+      { value: 'W2027', label: { en: 'Winter 2027 Co-op', zh: '2027 冬季 Co-op' } },
     ],
     links: [
       {

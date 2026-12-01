@@ -19,8 +19,8 @@ export const profile: Profile = {
     zh: '计算机工程应用科学学士（Co-op，2026 年 9 月 – 2031 年 4 月预计）',
   },
   headline: {
-    en: 'Computer Engineering (Co-op) · Seeking SWE, Firmware & Hardware Co-op',
-    zh: '计算机工程（Co-op）· 寻找软件工程、固件与硬件 Co-op 实习机会',
+    en: 'Computer Engineering (Co-op) · Seeking a Winter 2027 SWE, Firmware or Hardware Co-op',
+    zh: '计算机工程（Co-op）· 寻找 2027 年冬季（Winter 2027）软件、固件或硬件 Co-op 实习'
   },
   bio: {
     en: "Computer Engineering Co-op student at the University of Waterloo (President's Scholarship of Distinction 2026; AP Scholar with Distinction 2026). I build end-to-end systems—from ESP32 wearable firmware and e-bike VESC/OLED bring-up to offline PWAs, Supabase/PostgreSQL sync, and dependency-free Java REST APIs.",
