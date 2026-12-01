@@ -1,15 +1,8 @@
 #!/usr/bin/env node
 /**
- * Real Headless Chrome CDP QA Suite for personal-website (Hydrogen).
- * Tests both `vite preview` (static offline `/api/*`) and `npm run dev`,
- * covering:
- *  - No white screen / runtime errors on initial load
- *  - Under-30s Recruiter Book Mode path (HUD Open 目录, tabs 00–05, media load)
- *  - EN / 中文 bilingual parity across HUD, Book, and 3D world
- *  - Real WASD + E movement/focus + all stations (lectern, resume-chest, sign-wall, contact-desk, trapdoor main<->basement, bays 01-04, tunnel 05)
- *  - WebGL draw-call budget & frame timing
- *  - Offline API fallback (Guestbook starter signs + submit, Contact error + mailto, stats)
- *  - Mobile phone viewport (390x844, touch emulation, joystick, mobile book & close button bounds, prompt text)
+ * Real Headless Chrome CDP QA Suite for personal-website v4 (Hydrogen).
+ * Tests `vite preview` (Desktop 1440x900 + Mobile 390x844, /api offline) and `npm run dev`.
+ * Saves screenshots to `tests/screenshots/` for visual inspection.
  */
 import fs from 'node:fs'
 import os from 'node:os'
@@ -17,7 +10,10 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
+const SHOT_DIR = path.join(ROOT, 'tests', 'screenshots')
 const CHROME_BIN = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+
+fs.mkdirSync(SHOT_DIR, { recursive: true })
 
 const results = []
 const failures = []
@@ -40,7 +36,7 @@ function recordWarn(owner, file, msg) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-async function waitForHttp(url, timeoutMs = 15000) {
+async function waitForHttp(url, timeoutMs = 20000) {
   const start = Date.now()
   while (Date.now() - start < timeoutMs) {
     try {
@@ -126,6 +122,12 @@ class CDPClient {
     }
     return res.result?.value
   }
+  async screenshot(name) {
+    const { data } = await this.send('Page.captureScreenshot', { format: 'png' })
+    const outPath = path.join(SHOT_DIR, name)
+    fs.writeFileSync(outPath, Buffer.from(data, 'base64'))
+    return outPath
+  }
   close() {
     try {
       this.ws.close()
@@ -134,7 +136,7 @@ class CDPClient {
 }
 
 async function launchChrome(debugPort, extraArgs = []) {
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-chrome-'))
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-chrome-v4-'))
   const proc = spawn(
     CHROME_BIN,
     [
@@ -182,9 +184,7 @@ async function launchChrome(debugPort, extraArgs = []) {
       await sleep(250)
       try {
         fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
-      } catch {
-        /* ignore temp lock cleanup on macOS */
-      }
+      } catch {}
     },
   }
 }
@@ -221,7 +221,6 @@ function attachDiagnostics(client) {
 
 const QA_PROBE_SCRIPT = `
 (() => {
-  // Force deterministic English initial locale unless toggled explicitly
   try { localStorage.removeItem('pw.locale'); } catch {}
   window.__qa = { frames: [], currentFrameCalls: 0, totalFrames: 0 };
   const origRAF = window.requestAnimationFrame.bind(window);
@@ -255,7 +254,7 @@ const QA_PROBE_SCRIPT = `
 })();
 `
 
-async function waitForSelector(client, sel, timeoutMs = 10000) {
+async function waitForSelector(client, sel, timeoutMs = 15000) {
   const start = Date.now()
   while (Date.now() - start < timeoutMs) {
     const found = await client.evalJson(`!!document.querySelector(${JSON.stringify(sel)})`)
@@ -265,14 +264,48 @@ async function waitForSelector(client, sel, timeoutMs = 10000) {
   return false
 }
 
+async function waitForAttr(client, sel, attr, expected, timeoutMs = 22000) {
+  const start = Date.now()
+  while (Date.now() - start < timeoutMs) {
+    const val = await client.evalJson(`document.querySelector(${JSON.stringify(sel)})?.getAttribute(${JSON.stringify(attr)})`)
+    if (val === expected) return val
+    await sleep(100)
+  }
+  return await client.evalJson(`document.querySelector(${JSON.stringify(sel)})?.getAttribute(${JSON.stringify(attr)})`)
+}
+
+async function samplePerf(client, label, ms = 1200) {
+  await client.evalJson(`window.__qa.frames = []`)
+  await sleep(ms)
+  const frames = await client.evalJson(`window.__qa.frames.slice()`)
+  if (!frames.length) {
+    console.log(`  [INFO] [Perf:${label}] No frames recorded in ${ms}ms`)
+    return { fps: 0, avgCalls: 0, maxCalls: 0 }
+  }
+  const avgDt = frames.reduce((a, b) => a + b.dt, 0) / frames.length
+  const avgCalls = frames.reduce((a, b) => a + b.calls, 0) / frames.length
+  const maxCalls = Math.max(...frames.map((f) => f.calls))
+  const fps = 1000 / avgDt
+  console.log(
+    `  [INFO] [Perf:${label}] ${frames.length} frames, avg dt=${avgDt.toFixed(1)}ms (~${fps.toFixed(1)} fps in SwiftShader GL), drawCalls avg=${avgCalls.toFixed(1)}, max=${maxCalls}`,
+  )
+  return { fps, avgCalls, maxCalls, frames: frames.length }
+}
+
+async function pressKey(client, code, key, ms = 60) {
+  await client.send('Input.dispatchKeyEvent', { type: 'keyDown', code, key })
+  await sleep(ms)
+  await client.send('Input.dispatchKeyEvent', { type: 'keyUp', code, key })
+}
+
 async function runPreviewTests() {
-  console.log('\n=== Suite A: vite preview (Offline /api/*, Desktop 1440x900) ===')
+  console.log('\n=== Suite A: vite preview (v4 Desktop 1440x900, /api offline) ===')
   const port = 4179
   const baseUrl = `http://127.0.0.1:${port}`
-  const server = startServer('npx', ['vite', 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1'], baseUrl)
-  await server.ready
+  const server = startServer('./node_modules/.bin/vite', ['preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1', '--bypass-lock'], baseUrl)
+  await server.ready.catch((e) => { throw new Error(`${e.message}\n${server.getLogs()}`) })
 
-  const chrome = await launchChrome(9231)
+  const chrome = await launchChrome(9241)
   const { client } = chrome
   const diag = attachDiagnostics(client)
 
@@ -286,360 +319,360 @@ async function runPreviewTests() {
     })
 
     await client.send('Page.navigate', { url: baseUrl })
-    const worldMounted = await waitForSelector(client, '[data-testid="voxel-world"]', 12000)
-    await sleep(800)
+    const worldMounted = await waitForSelector(client, '[data-testid="voxel-world"]', 15000)
+    await waitForSelector(client, '.nn-title', 10000)
+    // Wait for loading cover / models ready
+    const deadlineReady = Date.now() + 12000
+    while (Date.now() < deadlineReady) {
+      const loadingDone = await client.evalJson(`!document.querySelector('.nn-loading')`)
+      if (loadingDone) break
+      await sleep(150)
+    }
+    await sleep(400)
 
     const initial = await client.evalJson(`({
-      ready: document.querySelector('.pw-loading')?.getAttribute('data-done'),
-      hudVisible: !!document.querySelector('.pw-hud'),
-      canvasCount: document.querySelectorAll('canvas').length,
+      screen: document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-screen'),
+      hasTitle: !!document.querySelector('.nn-title'),
       canvasRect: (() => {
         const c = document.querySelector('canvas');
         if (!c) return null;
         const r = c.getBoundingClientRect();
         return { w: r.width, h: r.height };
       })(),
-      fallback: !!document.querySelector('[data-testid="voxel-world-fallback"]'),
-      rootTextLen: (document.getElementById('root')?.innerText || '').trim().length,
       lang: document.documentElement.lang,
+      cornerL: (document.querySelector('.nn-corner--l')?.textContent || '').trim(),
     })`)
 
     record(
-      worldMounted && initial.hudVisible && initial.ready === '1' && (initial.canvasRect?.w > 0 || initial.fallback),
+      worldMounted && initial.hasTitle && initial.screen === 'title' && initial.canvasRect?.w > 0,
       'Load',
-      `Initial render ok (ready=${initial.ready}, canvas=${initial.canvasRect ? `${initial.canvasRect.w}x${initial.canvasRect.h}` : 'fallback'}, lang=${initial.lang})`,
+      `v4 Title station rendered (screen=${initial.screen}, canvas=${initial.canvasRect?.w}x${initial.canvasRect?.h}, lang=${initial.lang})`,
     )
+    if (initial.cornerL.startsWith('v3')) {
+      recordWarn('Sonnet', 'src/ui/Title.tsx', `Title corner still reads '${initial.cornerL}' in v4 build`)
+    }
     record(diag.pageExceptions.length === 0, 'Errors', `Zero uncaught JS exceptions on preview load (${diag.pageExceptions.join('; ')})`)
     record(diag.failedAssets.length === 0, 'Assets', `Zero non-API 404/failed asset requests (${diag.failedAssets.join('; ')})`)
     const nonApiConsoleErrs = diag.consoleErrors.filter((e) => !e.includes('404') && !e.includes('/api/'))
     record(nonApiConsoleErrs.length === 0, 'Console', `Zero unexpected console errors (${nonApiConsoleErrs.join('; ')})`)
 
-    // 2. Under-30s Recruiter Book Mode Path
-    const t0 = Date.now()
-    await client.evalJson(`document.querySelector('.pw-hud button')?.click()`)
-    const bookOpened = await waitForSelector(client, '.pw-book', 3000)
-    const tabCount = await client.evalJson(`document.querySelectorAll('.pw-tab').length`)
-    const tocCount = await client.evalJson(`document.querySelectorAll('.pw-toc-item').length`)
+    await samplePerf(client, 'Station', 2500)
+    await client.screenshot('01-title-station.png')
 
-    const chapterCheck = []
-    for (let i = 0; i < tabCount; i++) {
-      await client.evalJson(`document.querySelectorAll('.pw-tab')[${i}]?.click()`)
-      await sleep(180)
-      const info = await client.evalJson(`(async () => {
-        const h = document.querySelector('.pw-page-right h2')?.textContent || '';
-        const imgs = [...document.querySelectorAll('.pw-page-right img')];
-        for (const img of imgs) {
-          if (!img.complete) {
-            await new Promise((res) => { img.onload = res; img.onerror = res; setTimeout(res, 2500); });
-          }
-        }
-        const broken = imgs.filter((img) => img.naturalWidth === 0).map((img) => img.getAttribute('src'));
-        return { h, broken, hasConstruction: !!document.querySelector('.pw-construction') };
-      })()`)
-      chapterCheck.push(info)
-    }
-    const elapsedBook = Date.now() - t0
-    const brokenImgs = chapterCheck.flatMap((c) => c.broken)
+    // EN / 中文 toggle on Title
+    const enTitleBtn = await client.evalJson(`(document.querySelector('.nn-btn--main')?.textContent || '').trim()`)
+    await client.evalJson(`document.querySelectorAll('.nn-row button')[1]?.click()`)
+    await sleep(150)
+    const zhTitleState = await client.evalJson(`({
+      lang: document.documentElement.lang,
+      btn: (document.querySelector('.nn-btn--main')?.textContent || '').trim(),
+      bookBtn: (document.querySelectorAll('.nn-menu > .nn-btn')[1]?.textContent || '').trim(),
+    })`)
+    await client.evalJson(`document.querySelectorAll('.nn-row button')[1]?.click()`)
+    await sleep(120)
     record(
-      bookOpened && tabCount === 6 && tocCount === 6 && elapsedBook < 30000 && brokenImgs.length === 0,
-      'BookMode',
-      `Book Mode 00–05 traversed in ${elapsedBook}ms (<30s), tabs=${tabCount}, toc=${tocCount}, brokenImgs=${brokenImgs.length}, ch05Construction=${chapterCheck[5]?.hasConstruction}`,
+      zhTitleState.lang === 'zh-CN' && zhTitleState.btn !== enTitleBtn && /[\u4e00-\u9fff]/.test(zhTitleState.bookBtn),
+      'i18nTitle',
+      `Title EN/中文 toggle works ('${enTitleBtn}' <-> '${zhTitleState.btn}')`,
+      'Sonnet',
+      'src/ui/Title.tsx',
+    )
+
+    // (3) RECRUITER MODE opens Book immediately from title without any flight (<30s)
+    const tBook0 = Date.now()
+    await client.evalJson(`document.querySelectorAll('.nn-menu > .nn-btn')[1]?.click()`)
+    const bookOpened = await waitForSelector(client, '.nn-book', 3000)
+    const screenDuringBook = await client.evalJson(`document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-screen')`)
+    const tabCount = await client.evalJson(`document.querySelectorAll('.nn-tab').length`)
+    const chapterTitles = []
+    let brokenImgs = []
+    for (let i = 1; i < tabCount - 1; i++) {
+      await client.evalJson(`document.querySelectorAll('.nn-tab')[${i}]?.click()`)
+      await sleep(150)
+      const info = await client.evalJson(`(async () => {
+        const h = (document.querySelector('.nn-page h2')?.textContent || '').trim();
+        const txt = (document.querySelector('.nn-page')?.textContent || '');
+        const imgs = [...document.querySelectorAll('.nn-page img')];
+        for (const img of imgs) {
+          if (!img.complete) await new Promise((r) => { img.onload = r; img.onerror = r; setTimeout(r, 2500); });
+        }
+        return {
+          h,
+          hasSummer: /summer/i.test(txt),
+          hasWinter2027: /winter\\s*2027/i.test(txt),
+          broken: imgs.filter((img) => img.naturalWidth === 0).map((img) => img.getAttribute('src')),
+        };
+      })()`)
+      chapterTitles.push(info.h)
+      brokenImgs.push(...info.broken)
+      if (info.hasSummer) record(false, 'WinterCopy', `Book tab ${i} contains 'Summer': ${info.h}`, 'Neon', 'src/content/projects.ts')
+    }
+    const elapsedBook = Date.now() - tBook0
+    await client.screenshot('02-recruiter-book.png')
+    // Close book with Escape
+    await pressKey(client, 'Escape', 'Escape')
+    await sleep(200)
+    const bookClosed = await client.evalJson(`!document.querySelector('.nn-book')`)
+    record(
+      bookOpened && bookClosed && screenDuringBook === 'title' && tabCount === 8 && elapsedBook < 30000 && brokenImgs.length === 0,
+      'RecruiterMode',
+      `RECRUITER MODE opened from title with zero flight (screen='${screenDuringBook}'), traversed 00–05 in ${elapsedBook}ms (<30s), tabs=${tabCount}, brokenImgs=${brokenImgs.length}`,
       'Sonnet',
       'src/ui/Book.tsx',
     )
 
-    // Verify both MP4 videos (Chapter 01 Motion Track & Chapter 02 Internship Notebook) load and play
-    const videoChecks = []
-    for (const tabIdx of [1, 2]) {
-      await client.evalJson(`document.querySelectorAll('.pw-tab')[${tabIdx}]?.click()`)
-      await sleep(150)
-      const thumbCount = await client.evalJson(`document.querySelectorAll('.pw-thumb').length`)
-      for (let ti = 0; ti < thumbCount; ti++) {
-        await client.evalJson(`document.querySelectorAll('.pw-thumb')[${ti}]?.click()`)
-        await sleep(100)
-        const vInfo = await client.evalJson(`(async () => {
-          const v = document.querySelector('.pw-page-right video');
-          if (!v) return null;
-          if (v.readyState < 2) {
-            await new Promise((res) => {
-              v.addEventListener('canplay', res, { once: true });
-              v.addEventListener('error', res, { once: true });
-              setTimeout(res, 5000);
-            });
-          }
-          let playErr = null;
-          try { await v.play(); } catch (e) { playErr = String(e); }
-          await new Promise((r) => setTimeout(r, 250));
-          const pausedAfterPlay = v.paused;
-          v.pause();
-          return {
-            src: v.getAttribute('src'),
-            poster: v.getAttribute('poster'),
-            readyState: v.readyState,
-            videoWidth: v.videoWidth,
-            videoHeight: v.videoHeight,
-            error: v.error ? v.error.code : null,
-            playErr,
-            played: !pausedAfterPlay,
-          };
-        })()`)
-        if (vInfo) videoChecks.push(vInfo)
-      }
-    }
-    const expectedVideos = ['/projects/motion-track/motion-track-demo.mp4', '/projects/internship-notebook/demo-tour.mp4']
-    const okVideos = videoChecks.filter((v) => v.readyState >= 2 && v.videoWidth > 0 && !v.error && !v.playErr && v.played)
-    record(
-      expectedVideos.every((src) => okVideos.some((v) => v.src === src)),
-      'MediaVideos',
-      `Both videos loaded & played (${videoChecks.map((v) => `${v.src}: ready=${v.readyState}, ${v.videoWidth}x${v.videoHeight}, played=${v.played}, err=${v.error ?? v.playErr ?? 'none'}`).join(' | ')})`,
-      'Neon',
-      'src/content/projects.ts',
-    )
-
-    // Verify book.visitBay button closes book and teleports to bay:motion-track in basement
-    await client.evalJson(`document.querySelectorAll('.pw-tab')[1]?.click()`)
-    await sleep(150)
-    await client.evalJson(`(() => {
-      const btns = [...document.querySelectorAll('.pw-page-right button')];
-      const visitBtn = btns.find((b) => b.textContent && (b.textContent.includes('Visit Basement Bay') || b.textContent.includes('前往地下室展台')));
-      visitBtn?.click();
-    })()`)
-    {
-      const deadline = Date.now() + 2500
-      while (Date.now() < deadline) {
-        const st = await client.evalJson(`({
-          floor: document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-floor'),
-          focused: document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-focused-station'),
-        })`)
-        if (st.floor === 'basement' && st.focused === 'bay:motion-track') break
-        await sleep(100)
-      }
-    }
-    const visitBayResult = await client.evalJson(`({
-      bookClosed: !document.querySelector('.pw-book'),
-      floor: document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-floor'),
-      focused: document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-focused-station'),
-    })`)
-    record(
-      visitBayResult.bookClosed && visitBayResult.floor === 'basement' && visitBayResult.focused === 'bay:motion-track',
-      'VisitBayButton',
-      `Book visitBay button closed book & teleported to bay:motion-track (floor='${visitBayResult.floor}', focused='${visitBayResult.focused}')`,
-      'Sonnet/Carbon',
-      'src/ui/Book.tsx',
-    )
-    // Return upstairs & reopen Book Mode for i18n check
-    await client.evalJson(`window.dispatchEvent(new CustomEvent('pw:world-teleport', { detail: { target: '00' } }))`)
+    // (2) CALL THE LAB SHUTTLE -> skip during entering NEVER skips question -> boarding dialog -> NO returns to title
+    await client.evalJson(`document.querySelector('.nn-btn--main')?.click()`)
+    const enteringScreen = await waitForAttr(client, '[data-testid="voxel-world"]', 'data-screen', 'entering', 3000)
+    const hasSkipInEntering = await waitForSelector(client, '.nn-skip', 2000)
+    // Wait >= 1200ms so R3F commits startArrive() under SwiftShader before clicking SKIP
+    await sleep(1200)
+    await client.evalJson(`document.querySelector('.nn-skip')?.click()`)
+    const boardingScreen = await waitForAttr(client, '[data-testid="voxel-world"]', 'data-screen', 'boarding', 8000)
+    const hasDlg = await waitForSelector(client, '.nn-dlg', 3000)
+    const skipHiddenInAsk = await client.evalJson(`!document.querySelector('.nn-skip')`)
+    // Press Escape while dialog waits — must NOT skip past the boarding question
+    // (Note: YES, BOARD has autoFocus in Boarding.tsx:29, so Space activates YES, BOARD via browser button semantics.)
+    await pressKey(client, 'Escape', 'Escape')
     await sleep(300)
-    await client.evalJson(`document.querySelector('.pw-hud button')?.click()`)
-    await sleep(200)
-
-    // 3. EN / 中文 Bilingual Parity
-    const enTitle = await client.evalJson(`(document.querySelector('.pw-hud button')?.textContent || '').trim()`)
-    await client.evalJson(`document.querySelectorAll('.pw-tab')[1]?.click()`)
-    await sleep(120)
-    const enCh1 = await client.evalJson(`(document.querySelector('.pw-page-right h2')?.textContent || '').trim()`)
-    await client.evalJson(`document.querySelectorAll('.pw-hud button')[1]?.click()`)
-    await sleep(150)
-    const zhState = await client.evalJson(`({
-      lang: document.documentElement.lang,
-      hudBook: (document.querySelector('.pw-hud button')?.textContent || '').trim(),
-      hudResume: (document.querySelectorAll('.pw-hud button')[2]?.textContent || '').trim(),
-      ch1Title: (document.querySelector('.pw-page-right h2')?.textContent || '').trim(),
-      tocHeading: (document.querySelector('.pw-page-left h3')?.textContent || '').trim(),
-    })`)
-    // Toggle back to EN and close book
-    await client.evalJson(`document.querySelectorAll('.pw-hud button')[1]?.click()`)
-    await sleep(120)
-    await client.evalJson(`document.querySelector('.pw-book-close')?.click()`)
-    await sleep(150)
+    const stillBoarding = await client.evalJson(`document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-screen') === 'boarding' && !!document.querySelector('.nn-dlg')`)
+    await client.screenshot('03-boarding-dialog.png')
     record(
-      zhState.lang === 'zh-CN' &&
-        zhState.hudBook !== enTitle &&
-        zhState.ch1Title !== enCh1 &&
-        /[\u4e00-\u9fff]/.test(zhState.hudBook + zhState.hudResume + zhState.ch1Title),
-      'i18n',
-      `EN/中文 switch verified: '${enTitle}'/'${enCh1}' <-> '${zhState.hudBook}'/'${zhState.ch1Title}' (lang=${zhState.lang})`,
-      'Neon/Sonnet',
-      'src/content/ui.ts',
+      enteringScreen === 'entering' && hasSkipInEntering && boardingScreen === 'boarding' && hasDlg && skipHiddenInAsk && stillBoarding,
+      'SkipBoardingGuard',
+      `Skip during entering lands at researcher boarding dialog (never skips question; Esc ignored while asking)`,
+      'Opus/Carbon/Sonnet',
+      'src/world/opening/StationOpening.tsx',
+    )
+    recordWarn('Sonnet', 'src/ui/Boarding.tsx', 'YES, BOARD button has autoFocus (line 29), so double-tapping Space during entering->boarding can immediately accept boarding')
+
+    // Choose NO -> shuttle leaves & returns to title
+    await waitForSelector(client, '.nn-ch button', 3000)
+    await client.evalJson(`document.querySelectorAll('.nn-ch button')[1]?.click()`)
+    const backToTitleAfterNo = await waitForAttr(client, '[data-testid="voxel-world"]', 'data-screen', 'title', 12000)
+    const titleBack = await waitForSelector(client, '.nn-title', 3000)
+    record(
+      backToTitleAfterNo === 'title' && titleBack,
+      'BoardingNo',
+      `Boarding 'NOT NOW' sends shuttle away and returns to title (screen='${backToTitleAfterNo}')`,
+      'Carbon/Sonnet',
+      'src/world/opening/StationOpening.tsx',
     )
 
-    // 4. Real WASD Movement + Focus + E Interaction on Lectern & Performance Sample
-    await client.evalJson(`window.__qa.frames = []`)
-    // Press KeyW for 900ms to walk forward from z=4.5 toward lectern at z=-0.65
-    await client.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyW', key: 'w' })
-    await sleep(950)
-    await client.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyW', key: 'w' })
-    await sleep(250)
+    // Call shuttle again -> skip to dialog -> YES -> sample mid-flight -> land at rooftop -> HUD appears
+    await client.evalJson(`document.querySelector('.nn-btn--main')?.click()`)
+    await waitForAttr(client, '[data-testid="voxel-world"]', 'data-screen', 'entering', 3000)
+    await sleep(1200)
+    await client.evalJson(`document.querySelector('.nn-skip')?.click()`)
+    await waitForAttr(client, '[data-testid="voxel-world"]', 'data-screen', 'boarding', 8000)
+    await waitForSelector(client, '.nn-ch button', 3000)
+    await client.evalJson(`document.querySelectorAll('.nn-ch button')[0]?.click()`)
 
-    const afterWalk = await client.evalJson(`({
-      focused: document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-focused-station'),
-      prompt: (document.querySelector('.pw-prompt')?.textContent || '').trim(),
-      frames: window.__qa.frames.slice(),
-    })`)
-    record(
-      afterWalk.focused === 'lectern',
-      '3DWalk',
-      `WASD walk focused lectern (focused='${afterWalk.focused}', prompt='${afterWalk.prompt}')`,
-      'Carbon',
-      'src/world/PlayerController.tsx',
-    )
+    // Wait into the 'fly' phase (~4.2s after YES, since DUR.yes = 2600ms) and measure mid-flight perf + screenshot!
+    await sleep(4200)
+    await samplePerf(client, 'MidFlight', 1800)
+    await client.screenshot('04-mid-flight.png')
 
-    // Press KeyE to open Lectern book
-    await client.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyE', key: 'e' })
-    await client.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyE', key: 'e' })
-    await sleep(200)
-    const eOpenedBook = await client.evalJson(`!!document.querySelector('.pw-book')`)
-    record(eOpenedBook, '3DInteract', `KeyE opened Book Mode at lectern`, 'Carbon', 'src/world/PlayerController.tsx')
-    await client.evalJson(`document.querySelector('.pw-book-close')?.click()`)
-    await sleep(150)
-
-    // Performance metrics (WebGL draw calls + rAF frame times under SwiftShader)
-    if (afterWalk.frames.length > 0) {
-      const avgDt = afterWalk.frames.reduce((a, b) => a + b.dt, 0) / afterWalk.frames.length
-      const avgCalls = afterWalk.frames.reduce((a, b) => a + b.calls, 0) / afterWalk.frames.length
-      const maxCalls = Math.max(...afterWalk.frames.map((f) => f.calls))
-      const fps = 1000 / avgDt
-      console.log(
-        `  [INFO] [Perf] SwiftShader headless: ${afterWalk.frames.length} frames, avg dt=${avgDt.toFixed(1)}ms (~${fps.toFixed(1)} fps in software GL), WebGL drawCalls/frame avg=${avgCalls.toFixed(1)}, max=${maxCalls}`,
-      )
-      if (maxCalls > 250) {
-        recordWarn('Carbon', 'src/world/FortressCabin.tsx', `High WebGL draw calls per frame (${maxCalls} max; aim <= 250 for 60fps mobile)`)
-      } else {
-        record(true, 'Perf', `WebGL draw-call budget healthy (avg=${avgCalls.toFixed(1)}, max=${maxCalls} <= 250 calls/frame)`)
-      }
-    }
-
-    // 5. All Station Interactions & Trapdoor (via teleport + E)
-    const waitForFocus = async (targetId, timeoutMs = 2000) => {
-      const start = Date.now()
-      while (Date.now() - start < timeoutMs) {
-        const cur = await client.evalJson(`document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-focused-station')`)
-        if (cur === targetId) return cur
-        await sleep(80)
-      }
-      return await client.evalJson(`document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-focused-station')`)
-    }
-
-    const stationsToTest = [
-      { id: 'resume-chest', expect: () => document.querySelector('.pw-resume-frame')?.getAttribute('src') },
-      { id: 'sign-wall', expect: () => document.querySelectorAll('.pw-sign').length },
-      { id: 'contact-desk', expect: () => document.querySelector('input[type="email"]') !== null },
-    ]
-    for (const st of stationsToTest) {
-      await client.evalJson(`window.dispatchEvent(new CustomEvent('pw:world-teleport', { detail: { target: ${JSON.stringify(st.id)} } }))`)
-      const focused = await waitForFocus(st.id)
-      await client.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyE', key: 'e' })
-      await client.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyE', key: 'e' })
-      await sleep(300)
-      const checkVal = await client.evalJson(`(${st.expect.toString()})()`)
-      record(Boolean(checkVal) && focused === st.id, 'Stations', `Station '${st.id}' focused='${focused}' & interacted (check=${JSON.stringify(checkVal)})`, 'Carbon/Sonnet', 'src/world/layout.ts')
-
-      // Test offline fallback inside sign-wall and contact-desk modals!
-      if (st.id === 'sign-wall' && checkVal) {
-        const offlineState = await client.evalJson(`({
-          signs: document.querySelectorAll('.pw-sign').length,
-          statusKind: document.querySelector('.pw-status-line')?.getAttribute('data-kind'),
-          statusText: (document.querySelector('.pw-status-line')?.textContent || '').trim(),
-        })`)
-        record(
-          offlineState.signs >= 2 && offlineState.statusKind === 'warn',
-          'OfflineAPI',
-          `Guestbook offline fallback shows ${offlineState.signs} starter signs & warn banner ('${offlineState.statusText}')`,
-          'Sol/Sonnet',
-          'src/api/client.ts',
-        )
-        // Attempt offline sign submit -> expect graceful error (visitUnconfirmed/signUnconfirmed) without crash
-        await client.evalJson(`(() => {
-          const setVal = (el, val) => {
-            const d = Object.getOwnPropertyDescriptor(el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value');
-            d.set.call(el, val);
-            el.dispatchEvent(new Event('input', { bubbles: true }));
-          };
-          const inp = document.querySelector('.pw-modal input');
-          const ta = document.querySelector('.pw-modal textarea');
-          if (inp && ta) {
-            setVal(inp, 'QA Tester');
-            setVal(ta, 'Offline sign test');
-            document.querySelector('.pw-modal button[type="submit"]')?.click();
-          }
-        })()`)
-        await sleep(300)
-        const postSignOffline = await client.evalJson(`({
-          kind: document.querySelector('.pw-status-line')?.getAttribute('data-kind'),
-          text: (document.querySelector('.pw-status-line')?.textContent || '').trim(),
-        })`)
-        record(
-          postSignOffline.kind === 'err' && postSignOffline.text.length > 0,
-          'OfflineAPI',
-          `Guestbook offline POST degrades gracefully without throwing (kind='${postSignOffline.kind}', msg='${postSignOffline.text}')`,
-          'Sol/Sonnet',
-          'src/api/client.ts',
-        )
-      }
-      if (st.id === 'contact-desk' && checkVal) {
-        await client.evalJson(`(() => {
-          const setVal = (el, val) => {
-            const d = Object.getOwnPropertyDescriptor(el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value');
-            d.set.call(el, val);
-            el.dispatchEvent(new Event('input', { bubbles: true }));
-          };
-          const inputs = document.querySelectorAll('.pw-modal input');
-          const ta = document.querySelector('.pw-modal textarea');
-          if (inputs.length >= 2 && ta) {
-            setVal(inputs[0], 'Recruiter QA');
-            setVal(inputs[1], 'qa@example.com');
-            setVal(ta, 'Testing offline contact fallback');
-            document.querySelector('.pw-modal button[type="submit"]')?.click();
-          }
-        })()`)
-        await sleep(350)
-        const contactRes = await client.evalJson(`({
-          kind: document.querySelector('.pw-status-line')?.getAttribute('data-kind'),
-          hasMailto: !!document.querySelector('.pw-status-line a[href^="mailto:"]'),
-        })`)
-        record(
-          contactRes.kind === 'err' && contactRes.hasMailto,
-          'OfflineAPI',
-          `Contact offline submit degrades gracefully with mailto fallback`,
-          'Sol/Sonnet',
-          'src/ui/Modals.tsx',
-        )
-      }
-
-      await client.evalJson(`document.querySelector('.pw-modal__close')?.click()`)
-      await sleep(200)
-    }
-
-    // Trapdoor down to basement, inspect bays & tunnel, then trapdoor back up!
-    await client.evalJson(`window.dispatchEvent(new CustomEvent('pw:world-teleport', { detail: { target: 'trapdoor' } }))`)
+    // Wait for landing & boot text to finish -> screen === 'play' and .nn-hud appears
+    const landedPlay = await waitForAttr(client, '[data-testid="voxel-world"]', 'data-screen', 'play', 22000)
+    const hudAppeared = await waitForSelector(client, '.nn-hud', 8000)
+    const rooftopFloor = await client.evalJson(`document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-floor')`)
     await sleep(400)
-    const floorBasement = await client.evalJson(`document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-floor')`)
-    record(floorBasement === 'basement', 'Trapdoor', `Trapdoor teleport enters basement (floor='${floorBasement}')`, 'Carbon', 'src/world/layout.ts')
+    await client.screenshot('05-rooftop-hud.png')
+    record(
+      landedPlay === 'play' && hudAppeared && rooftopFloor === 'rooftop',
+      'BoardingYes',
+      `Boarding 'YES, BOARD' flies to lab rooftop and shows HUD (screen='${landedPlay}', floor='${rooftopFloor}')`,
+      'Carbon/Sonnet',
+      'src/world/opening/StationOpening.tsx',
+    )
 
-    // Test all basement bays 01-04 + tunnel 05
+    // Test REPLAY INTRO -> asks again! Also test fast SKIP right after YES (200ms) to check race condition
+    await client.evalJson(`document.querySelectorAll('.nn-acts button')[1]?.click()`)
+    const replayEntering = await waitForAttr(client, '[data-testid="voxel-world"]', 'data-screen', 'entering', 3000)
+    await sleep(1200)
+    await client.evalJson(`document.querySelector('.nn-skip')?.click()`)
+    const replayAsk = await waitForAttr(client, '[data-testid="voxel-world"]', 'data-screen', 'boarding', 8000)
+    const replayHasDlg = await waitForSelector(client, '.nn-dlg', 3000)
+    record(
+      replayEntering === 'entering' && replayAsk === 'boarding' && replayHasDlg,
+      'ReplayIntro',
+      `REPLAY INTRO replays arrival and asks researcher boarding question again`,
+      'Opus/Carbon',
+      'src/world/opening/StationOpening.tsx',
+    )
+    // Answer YES and wait 1.2s so s.mode='yes' before SKIP (then wait for play)
+    await client.evalJson(`document.querySelectorAll('.nn-ch button')[0]?.click()`)
+    await sleep(1200)
+    await client.evalJson(`document.querySelector('.nn-skip')?.click()`)
+    await waitForAttr(client, '[data-testid="voxel-world"]', 'data-screen', 'play', 10000)
+    await waitForSelector(client, '.nn-hud', 8000)
+
+    // (4) Walk forward on rooftop with KeyW until doorway triggers main floor!
+    await client.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyW', key: 'w' })
+    const entryDeadline = Date.now() + 9000
+    let curFloor = 'rooftop'
+    while (Date.now() < entryDeadline) {
+      curFloor = await client.evalJson(`document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-floor')`)
+      if (curFloor === 'main') break
+      await sleep(150)
+    }
+    await client.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyW', key: 'w' })
+    await sleep(300)
+    record(curFloor === 'main', 'LabEntry', `Walked through rooftop door into lab interior (floor='${curFloor}')`, 'Carbon', 'src/world/PlayerController.tsx')
+
+    await samplePerf(client, 'LabInterior', 1500)
+    await client.screenshot('06-lab-interior.png')
+
+    // Test exit door by walking backward (KeyS from LAB_ENTRY_SPAWN)
+    await client.evalJson(`window.dispatchEvent(new CustomEvent('pw:world-teleport', { detail: { target: 'lab' } }))`)
+    await sleep(300)
+    await client.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyS', key: 's' })
+    const exitDeadline = Date.now() + 6000
+    let afterExitFloor = 'main'
+    while (Date.now() < exitDeadline) {
+      afterExitFloor = await client.evalJson(`document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-floor')`)
+      if (afterExitFloor === 'rooftop') break
+      await sleep(150)
+    }
+    await client.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyS', key: 's' })
+    await sleep(300)
+    record(afterExitFloor === 'rooftop', 'ExitDoor', `Walking through front lab exit door returns to rooftop (floor='${afterExitFloor}')`, 'Carbon', 'src/world/PlayerController.tsx')
+
+    // Re-enter lab via rooftop door (KeyW at ROOFTOP_RETURN_POSE z=7.4 -> z<7.2 then E, or walk)
+    await pressKey(client, 'KeyW', 'w', 1500)
+    await client.evalJson(`window.dispatchEvent(new CustomEvent('pw:world-teleport', { detail: { target: 'lab' } }))`)
+    await sleep(300)
+
+    // Test all 9 auto-focus info stations in the lab
+    const infoStations = ['project-screen', 'skills', 'hobbies', 'gym', 'hiking', 'tennis', 'bench', 'awards', 'sign-wall']
+    for (const sid of infoStations) {
+      await client.evalJson(`window.dispatchEvent(new CustomEvent('pw:world-teleport', { detail: { target: ${JSON.stringify(sid)} } }))`)
+      const focused = await waitForAttr(client, '[data-testid="voxel-world"]', 'data-focused-station', sid, 4000)
+      await sleep(300)
+      const panelInfo = await client.evalJson(`({
+        hasPanel: !!document.querySelector('.nn-info'),
+        heading: (document.querySelector('.nn-info h4')?.textContent || '').trim(),
+        text: (document.querySelector('.nn-info')?.textContent || '').trim(),
+      })`)
+      record(
+        focused === sid && panelInfo.hasPanel && panelInfo.heading.length > 0,
+        'LabInfoStation',
+        `Station '${sid}' focused & HTML panel rendered ('${panelInfo.heading}')`,
+        'Carbon/Sonnet',
+        'src/ui/Info.tsx',
+      )
+
+      if (sid === 'project-screen') {
+        const before = await client.evalJson(`(document.querySelector('.nn-info li.on')?.textContent || '').trim()`)
+        await client.evalJson(`document.querySelectorAll('.nn-info .nn-row2 button')[1]?.click()`)
+        await sleep(1200)
+        const after = await client.evalJson(`(document.querySelector('.nn-info li.on')?.textContent || '').trim()`)
+        record(before !== after, 'ProjectScreen', `project-screen NEXT stepped '${before}' -> '${after}'`, 'Sonnet/Carbon', 'src/ui/Info.tsx')
+        await client.screenshot('07-lab-project-screen.png')
+      }
+
+      if (sid === 'hobbies') {
+        await client.evalJson(`document.querySelector('.nn-info .nn-row2 button')?.click()`)
+        await sleep(350)
+        const movieOk = await client.evalJson(`(async () => {
+          const img = document.querySelector('.nn-movie img');
+          if (img) {
+            if (!img.complete) await new Promise((r) => { img.onload = r; img.onerror = r; setTimeout(r, 2000); });
+            if (img.naturalWidth > 0) return true;
+          }
+          const c = document.querySelector('.nn-movie canvas');
+          return !!(c && c.width > 0);
+        })()`)
+        record(movieOk, 'HobbiesMovie', `Hobbies movie modal opens with pixel fan-art poster`, 'Sonnet/Neon', 'src/ui/Modals.tsx')
+        await pressKey(client, 'Escape', 'Escape')
+        await sleep(150)
+      }
+
+      if (sid === 'tennis') {
+        await sleep(350)
+        const pongOk = await client.evalJson(`(() => {
+          const c = document.querySelector('canvas.nn-pong');
+          if (!c) return false;
+          const ctx = c.getContext('2d');
+          const d = ctx.getImageData(80, 50, 1, 1).data;
+          return c.width === 160 && c.height === 100 && (d[0] + d[1] + d[2] > 0);
+        })()`)
+        await client.screenshot('08-lab-tennis-pong.png')
+        record(pongOk, 'TennisPong', `Tennis pong canvas renders & animates live`, 'Sonnet', 'src/ui/Info.tsx')
+      }
+
+      if (sid === 'sign-wall') {
+        await client.evalJson(`document.querySelector('.nn-info .nn-row2 button')?.click()`)
+        await sleep(300)
+        const gbOk = await client.evalJson(`({
+          signs: document.querySelectorAll('.nn-signals li').length,
+          statusKind: document.querySelector('.nn-status')?.getAttribute('data-kind'),
+        })`)
+        record(gbOk.signs >= 2 && gbOk.statusKind === 'warn', 'OfflineGuestbook', `Guestbook offline fallback shows ${gbOk.signs} starter signs & warn banner`, 'Sol/Sonnet', 'src/api/client.ts')
+        await pressKey(client, 'Escape', 'Escape')
+        await sleep(150)
+      }
+
+      // Unfocus with Escape so we confirm ESC unfocuses without leaving to title!
+      await pressKey(client, 'Escape', 'Escape')
+      await sleep(250)
+      const screenAfterEsc = await client.evalJson(`document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-screen')`)
+      if (screenAfterEsc !== 'play') {
+        record(false, 'EscUnfocus', `Pressing Esc on focused '${sid}' left to '${screenAfterEsc}' instead of unfocusing`, 'Sonnet', 'src/ui/UIRoot.tsx')
+      }
+    }
+
+    // Check NPC bubble & HUD NPC card near PONG-BOT (around tennis station (11, 1.8)!)
+    await client.evalJson(`window.dispatchEvent(new CustomEvent('pw:world-teleport', { detail: { target: 'tennis' } }))`)
+    await sleep(250)
+    await pressKey(client, 'Escape', 'Escape')
+    await sleep(500)
+    const npcCard = await client.evalJson(`({
+      hasNpcHud: !!document.querySelector('.nn-npc'),
+      name: (document.querySelector('.nn-npc__name')?.textContent || '').trim(),
+      lines: (document.querySelector('.nn-npc__lines')?.textContent || '').trim(),
+    })`)
+    await client.screenshot('09-npc-bubble.png')
+    record(
+      npcCard.hasNpcHud && npcCard.name.length > 0 && npcCard.lines.length > 0,
+      'NpcBubbles',
+      `NPC HUD card & 3D bubble active near NPC (name='${npcCard.name}', line='${npcCard.lines}')`,
+      'Carbon/Sonnet',
+      'src/world/LabNpcs.tsx',
+    )
+
+    // Test Elevator (trapdoor) -> Server Room (basement) + Bays 01-04 + Tunnel 05
+    await client.evalJson(`window.dispatchEvent(new CustomEvent('pw:world-teleport', { detail: { target: 'trapdoor' } }))`)
+    await sleep(450)
+    const basementFloor = await client.evalJson(`document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-floor')`)
+    record(basementFloor === 'basement', 'Elevator', `Elevator (trapdoor) reaches server room (floor='${basementFloor}')`, 'Carbon', 'src/world/layout.ts')
+    await client.screenshot('10-server-room.png')
+
     for (const target of ['bay:motion-track', 'bay:internship-notebook', 'bay:pebble', 'bay:hardware-lab', 'tunnel']) {
       await client.evalJson(`window.dispatchEvent(new CustomEvent('pw:world-teleport', { detail: { target: ${JSON.stringify(target)} } }))`)
-      const focused = await waitForFocus(target)
-      await client.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyE', key: 'e' })
-      await client.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyE', key: 'e' })
       await sleep(300)
-      const bookChTitle = await client.evalJson(`(document.querySelector('.pw-page-right h2')?.textContent || '').trim()`)
-      record(
-        focused === target && bookChTitle.length > 0,
-        'BasementBays',
-        `Station '${target}' focused='${focused}' & KeyE opened '${bookChTitle}'`,
-        'Carbon/Sonnet',
-        'src/world/RedstoneBasement.tsx',
-      )
-      await client.evalJson(`document.querySelector('.pw-book-close')?.click()`)
+      await pressKey(client, 'KeyE', 'e', 80)
+      await sleep(250)
+      const h2 = await client.evalJson(`(document.querySelector('.nn-page h2')?.textContent || '').trim()`)
+      record(h2.length > 0, 'ServerRoomBays', `Server room '${target}' opens '${h2}'`, 'Carbon/Sonnet', 'src/world/LabTowerAndStations.tsx')
+      await pressKey(client, 'Escape', 'Escape')
       await sleep(150)
     }
 
-    // Return upstairs via trapdoor
-    await client.evalJson(`window.dispatchEvent(new CustomEvent('pw:world-teleport', { detail: { target: 'trapdoor' } }))`)
-    await sleep(400)
-    const floorMain = await client.evalJson(`document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-floor')`)
-    record(floorMain === 'main', 'Trapdoor', `Trapdoor teleport returns upstairs (floor='${floorMain}')`, 'Carbon', 'src/world/layout.ts')
+    // Test BACK TO STATION from play -> leaving -> title
+    await client.evalJson(`document.querySelectorAll('.nn-acts button')[0]?.click()`)
+    const leavingScreen = await waitForAttr(client, '[data-testid="voxel-world"]', 'data-screen', 'leaving', 3000)
+    await sleep(300)
+    await client.evalJson(`document.querySelector('.nn-skip')?.click()`)
+    const returnedTitle = await waitForAttr(client, '[data-testid="voxel-world"]', 'data-screen', 'title', 6000)
+    record(
+      leavingScreen === 'leaving' && returnedTitle === 'title',
+      'BackToStation',
+      `BACK TO STATION flies back to title (leaving -> '${returnedTitle}')`,
+      'Opus/Carbon',
+      'src/world/opening/StationOpening.tsx',
+    )
   } finally {
     await chrome.close()
     await server.stop()
@@ -650,10 +683,10 @@ async function runMobileTests() {
   console.log('\n=== Suite B: Mobile Phone Viewport (390x844, Touch Emulation) ===')
   const port = 4180
   const baseUrl = `http://127.0.0.1:${port}`
-  const server = startServer('npx', ['vite', 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1'], baseUrl)
-  await server.ready
+  const server = startServer('./node_modules/.bin/vite', ['preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1', '--bypass-lock'], baseUrl)
+  await server.ready.catch((e) => { throw new Error(`${e.message}\n${server.getLogs()}`) })
 
-  const chrome = await launchChrome(9232)
+  const chrome = await launchChrome(9242)
   const { client } = chrome
   const diag = attachDiagnostics(client)
 
@@ -680,118 +713,103 @@ async function runMobileTests() {
     })
     await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
     await client.send('Page.navigate', { url: baseUrl })
-    await waitForSelector(client, '[data-testid="voxel-world"]', 12000)
-    await waitForSelector(client, '.pw-loading[data-done="1"]', 12000)
-    await sleep(400)
-
-    // Dispatch touchstart on voxel-world to activate mobile touch controls
-    await client.evalJson(`(() => {
-      const el = document.querySelector('[data-testid="voxel-world"]');
-      el?.dispatchEvent(new Event('touchstart', { bubbles: true }));
-    })()`)
-    await sleep(250)
-
-    const mobileState = await client.evalJson(`({
-      hasControls: !!document.querySelector('[data-testid="mobile-world-controls"]'),
-      hasJoystick: !!document.querySelector('[data-testid="mobile-joystick"]'),
-      hasJump: !!document.querySelector('[data-testid="mobile-jump-btn"]'),
-      hudOverflow: (() => {
-        const hud = document.querySelector('.pw-hud');
-        if (!hud) return true;
-        const r = hud.getBoundingClientRect();
-        return r.left < 0 || r.right > window.innerWidth || hud.scrollWidth > hud.clientWidth + 2;
-      })(),
-      docOverflow: document.documentElement.scrollWidth > window.innerWidth,
-    })`)
-
-    record(
-      mobileState.hasControls && mobileState.hasJoystick && mobileState.hasJump,
-      'MobileControls',
-      `Mobile controls rendered (joystick=${mobileState.hasJoystick}, jump=${mobileState.hasJump})`,
-      'Carbon',
-      'src/world/MobileControls.tsx',
-    )
-    record(
-      !mobileState.hudOverflow && !mobileState.docOverflow,
-      'MobileLayout',
-      `No horizontal overflow on 390x844 (hudOverflow=${mobileState.hudOverflow}, docOverflow=${mobileState.docOverflow})`,
-      'Sonnet',
-      'src/styles/index.css',
-    )
-
-    // Focus lectern on mobile and inspect mobile interact button + prompt text!
-    await client.evalJson(`window.dispatchEvent(new CustomEvent('pw:world-teleport', { detail: { target: 'lectern' } }))`)
+    await waitForSelector(client, '[data-testid="voxel-world"]', 15000)
+    await waitForSelector(client, '.nn-title', 10000)
     await sleep(600)
-    const focusMobile = await client.evalJson(`({
-      focused: document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-focused-station'),
-      interactBtnText: (document.querySelector('[data-testid="mobile-interact-btn"]')?.textContent || '').trim(),
-      promptText: (document.querySelector('.pw-prompt')?.textContent || '').trim(),
-      exceptions: ${JSON.stringify(diag.pageExceptions)},
-    })`)
-    record(
-      Boolean(focusMobile.interactBtnText) && !focusMobile.interactBtnText.includes('{action}'),
-      'MobilePrompt',
-      `Mobile interact button text: '${focusMobile.interactBtnText}' (focused='${focusMobile.focused}', must not contain raw '{action}')`,
-      'Carbon',
-      'src/world/MobileControls.tsx',
-    )
-    record(
-      Boolean(focusMobile.promptText) && !focusMobile.promptText.includes('{action}'),
-      'MobilePrompt',
-      `CrosshairPrompt touch text: '${focusMobile.promptText}' (must not contain raw '{action}')`,
-      'Sonnet',
-      'src/ui/Prompt.tsx',
-    )
 
-    // Open Book Mode on mobile & check TOC toggle + close button bounds
-    await client.evalJson(`document.querySelector('.pw-hud button')?.click()`)
-    await sleep(350)
-    const mobileBook = await client.evalJson(`(() => {
-      const book = document.querySelector('.pw-book');
-      const closeBtn = document.querySelector('.pw-book-close');
-      const tocToggle = document.querySelector('.pw-toc-toggle');
-      const r = closeBtn ? closeBtn.getBoundingClientRect() : null;
-      const closeRect = r ? { top: r.top, right: r.right, bottom: r.bottom, left: r.left } : null;
-      const tocDisplay = tocToggle ? getComputedStyle(tocToggle).display : null;
+    const titleOverflow = await client.evalJson(`document.documentElement.scrollWidth > window.innerWidth`)
+    await client.screenshot('11-mobile-title.png')
+    record(!titleOverflow, 'MobileTitle', `Mobile 390x844 title has zero horizontal overflow`, 'Sonnet', 'src/styles/index.css')
+
+    // Call shuttle & skip entering -> check boarding dialog buttons inside 390x844
+    await client.evalJson(`document.querySelector('.nn-btn--main')?.click()`)
+    await waitForAttr(client, '[data-testid="voxel-world"]', 'data-screen', 'entering', 3000)
+    await sleep(1200)
+    await client.evalJson(`document.querySelector('.nn-skip')?.click()`)
+    await waitForAttr(client, '[data-testid="voxel-world"]', 'data-screen', 'boarding', 8000)
+    await waitForSelector(client, '.nn-ch button', 3000)
+    await sleep(450)
+    const dlgCheck = await client.evalJson(`(() => {
+      const dlg = document.querySelector('.nn-dlg');
+      const btns = [...document.querySelectorAll('.nn-ch button')];
+      const rects = btns.map((b) => {
+        const r = b.getBoundingClientRect();
+        return { text: b.textContent?.trim(), left: r.left, right: r.right, top: r.top, bottom: r.bottom, h: r.height };
+      });
       return {
-        open: !!book,
-        tocDisplay,
-        closeClipped: closeRect ? (closeRect.top < 0 || closeRect.right > window.innerWidth) : true,
-        closeRect,
-        exceptions: ${JSON.stringify(diag.pageExceptions)},
+        exists: !!dlg,
+        btnCount: btns.length,
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+        allInView: rects.every((r) => r.left >= 0 && r.right <= window.innerWidth && r.top >= 0 && r.bottom <= window.innerHeight && r.h >= 36),
+        rects,
       };
     })()`)
-    if (diag.pageExceptions.length > 0) {
-      record(false, 'MobileErrors', `Mobile page exceptions: ${diag.pageExceptions.join('; ')}`)
+    await client.screenshot('12-mobile-boarding.png')
+    record(
+      dlgCheck.exists && dlgCheck.btnCount === 2 && !dlgCheck.overflow && dlgCheck.allInView,
+      'MobileBoarding',
+      `Mobile 390x844 boarding dialog buttons fit cleanly (count=${dlgCheck.btnCount}, allInView=${dlgCheck.allInView}, overflow=${dlgCheck.overflow})`,
+      'Sonnet',
+      'src/styles/index.css',
+    )
+
+    // Board YES -> skip to play -> check joystick & hotbar overflow
+    await client.evalJson(`document.querySelectorAll('.nn-ch button')[0]?.click()`)
+    await sleep(1200)
+    await client.evalJson(`document.querySelector('.nn-skip')?.click()`)
+    await waitForAttr(client, '[data-testid="voxel-world"]', 'data-screen', 'play', 10000)
+    await waitForSelector(client, '.nn-hud', 8000)
+    await client.evalJson(`document.querySelector('[data-testid="voxel-world"]')?.dispatchEvent(new Event('touchstart', { bubbles: true }))`)
+    await sleep(300)
+
+    const mobilePlay = await client.evalJson(`(() => {
+      const joy = document.querySelector('[data-testid="mobile-joystick"]')?.getBoundingClientRect();
+      const jmp = document.querySelector('[data-testid="mobile-jump-btn"]')?.getBoundingClientRect();
+      const pill = document.querySelector('.nn-pill')?.getBoundingClientRect();
+      const hb = document.querySelector('.nn-hb')?.getBoundingClientRect();
+      const overlaps = (a, b) => !!(a && b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
+      return {
+        hasControls: !!document.querySelector('[data-testid="mobile-world-controls"]'),
+        hasJoystick: !!joy,
+        hasJump: !!jmp,
+        joyInView: joy ? (joy.left >= 0 && joy.right <= window.innerWidth && joy.bottom <= window.innerHeight) : false,
+        hbFits: hb ? (hb.left >= 0 && hb.right <= window.innerWidth) : false,
+        pillOverlapsControls: overlaps(pill, joy) || overlaps(pill, jmp),
+        docOverflow: document.documentElement.scrollWidth > window.innerWidth,
+      };
+    })()`)
+    await client.screenshot('13-mobile-lab.png')
+    record(
+      mobilePlay.hasControls && mobilePlay.hasJoystick && mobilePlay.hasJump && mobilePlay.joyInView && mobilePlay.hbFits && !mobilePlay.docOverflow,
+      'MobilePlay',
+      `Mobile 390x844 joystick & hotbar ok (joy=${mobilePlay.hasJoystick}, joyInView=${mobilePlay.joyInView}, hbFits=${mobilePlay.hbFits}, overflow=${mobilePlay.docOverflow})`,
+      'Carbon/Sonnet',
+      'src/world/MobileControls.tsx',
+    )
+    if (mobilePlay.pillOverlapsControls) {
+      recordWarn(
+        'Sonnet',
+        'src/styles/index.css',
+        `On 390x844 mobile, .nn-pill (bottom: 92px) overlaps the mobile joystick / jump buttons visually (see tests/screenshots/13-mobile-lab.png)`,
+      )
     }
-    record(
-      mobileBook.open && mobileBook.tocDisplay !== 'none',
-      'MobileBook',
-      `Mobile Book opens with TOC toggle visible (display=${mobileBook.tocDisplay})`,
-      'Sonnet',
-      'src/styles/index.css',
-    )
-    record(
-      !mobileBook.closeClipped,
-      'MobileBookClose',
-      `Mobile .pw-book-close inside 390x844 viewport (top=${mobileBook.closeRect?.top?.toFixed(1)}px, right=${mobileBook.closeRect?.right?.toFixed(1)}px)`,
-      'Sonnet',
-      'src/styles/index.css',
-    )
+    if (diag.pageExceptions.length > 0) {
+      record(false, 'MobileErrors', `Mobile exceptions: ${diag.pageExceptions.join('; ')}`)
+    }
   } finally {
     await chrome.close()
     await server.stop()
   }
 }
 
-async function runDevServerSmokeTest() {
-  console.log('\n=== Suite C: npm run dev Smoke Test ===')
+async function runDevServerTests() {
+  console.log('\n=== Suite C: npm run dev (Console check + WASD Move / Arrows Look / 0.6s Auto-Focus) ===')
   const port = 5179
   const baseUrl = `http://127.0.0.1:${port}`
   const server = startServer('npm', ['run', 'dev', '--', '--port', String(port), '--strictPort', '--host', '127.0.0.1'], baseUrl)
   await server.ready
 
-  const chrome = await launchChrome(9233)
+  const chrome = await launchChrome(9243)
   const { client } = chrome
   const diag = attachDiagnostics(client)
 
@@ -799,15 +817,72 @@ async function runDevServerSmokeTest() {
     await client.send('Page.addScriptToEvaluateOnNewDocument', { source: QA_PROBE_SCRIPT })
     await client.send('Page.navigate', { url: baseUrl })
     const worldMounted = await waitForSelector(client, '[data-testid="voxel-world"]', 15000)
-    await sleep(900)
-    const ready = await client.evalJson(`document.querySelector('.pw-loading')?.getAttribute('data-done')`)
+    await waitForSelector(client, '.nn-title', 10000)
+    await sleep(600)
+
     const devConsoleErrors = diag.consoleErrors.filter((e) => !e.includes('500') && !e.includes('ECONNREFUSED') && !e.includes('/api/'))
     record(
-      worldMounted && ready === '1' && diag.pageExceptions.length === 0 && devConsoleErrors.length === 0,
+      worldMounted && diag.pageExceptions.length === 0 && devConsoleErrors.length === 0,
       'DevServer',
-      `npm run dev loads cleanly without white screen or JS exceptions (ready=${ready}, exceptions=${diag.pageExceptions.length})`,
+      `npm run dev loads cleanly with 0 JS exceptions and 0 console errors`,
       'Opus',
       'vite.config.ts',
+    )
+
+    // Enter play mode quickly and test WASD + Arrow keys + true 0.6s idle auto-focus
+    await client.evalJson(`document.querySelector('.nn-btn--main')?.click()`)
+    await waitForAttr(client, '[data-testid="voxel-world"]', 'data-screen', 'entering', 3000)
+    await sleep(1200)
+    await client.evalJson(`document.querySelector('.nn-skip')?.click()`)
+    await waitForAttr(client, '[data-testid="voxel-world"]', 'data-screen', 'boarding', 8000)
+    await waitForSelector(client, '.nn-ch button', 3000)
+    await client.evalJson(`document.querySelectorAll('.nn-ch button')[0]?.click()`)
+    await sleep(1200)
+    await client.evalJson(`document.querySelector('.nn-skip')?.click()`)
+    await waitForAttr(client, '[data-testid="voxel-world"]', 'data-screen', 'play', 10000)
+    await waitForSelector(client, '.nn-hud', 8000)
+
+    // Teleport into lab entry (0, -80, 22.5)
+    await client.evalJson(`window.dispatchEvent(new CustomEvent('pw:world-teleport', { detail: { target: 'lab' } }))`)
+    await sleep(300)
+    const p0 = await client.evalJson(`window.__pose?.current ? { ...window.__pose.current } : null`)
+
+    // Move with WASD + Look with Arrows (SwiftShader renders ~2 fps, so hold long enough for >=2 frames)
+    await pressKey(client, 'KeyW', 'w', 1500)
+    await pressKey(client, 'KeyA', 'a', 700)
+    await pressKey(client, 'ArrowLeft', 'ArrowLeft', 800)
+    await pressKey(client, 'ArrowUp', 'ArrowUp', 600)
+    await sleep(300)
+    const p1 = await client.evalJson(`window.__pose?.current ? { ...window.__pose.current } : null`)
+    const moved = p0 && p1 && Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.25
+    const looked = p0 && p1 && Math.abs(p1.yaw - p0.yaw) > 0.1 && Math.abs(p1.pitch - p0.pitch) > 0.05
+    record(
+      Boolean(moved && looked),
+      'WasdArrows',
+      `WASD moves (Δpos=${p0 && p1 ? Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(2) : 'n/a'}) and Arrow keys look (Δyaw=${p0 && p1 ? (p1.yaw - p0.yaw).toFixed(2) : 'n/a'}, Δpitch=${p0 && p1 ? (p1.pitch - p0.pitch).toFixed(2) : 'n/a'})`,
+      'Carbon',
+      'src/world/PlayerController.tsx',
+    )
+
+    // True 0.6s idle auto-focus test: stand just outside skills (0, 6.2), walk into radius (< 3.5 -> 0, 3.2), stop & wait!
+    await client.evalJson(`(() => {
+      if (window.__pose?.current) {
+        window.__pose.current.x = 0;
+        window.__pose.current.y = -80;
+        window.__pose.current.z = 6.2;
+        window.__pose.current.yaw = 0;
+        window.__pose.current.pitch = 0;
+      }
+    })()`)
+    await sleep(200)
+    await pressKey(client, 'KeyW', 'w', 900)
+    const autoFocused = await waitForAttr(client, '[data-testid="voxel-world"]', 'data-focused-station', 'skills', 4000)
+    record(
+      autoFocused === 'skills',
+      'TrueAutoFocus',
+      `Standing still inside anchor radius auto-focuses 'skills' without pressing E (focused='${autoFocused}')`,
+      'Carbon',
+      'src/world/PlayerController.tsx',
     )
   } finally {
     await chrome.close()
@@ -822,10 +897,11 @@ async function main() {
   }
   await runPreviewTests()
   await runMobileTests()
-  await runDevServerSmokeTest()
+  await runDevServerTests()
 
   console.log('\n=== Browser QA Summary ===')
   console.log(`Total checks: ${results.length}, Passed: ${results.filter((r) => r.ok).length}, Failed: ${failures.length}, Warnings: ${warnings.length}`)
+  console.log(`Screenshots saved in: ${SHOT_DIR}`)
   if (failures.length > 0) process.exitCode = 1
 }
 

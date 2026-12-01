@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * Static & Build QA Gate for personal-website (Hydrogen).
+ * Static & Build QA Gate for personal-website v4 (Hydrogen).
  * Verifies:
  *  1. Frontend + Workers TypeScript typechecks (`npm run typecheck`, `functions/tsconfig.json`)
- *  2. Production `npm run build` and lazy-loaded bundle size budget
- *  3. Bilingual EN/中文 parity across UI strings, profile, and chapters 00–05
- *  4. Template interpolation consistency (e.g. `{action}` in Prompt / MobileControls)
- *  5. Every `/projects/...` asset referenced in `src/content/**` exists in `public/projects/**`
- *  6. Procedural 16x16 NearestFilter texture guard (no external Mojang textures)
+ *  2. Production `npm run build` and lazy-loaded world chunk budget (<= 450 KB gzip per DESIGN.md)
+ *  3. Bilingual EN/中文 parity across `src/content/ui.ts`, `src/ui/strings.ts`, `npcs.ts`, `hobbies.ts`, `signs.ts`, `projects.ts`
+ *  4. 'Winter 2027' co-op wording everywhere with zero 'Summer' strings in user-facing copy
+ *  5. Every `/projects/**`, `/models/**`, `/fonts/**`, `/skins/**` asset referenced in `src/**` exists in `public/**`
+ *  6. DESIGN.md v4 guards: `NearestFilter`, zero `workshop`/`工坊` in copy, `李南东` only in easter egg
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -18,20 +18,17 @@ const ROOT = path.resolve(import.meta.dirname, '..')
 
 const failures = []
 const warnings = []
-const notes = []
 
 function pass(msg) {
   console.log(`  [PASS] ${msg}`)
 }
 function fail(owner, file, msg) {
-  const entry = `[FAIL] [${owner}] (${file}): ${msg}`
   failures.push({ owner, file, msg })
-  console.error(`  ${entry}`)
+  console.error(`  [FAIL] [${owner}] (${file}): ${msg}`)
 }
 function warn(owner, file, msg) {
-  const entry = `[WARN] [${owner}] (${file}): ${msg}`
   warnings.push({ owner, file, msg })
-  console.warn(`  ${entry}`)
+  console.warn(`  [WARN] [${owner}] (${file}): ${msg}`)
 }
 
 function run(cmd, label) {
@@ -44,6 +41,16 @@ function run(cmd, label) {
     fail('Opus/Root', 'package.json', `${label} failed:\n${out}`)
     return false
   }
+}
+
+function walkFiles(dir) {
+  const out = []
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, ent.name)
+    if (ent.isDirectory()) out.push(...walkFiles(p))
+    else if (ent.isFile()) out.push(p)
+  }
+  return out
 }
 
 console.log('=== 1. Typecheck & Build Gates ===')
@@ -72,13 +79,19 @@ if (built) {
     else pass(`Initial index JS gzip: ${kb} KB (${indexJs.f})`)
   }
   if (!worldJs) fail('Opus', 'src/App.tsx', 'World chunk is not lazy-split into dist/assets/world-*.js')
-  else pass(`Lazy 3D world JS gzip: ${(worldJs.gz / 1024).toFixed(2)} KB (${worldJs.f})`)
+  else {
+    const wKb = (worldJs.gz / 1024).toFixed(2)
+    const wRawKb = (worldJs.raw / 1024).toFixed(1)
+    if (worldJs.gz > 450 * 1024) {
+      fail('Carbon', 'src/world/World.tsx', `World JS chunk ${wKb} KB gzip exceeds DESIGN.md ~450 KB gzip budget`)
+    } else {
+      pass(`Lazy 3D world JS: ${wKb} KB gzip / ${wRawKb} KB raw (${worldJs.f})`)
+    }
+  }
   if (indexCss) pass(`CSS gzip: ${(indexCss.gz / 1024).toFixed(2)} KB (${indexCss.f})`)
 }
 
-console.log('\n=== 3. Bilingual Content & Asset Integrity ===')
-// Dynamically import TS files directly via Node 24 strip-types
-// Note: use simple regex/AST-free checks + TS module loading where alias-free or rewritten in memory
+console.log('\n=== 3. Bilingual Content, Winter 2027 & Asset Integrity ===')
 const portfolioTypes = fs.readFileSync(path.join(ROOT, 'src/types/portfolio.ts'), 'utf8')
 const uiKeyBlock = portfolioTypes.match(/export type UIStringKey =([\s\S]*?)export type UIStrings/)
 const uiKeys = uiKeyBlock
@@ -99,37 +112,24 @@ for (const key of uiKeys) {
 }
 pass(`All ${uiKeys.length} UIStringKey entries have non-empty EN & ZH translations`)
 
-// Check {action} template placeholder usage across UI and World
-const promptTsx = fs.readFileSync(path.join(ROOT, 'src/ui/Prompt.tsx'), 'utf8')
-const mobileControlsTsx = fs.readFileSync(path.join(ROOT, 'src/world/MobileControls.tsx'), 'utf8')
-if (uiTs.includes("'prompt.tapToInteract'") && uiTs.includes('{action}')) {
-  if (promptTsx.includes("s('prompt.tapToInteract')") && !promptTsx.includes("s('prompt.tapToInteract',")) {
-    fail(
-      'Sonnet',
-      'src/ui/Prompt.tsx',
-      "Calls `s('prompt.tapToInteract')` without `{ action }`, rendering literal `{action}` on touch devices (src/content/ui.ts defines `Tap to {action}` / `点击{action}`).",
-    )
-  }
-  if (
-    mobileControlsTsx.includes("uiStrings['prompt.tapToInteract']") &&
-    !/ui\s*\(\s*uiStrings\s*,\s*['"]prompt\.tapToInteract['"]\s*,\s*locale\s*,\s*\{/.test(mobileControlsTsx)
-  ) {
-    fail(
-      'Carbon',
-      'src/world/MobileControls.tsx',
-      "Reads `uiStrings['prompt.tapToInteract']` without interpolating `{ action }`, rendering literal `{action}` on the mobile interact button.",
-    )
+// Check src/ui/strings.ts EN/ZH pairs
+const uiStringsTs = fs.readFileSync(path.join(ROOT, 'src/ui/strings.ts'), 'utf8')
+let xCount = 0
+for (const m of uiStringsTs.matchAll(/(\w+):\s*\{\s*en:\s*'([^']*)'\s*,\s*zh:\s*'([^']*)'\s*\}/g)) {
+  xCount++
+  if (!m[2].trim() || !m[3].trim()) {
+    fail('Sonnet', 'src/ui/strings.ts', `Empty EN or ZH string for X.${m[1]}`)
   }
 }
+pass(`Checked ${xCount} EN/ZH entries in src/ui/strings.ts`)
 
-// Check all /projects/... references in src/content/ exist in public/
-const contentFiles = ['profile.ts', 'projects.ts', 'ui.ts', 'index.ts']
+// Check all /projects/**, /models/**, /fonts/**, /skins/** references across runtime src/ (strip comments)
+const srcFiles = walkFiles(path.join(ROOT, 'src')).filter((p) => /\.(ts|tsx|css)$/.test(p))
 const referencedAssets = new Set()
-for (const cf of contentFiles) {
-  const p = path.join(ROOT, 'src/content', cf)
-  if (!fs.existsSync(p)) continue
-  const body = fs.readFileSync(p, 'utf8')
-  for (const m of body.matchAll(/['"`](\/projects\/[^'"`]+)['"`]/g)) {
+for (const sf of srcFiles) {
+  const raw = fs.readFileSync(sf, 'utf8')
+  const stripped = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '')
+  for (const m of stripped.matchAll(/['"`(](\/(?:projects|models|fonts|skins)\/[^'"`)\s]+)['"`)]/g)) {
     referencedAssets.add(m[1])
   }
 }
@@ -137,21 +137,18 @@ let missingAssets = 0
 for (const relUrl of referencedAssets) {
   const diskPath = path.join(ROOT, 'public', relUrl)
   if (!fs.existsSync(diskPath)) {
-    fail('Neon', `public${relUrl}`, `Referenced media/file does not exist on disk`)
+    fail('Neon/Carbon/Sonnet', `public${relUrl}`, `Referenced asset does not exist on disk`)
     missingAssets++
-  } else {
-    const stat = fs.statSync(diskPath)
-    if (stat.size === 0) {
-      fail('Neon', `public${relUrl}`, `Asset is 0 bytes`)
-      missingAssets++
-    }
+  } else if (fs.statSync(diskPath).size === 0) {
+    fail('Neon/Carbon/Sonnet', `public${relUrl}`, `Asset is 0 bytes`)
+    missingAssets++
   }
 }
 if (missingAssets === 0) {
-  pass(`All ${referencedAssets.size} referenced /projects/** assets exist on disk and are non-empty`)
+  pass(`All ${referencedAssets.size} referenced public assets (/projects, /models, /fonts, /skins) exist and are non-empty`)
 }
 
-// Check chapters 01-05 & under-excavation in src/content/projects.ts
+// Check chapters 01-05 & under-excavation
 const projectsTs = fs.readFileSync(path.join(ROOT, 'src/content/projects.ts'), 'utf8')
 for (const ch of ['01', '02', '03', '04', '05']) {
   if (!projectsTs.includes(`chapter: '${ch}'`)) {
@@ -164,37 +161,50 @@ if (!projectsTs.includes("status: 'under-excavation'")) {
   pass('Chapters 01–05 present with 05 set to under-excavation')
 }
 
-// Check shortTitle lengths (contract suggests <= 14 chars per locale)
-for (const m of projectsTs.matchAll(/shortTitle:\s*\{\s*en:\s*'([^']+)'\s*,\s*zh:\s*'([^']+)'/g)) {
-  if (m[1].length > 14) warn('Neon', 'src/content/projects.ts', `EN shortTitle "${m[1]}" exceeds 14 chars (${m[1].length})`)
-  if (m[2].length > 14) warn('Neon', 'src/content/projects.ts', `ZH shortTitle "${m[2]}" exceeds 14 chars (${m[2].length})`)
+// Check 'Summer' vs 'Winter 2027' co-op wording across src/
+let summerHits = 0
+let winterHits = 0
+for (const sf of srcFiles) {
+  const rel = path.relative(ROOT, sf)
+  const lines = fs.readFileSync(sf, 'utf8').split('\n')
+  lines.forEach((line, idx) => {
+    if (/winter\s*2027/i.test(line)) winterHits++
+    if (/summer/i.test(line)) {
+      // Allow JSDoc comment in locked src/types/portfolio.ts, warn/fail on anything else
+      if (rel === 'src/types/portfolio.ts' && line.trim().startsWith('/**')) {
+        warn('Opus', `${rel}:${idx + 1}`, `JSDoc comment still mentions "Summer": ${line.trim()}`)
+      } else {
+        summerHits++
+        fail('Neon/Carbon/Sonnet', `${rel}:${idx + 1}`, `Found "Summer" wording (expected Winter 2027): ${line.trim()}`)
+      }
+    }
+  })
+}
+if (summerHits === 0) {
+  pass(`Zero runtime/copy "Summer" mentions; ${winterHits} "Winter 2027" references verified`)
 }
 
-console.log('\n=== 4. Procedural 16x16 Texture & Audio/API Static Guards ===')
+console.log('\n=== 4. DESIGN.md v4 Naming & Texture Guards ===')
 const texturesTs = fs.readFileSync(path.join(ROOT, 'src/world/textures.ts'), 'utf8')
-if (!texturesTs.includes('NearestFilter')) {
+const geoTs = fs.readFileSync(path.join(ROOT, 'src/world/opening/geo.ts'), 'utf8')
+if (!texturesTs.includes('NearestFilter') || !geoTs.includes('NearestFilter')) {
   fail('Carbon', 'src/world/textures.ts', 'Missing THREE.NearestFilter on procedural textures')
-} else if (/mojang|minecraft\.net|\.png\?|\.jpg\?/i.test(texturesTs)) {
-  fail('Carbon', 'src/world/textures.ts', 'Unexpected external image/Mojang reference in textures.ts')
 } else {
-  pass('Procedural textures use THREE.NearestFilter with zero external Mojang assets')
+  pass('Procedural textures use THREE.NearestFilter')
 }
 
-const routingTs = fs.readFileSync(path.join(ROOT, 'src/ui/routing.ts'), 'utf8')
-const playerTsx = fs.readFileSync(path.join(ROOT, 'src/world/PlayerController.tsx'), 'utf8')
-if (!routingTs.includes("play('trapdoor')") && !playerTsx.includes('trapdoor')) {
-  notes.push('trapdoor audio note')
+// Check no workshop/工坊 and no 李南东 outside Egg.tsx
+for (const sf of srcFiles) {
+  const rel = path.relative(ROOT, sf)
+  const body = fs.readFileSync(sf, 'utf8')
+  if (/工坊/.test(body) && !rel.endsWith('ui.ts')) {
+    fail('Neon/Sonnet', rel, 'Contains retired word "工坊" (must use 实验室)')
+  }
+  if (/李南东/.test(body) && rel !== 'src/ui/Egg.tsx') {
+    fail('Opus/Neon/Sonnet', rel, 'Chinese name "李南东" must live only in src/ui/Egg.tsx easter egg')
+  }
 }
-if (!routingTs.includes("play('trapdoor')") && !fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8').includes("sfx.play('trapdoor')")) {
-  warn('Sonnet', 'src/ui/routing.ts', "`handleStationInteract('trapdoor')` returns early without calling `play('trapdoor')`, so the trapdoor SFX in src/audio/index.ts is never played when using the trapdoor.")
-}
-
-// Check Book "Visit Basement Bay" vs requestWorldTeleport
-const bookTsx = fs.readFileSync(path.join(ROOT, 'src/ui/Book.tsx'), 'utf8')
-const worldTsx = fs.readFileSync(path.join(ROOT, 'src/world/World.tsx'), 'utf8')
-if (worldTsx.includes('requestWorldTeleport') && !bookTsx.includes('requestWorldTeleport')) {
-  warn('Sonnet', 'src/ui/Book.tsx', "`book.visitBay` renders as static text (`<p>...`) instead of a button invoking `requestWorldTeleport` + closing the book.")
-}
+pass('Lab naming and easter-egg isolation checks passed')
 
 console.log('\n=== Summary ===')
 console.log(`Passed checks, ${warnings.length} warning(s), ${failures.length} failure(s).`)

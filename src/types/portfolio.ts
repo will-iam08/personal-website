@@ -92,7 +92,7 @@ export interface Profile {
   name: LocalizedText // en: 'William Li', zh: placeholder Chinese name
   school: LocalizedText
   program: LocalizedText // 'Electrical & Computer Engineering'
-  /** e.g. "Seeking Summer 2027 SWE / ECE co-op". */
+  /** e.g. "Seeking a Winter 2027 SWE / firmware / hardware co-op". */
   headline: LocalizedText
   bio: LocalizedText
   location?: LocalizedText
