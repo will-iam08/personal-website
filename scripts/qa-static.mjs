@@ -112,12 +112,12 @@ if (uiTs.includes("'prompt.tapToInteract'") && uiTs.includes('{action}')) {
   }
   if (
     mobileControlsTsx.includes("uiStrings['prompt.tapToInteract']") &&
-    !mobileControlsTsx.includes('{action}')
+    !/ui\s*\(\s*uiStrings\s*,\s*['"]prompt\.tapToInteract['"]\s*,\s*locale\s*,\s*\{/.test(mobileControlsTsx)
   ) {
     fail(
       'Carbon',
       'src/world/MobileControls.tsx',
-      "Reads `uiStrings['prompt.tapToInteract']` without replacing `{action}`, rendering literal `✋ Tap to {action}` / `✋ 点击{action}` on the mobile interact button.",
+      "Reads `uiStrings['prompt.tapToInteract']` without interpolating `{ action }`, rendering literal `{action}` on the mobile interact button.",
     )
   }
 }

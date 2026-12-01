@@ -348,6 +348,91 @@ async function runPreviewTests() {
       'src/ui/Book.tsx',
     )
 
+    // Verify both MP4 videos (Chapter 01 Motion Track & Chapter 02 Internship Notebook) load and play
+    const videoChecks = []
+    for (const tabIdx of [1, 2]) {
+      await client.evalJson(`document.querySelectorAll('.pw-tab')[${tabIdx}]?.click()`)
+      await sleep(150)
+      const thumbCount = await client.evalJson(`document.querySelectorAll('.pw-thumb').length`)
+      for (let ti = 0; ti < thumbCount; ti++) {
+        await client.evalJson(`document.querySelectorAll('.pw-thumb')[${ti}]?.click()`)
+        await sleep(100)
+        const vInfo = await client.evalJson(`(async () => {
+          const v = document.querySelector('.pw-page-right video');
+          if (!v) return null;
+          if (v.readyState < 2) {
+            await new Promise((res) => {
+              v.addEventListener('canplay', res, { once: true });
+              v.addEventListener('error', res, { once: true });
+              setTimeout(res, 5000);
+            });
+          }
+          let playErr = null;
+          try { await v.play(); } catch (e) { playErr = String(e); }
+          await new Promise((r) => setTimeout(r, 250));
+          const pausedAfterPlay = v.paused;
+          v.pause();
+          return {
+            src: v.getAttribute('src'),
+            poster: v.getAttribute('poster'),
+            readyState: v.readyState,
+            videoWidth: v.videoWidth,
+            videoHeight: v.videoHeight,
+            error: v.error ? v.error.code : null,
+            playErr,
+            played: !pausedAfterPlay,
+          };
+        })()`)
+        if (vInfo) videoChecks.push(vInfo)
+      }
+    }
+    const expectedVideos = ['/projects/motion-track/motion-track-demo.mp4', '/projects/internship-notebook/demo-tour.mp4']
+    const okVideos = videoChecks.filter((v) => v.readyState >= 2 && v.videoWidth > 0 && !v.error && !v.playErr && v.played)
+    record(
+      expectedVideos.every((src) => okVideos.some((v) => v.src === src)),
+      'MediaVideos',
+      `Both videos loaded & played (${videoChecks.map((v) => `${v.src}: ready=${v.readyState}, ${v.videoWidth}x${v.videoHeight}, played=${v.played}, err=${v.error ?? v.playErr ?? 'none'}`).join(' | ')})`,
+      'Neon',
+      'src/content/projects.ts',
+    )
+
+    // Verify book.visitBay button closes book and teleports to bay:motion-track in basement
+    await client.evalJson(`document.querySelectorAll('.pw-tab')[1]?.click()`)
+    await sleep(150)
+    await client.evalJson(`(() => {
+      const btns = [...document.querySelectorAll('.pw-page-right button')];
+      const visitBtn = btns.find((b) => b.textContent && (b.textContent.includes('Visit Basement Bay') || b.textContent.includes('前往地下室展台')));
+      visitBtn?.click();
+    })()`)
+    {
+      const deadline = Date.now() + 2500
+      while (Date.now() < deadline) {
+        const st = await client.evalJson(`({
+          floor: document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-floor'),
+          focused: document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-focused-station'),
+        })`)
+        if (st.floor === 'basement' && st.focused === 'bay:motion-track') break
+        await sleep(100)
+      }
+    }
+    const visitBayResult = await client.evalJson(`({
+      bookClosed: !document.querySelector('.pw-book'),
+      floor: document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-floor'),
+      focused: document.querySelector('[data-testid="voxel-world"]')?.getAttribute('data-focused-station'),
+    })`)
+    record(
+      visitBayResult.bookClosed && visitBayResult.floor === 'basement' && visitBayResult.focused === 'bay:motion-track',
+      'VisitBayButton',
+      `Book visitBay button closed book & teleported to bay:motion-track (floor='${visitBayResult.floor}', focused='${visitBayResult.focused}')`,
+      'Sonnet/Carbon',
+      'src/ui/Book.tsx',
+    )
+    // Return upstairs & reopen Book Mode for i18n check
+    await client.evalJson(`window.dispatchEvent(new CustomEvent('pw:world-teleport', { detail: { target: '00' } }))`)
+    await sleep(300)
+    await client.evalJson(`document.querySelector('.pw-hud button')?.click()`)
+    await sleep(200)
+
     // 3. EN / 中文 Bilingual Parity
     const enTitle = await client.evalJson(`(document.querySelector('.pw-hud button')?.textContent || '').trim()`)
     await client.evalJson(`document.querySelectorAll('.pw-tab')[1]?.click()`)
@@ -650,15 +735,13 @@ async function runMobileTests() {
       'Carbon',
       'src/world/MobileControls.tsx',
     )
-    if (focusMobile.promptText.includes('{action}')) {
-      record(
-        false,
-        'MobilePrompt',
-        `CrosshairPrompt renders literal '{action}' on touch devices: '${focusMobile.promptText}'`,
-        'Sonnet',
-        'src/ui/Prompt.tsx',
-      )
-    }
+    record(
+      Boolean(focusMobile.promptText) && !focusMobile.promptText.includes('{action}'),
+      'MobilePrompt',
+      `CrosshairPrompt touch text: '${focusMobile.promptText}' (must not contain raw '{action}')`,
+      'Sonnet',
+      'src/ui/Prompt.tsx',
+    )
 
     // Open Book Mode on mobile & check TOC toggle + close button bounds
     await client.evalJson(`document.querySelector('.pw-hud button')?.click()`)
@@ -688,13 +771,13 @@ async function runMobileTests() {
       'Sonnet',
       'src/styles/index.css',
     )
-    if (mobileBook.closeClipped) {
-      recordWarn(
-        'Sonnet',
-        'src/styles/index.css',
-        `Mobile .pw-book-close button clips top edge on 390x844 (top=${mobileBook.closeRect?.top?.toFixed(1)}px because top: -14px with 8px scrim padding)`,
-      )
-    }
+    record(
+      !mobileBook.closeClipped,
+      'MobileBookClose',
+      `Mobile .pw-book-close inside 390x844 viewport (top=${mobileBook.closeRect?.top?.toFixed(1)}px, right=${mobileBook.closeRect?.right?.toFixed(1)}px)`,
+      'Sonnet',
+      'src/styles/index.css',
+    )
   } finally {
     await chrome.close()
     await server.stop()
