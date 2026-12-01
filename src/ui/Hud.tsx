@@ -196,10 +196,16 @@ function Pill() {
     )
   }
   if (npc) {
+    // compact two-line card: name chip on the left, EN on line 1, ZH on line 2 (EN first regardless of locale)
+    const en = npc.line.en
+    const zh = npc.line.zh
     return (
-      <div className="nn-pill nn-pill--npc" role="status">
-        <span className="nn-key">NPC</span>
-        <b>{npc.name}</b>: {npc.line[locale] || npc.line.en}<em> // {locale === 'zh' ? npc.line.en : npc.line.zh}</em>
+      <div className="nn-npc" role="status">
+        <span className="nn-npc__name">{npc.name}</span>
+        <div className="nn-npc__lines">
+          <div title={en}>{en}</div>
+          <div title={zh} className="nn-npc__zh">{zh}</div>
+        </div>
       </div>
     )
   }
