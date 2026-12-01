@@ -164,6 +164,15 @@ export interface PortfolioContent {
   splashes?: LocalizedText[]
   /** v3.1: hobbies shown in the lab's hobbies corner. */
   hobbies?: Hobbies
+  /** v3.3: lab NPCs and what they say (speech bubble + prompt line). */
+  npcs?: NpcDef[]
+}
+
+export interface NpcDef {
+  id: string
+  name: string // e.g. 'ARIA'
+  kind: 'drone' | 'human' | 'bot' | 'dog'
+  line: LocalizedText // one short, true line; points visitors at something in the lab
 }
 
 export interface FavoriteMovie {
@@ -206,6 +215,9 @@ export type StationId =
   | 'gym' // v3.2: hobbies
   | 'hiking'
   | 'tennis' // v3.2: tennis arcade (pong mini-game)
+  | 'bench' // v3.3: electronics bench (ESP32, breadboard, live MPU6050 scope)
+  | 'awards' // v3.3: awards shelf in the lounge
+  | 'exit' // v3.3: lab exit door; walking through it returns to the rooftop
   | `bay:${string}`
 
 export type Floor = 'rooftop' | 'main' | 'basement'

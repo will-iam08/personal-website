@@ -159,3 +159,20 @@ Shown in the updated mockup: enter the lab and walk with WASD, drag to look.
   - `tennis`: an arcade cabinet with a pixel court screen; focusing it starts the pong mini-game.
   - All of these sit in the interior along with `hobbies` (movie), `project-screen` and `sign-wall`.
 - **Content (Neon).** `hobbies.activities` (gym, hiking, tennis) with EN/ZH labels and notes, plus `stationSigns` for `skills`, `gym`, `hiking` and `tennis`. Keep notes generic until the owner gives specifics, and never invent achievements.
+
+## v3.3 additions (owner, 2026-12-01): bigger lab, NPCs, exit door
+Shown in the mockup: you enter at the front hall.
+- **Expansion (Carbon).**
+  - The interior is two halls joined by a pillared arch with a neon beam: the existing bridge hall at the back, and a new front hall (about 16 units deeper).
+  - Front hall right: **electronics bench** (`bench`) with an ESP32 board, breadboard, MPU6050, soldering stand and an oscilloscope showing a live waveform.
+  - Front hall left: **awards lounge** (`awards`) with a lit shelf of plaques, a couch, a coffee table and plants. Panel text uses the resume: President's Scholarship of Distinction (2026), AP Scholar with Distinction (2026), 3rd of 300+ teams at Raider Nationals 2023.
+  - Front centre: a reception desk, and the **exit door** in the front wall with an amber frame and an "EXIT // 出口 ▸ 屋顶" sign. Walking through it (`exit`) flashes and returns to the rooftop. Visitors spawn just inside it, facing in.
+  - Hobby corners, holo table, project screen, arcade and Signal Wall stay where they are.
+- **NPCs (Carbon + Neon).** Blocky original characters that wander between waypoints with simple limb swing:
+  - **ARIA**: a reception drone.
+  - **DR. VOLT**: a lab tech in a white coat with a cyan visor, patrolling the consoles.
+  - **COURIER-7**: crosses the halls.
+  - **PONG-BOT**: beside the arcade.
+  - **BYTE**: a robot dog that follows the visitor.
+  - A speech bubble with the name and a short line shows within about 6 units, and the nearest NPC's full EN/ZH line appears in the prompt pill. The dog only shows a bubble.
+  - Lines come from `content.npcs` (Neon). They must be short and true, and point visitors to things in the lab.
