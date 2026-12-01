@@ -1,10 +1,14 @@
 import type { Floor, SfxEngine, SfxName } from '../types/portfolio'
+import { playOpeningSound } from './opening'
+import { createSceneMixer, type Scene } from './scenes'
 
 let context: AudioContext | undefined
 let master: GainNode | undefined
 let noiseBuffer: AudioBuffer | undefined
 let muted = false
 let floor: Floor | null = null
+let scene: Scene | null | undefined
+let mixScene: ReturnType<typeof createSceneMixer> | undefined
 let ambience: { tone: OscillatorNode; gain: GainNode } | undefined
 let resuming: Promise<void> | undefined
 let pendingSound: SfxName | undefined
@@ -105,13 +109,16 @@ function playSound(ctx: AudioContext, name: SfxName) {
     case 'error':
       tone(ctx, t, 0.15, 'triangle', 205, 148, 0.18)
       break
+    default:
+      playOpeningSound(ctx, master!, name)
   }
 }
 
 function updateAmbience() {
-  if (context?.state !== 'running') return
+  if (!context || context.state === 'closed') return
+  if (context.state !== 'running' && scene === undefined) return
   const t = context.currentTime
-  if (floor === 'basement' && !muted) {
+  if (scene === undefined && floor === 'basement' && !muted) {
     if (ambience) return
     const tone = context.createOscillator()
     const gain = context.createGain()
@@ -133,6 +140,13 @@ function updateAmbience() {
   }
 }
 
+function updateSoundscape() {
+  updateAmbience()
+  if (scene === undefined || !context || !master || context.state === 'closed') return
+  mixScene ??= createSceneMixer(context, master)
+  mixScene(muted ? null : scene)
+}
+
 export const sfx: SfxEngine = {
   unlock() {
     try {
@@ -150,17 +164,18 @@ export const sfx: SfxEngine = {
         master = gain
         noiseBuffer = undefined
         ambience = undefined
+        mixScene = undefined
         lastStep = -Infinity
       }
       if (context.state === 'running') {
-        updateAmbience()
+        updateSoundscape()
         return
       }
       const resumed = context.resume()
       resuming = resumed
       void resumed.then(() => {
         if (resuming !== resumed) return
-        updateAmbience()
+        updateSoundscape()
         if (pendingSound) sfx.play(pendingSound)
       }).catch(() => {}).finally(() => {
         if (resuming !== resumed) return
@@ -189,7 +204,7 @@ export const sfx: SfxEngine = {
     if (!context || !master) return
     try {
       master.gain.setTargetAtTime(value ? 0 : 0.52, context.currentTime, 0.01)
-      updateAmbience()
+      updateSoundscape()
     } catch {
       // Preserve mute state even if Web Audio is unavailable.
     }
@@ -200,6 +215,16 @@ export const sfx: SfxEngine = {
       updateAmbience()
     } catch {
       // Preserve the floor state even if Web Audio is unavailable.
+    }
+  },
+  setScene(value) {
+    if (value !== 'station' && value !== 'flight' && value !== 'lab' && value !== null) return
+    // The first scene call opts into v4. An explicit null keeps every bed off.
+    scene = value
+    try {
+      updateSoundscape()
+    } catch {
+      // Preserve scene intent even if Web Audio is unavailable.
     }
   },
 }

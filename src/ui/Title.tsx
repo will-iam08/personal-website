@@ -2,11 +2,13 @@ import { useEffect, useRef } from 'react'
 import { content } from '@/content'
 import { useAppStore } from '@/state'
 import { play, useS, useX } from './hooks'
+import { X } from './strings'
 
 /** Neon-noir title: glitch logo with mouse parallax, chamfered menu. Animates out on 'entering', in on 'leaving'→'title'. */
 export function TitleScreen({ phase }: { phase: 'idle' | 'out' | 'in' }) {
   const s = useS()
   const x = useX()
+  const locale = useAppStore((st) => st.locale)
   const setScreen = useAppStore((st) => st.setScreen)
   const openBook = useAppStore((st) => st.openBook)
   const openModal = useAppStore((st) => st.openModal)
@@ -46,11 +48,12 @@ export function TitleScreen({ phase }: { phase: 'idle' | 'out' | 'in' }) {
 
   return (
     <div className="nn-title" data-phase={phase === 'idle' ? undefined : phase}>
+      <p className="nn-status-line">{x('station')}</p>
       <h1 ref={logoRef} className="nn-logo">{name.toUpperCase()}</h1>
       <p className="nn-sub">{lead}{rest !== null && <><b>@</b>{rest}</>}</p>
       <nav className="nn-menu" aria-label="Menu">
         <button className="nn-btn nn-btn--main" onClick={() => { play('click'); setScreen('entering') }}>
-          {s('title.play')}<small>{x('walk')}</small>
+          {x('callShuttle')}<small>{locale === 'zh' ? X.callShuttle.en : X.callShuttle.zh}</small>
         </button>
         <button className="nn-btn" onClick={() => { play('book-open'); setChapter('00'); openBook('00') }}>
           {s('title.book')}<small>{x('fast')}</small>

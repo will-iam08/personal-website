@@ -3,6 +3,7 @@ import { sfx } from '@/audio'
 import { requestWorldTeleport, useAppStore } from '@/state'
 import type { StationId } from '@/types/portfolio'
 import { Boot } from './Boot'
+import { Boarding } from './Boarding'
 import { Book } from './Book'
 import { Egg } from './Egg'
 import { Hud } from './Hud'
@@ -74,7 +75,7 @@ export const UIRoot: React.FC = () => {
       const el = e.target as HTMLElement | null
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
       const st = useAppStore.getState()
-      if ((e.key === 'Escape' || e.key === ' ') && (st.screen === 'entering' || st.screen === 'leaving')) {
+      if ((e.key === 'Escape' || e.key === ' ') && (st.screen === 'entering' || st.screen === 'leaving' || (st.screen === 'boarding' && st.boardingChoice !== null))) {
         e.preventDefault()
         st.skipTransition()
       } else if (e.key === 'Escape' && st.screen === 'play' && !st.bookOpen && st.modal === null) {
@@ -98,7 +99,7 @@ export const UIRoot: React.FC = () => {
       const id = window.setTimeout(() => setOutShown(false), 650)
       return () => window.clearTimeout(id)
     }
-    if (screen === 'entering') setBootDone(false) // boot text runs once the fly-in lands
+    if (screen === 'entering' || screen === 'boarding') setBootDone(false) // boot text runs once the flight lands
     return undefined
   }, [screen])
 
@@ -106,7 +107,7 @@ export const UIRoot: React.FC = () => {
   const [bootActive, setBootActive] = useState(false)
   const lastScreen = useRef(screen)
   useEffect(() => {
-    if (screen === 'play' && lastScreen.current === 'entering' && !bootDone) setBootActive(true)
+    if (screen === 'play' && (lastScreen.current === 'entering' || lastScreen.current === 'boarding') && !bootDone) setBootActive(true)
     else if (screen === 'play') setBootDone(true)
     lastScreen.current = screen
   }, [screen, bootDone])
@@ -122,7 +123,9 @@ export const UIRoot: React.FC = () => {
 
   const showTitle = screen === 'title' || (screen === 'entering' && outShown)
   const titlePhase = screen === 'entering' ? 'out' : prev.current === 'leaving' ? 'in' : 'idle'
-  const inTransition = screen === 'entering' || screen === 'leaving'
+  const choice = useAppStore((st) => st.boardingChoice)
+  // SKIP is available during flights, but not while the researcher's question waits for an answer
+  const inTransition = screen === 'entering' || screen === 'leaving' || (screen === 'boarding' && choice !== null)
   const showHud = (screen === 'play' && bootDone) || screen === 'leaving'
 
   return (
@@ -136,6 +139,7 @@ export const UIRoot: React.FC = () => {
         </button>
       )}
       {bootActive && screen === 'play' && !bootDone && <Boot onDone={() => { setBootDone(true); setBootActive(false) }} />}
+      {screen === 'boarding' && <Boarding />}
       {showHud && <Hud leaving={screen === 'leaving'} />}
       {screen === 'play' && <InfoPanel />}
       {bookOpen && <Book />}

@@ -26,7 +26,12 @@ export const X = {
   shipped: { en: 'status: shipped', zh: '状态：已上线' },
   wip: { en: 'status: in progress', zh: '状态：进行中' },
   find: { en: 'find me', zh: '联系方式' },
-  backTitle: { en: '◂ BACK TO TITLE', zh: '◂ 返回标题' },
+  backTitle: { en: '◂ BACK TO STATION', zh: '◂ 返回站台' },
+  station: { en: '> SKYLINE STATION 7 // 天际线 7 号站', zh: '> 天际线 7 号站 // SKYLINE STATION 7' },
+  callShuttle: { en: 'CALL THE LAB SHUTTLE', zh: '呼叫穿梭机' },
+  dlgWho: { en: 'DR. R. VOLT // W.LI LAB', zh: 'DR. R. VOLT // W.LI LAB' },
+  dlgYes: { en: 'YES, BOARD', zh: '上船' },
+  dlgNo: { en: 'NOT NOW', zh: '不了' },
   replay: { en: 'REPLAY INTRO', zh: '重播开场' },
   skip: { en: 'SKIP ▸', zh: '跳过 ▸' },
   walk: { en: 'walk', zh: '漫游' },
@@ -61,6 +66,8 @@ export const X = {
   backVerb: { en: 'back · walk away', zh: '返回 · 移动离开' },
   infoBench: { en: 'ELECTRONICS BENCH // 电子工作台', zh: '电子工作台 // BENCH' },
   infoAwards: { en: 'AWARDS // 奖项', zh: '奖项 // AWARDS' },
+  dlgAsk: { en: 'Heading to the W.Li Lab? There is a seat for you. Hop on.', zh: '要去 W.Li 实验室吗？还有空位，上船吧。' },
+  dlgBye: { en: 'No problem. Call us anytime from the platform.', zh: '没关系，随时在站台呼叫我们。' },
   tapShort: { en: 'TAP', zh: '点击' },
 } satisfies Record<string, LocalizedText>
 
