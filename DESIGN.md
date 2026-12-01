@@ -165,7 +165,7 @@ Shown in the mockup: you enter at the front hall.
 - **Expansion (Carbon).**
   - The interior is two halls joined by a pillared arch with a neon beam: the existing bridge hall at the back, and a new front hall (about 16 units deeper).
   - Front hall right: **electronics bench** (`bench`) with an ESP32 board, breadboard, MPU6050, soldering stand and an oscilloscope showing a live waveform.
-  - Front hall left: **awards lounge** (`awards`) with a lit shelf of plaques, a couch, a coffee table and plants. Panel text uses the resume: President's Scholarship of Distinction (2026), AP Scholar with Distinction (2026), 3rd of 300+ teams at Raider Nationals 2023.
+  - Front hall left: **awards lounge** (`awards`) with a lit shelf of plaques, a couch, a coffee table and plants. Panel text uses the resume: President's Scholarship of Distinction (2026), AP Scholar with Distinction (2026), 3rd of 300+ teams at Raider Nationals 2023 (key team member).
   - Front centre: a reception desk, and the **exit door** in the front wall with an amber frame and an "EXIT // 出口 ▸ 屋顶" sign. Walking through it (`exit`) flashes and returns to the rooftop. Visitors spawn just inside it, facing in.
   - Hobby corners, holo table, project screen, arcade and Signal Wall stay where they are.
 - **NPCs (Carbon + Neon).** Blocky original characters that wander between waypoints with simple limb swing:

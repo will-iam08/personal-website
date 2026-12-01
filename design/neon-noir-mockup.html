@@ -591,7 +591,7 @@ const PANELS={
  hike:()=>'<h4>HOBBIES // 爬山</h4><p>Hiking and climbing trails. The best debugging happens on the way up.</p><p class="k2">summit log to come</p>',
  tennis:()=>'<h4>HOBBIES // 网球</h4><p>Tennis. Rally against the lab AI: move the mouse over the court.</p><canvas id="pongc" width="160" height="100"></canvas><p class="k2" id="pongs">YOU 0 · LAB 0</p>',
  bench:()=>'<h4>ELECTRONICS BENCH // 电子工作台</h4><p>ESP32 dev board, breadboard and an MPU6050 on the scope: the same stack behind MotionTrack and the Stealth Bike OLED.</p><ul><li>ESP32 · ESP8266 · Arduino</li><li>MPU6050 · SSD1309 OLED · I2C / software I2C</li><li>soldering · Fusion 360 · AutoCAD</li></ul>',
- awards:()=>'<h4>AWARDS // 奖项</h4><ul><li>UWaterloo President&#39;s Scholarship of Distinction (2026)</li><li>AP Scholar with Distinction (2026)</li><li>3rd of 300+ teams, Raider Nationals 2023 (team lead)</li></ul>',
+ awards:()=>'<h4>AWARDS // 奖项</h4><ul><li>UWaterloo President&#39;s Scholarship of Distinction (2026)</li><li>AP Scholar with Distinction (2026)</li><li>3rd of 300+ teams, Raider Nationals 2023 (key team member)</li></ul>',
  signal:()=>'<h4>SIGNAL WALL // 留言</h4><p>Leave a short message for the wall.</p><div class="row2"><button data-a="gb">LEAVE A SIGNAL</button></div>'};
 function startPong(){const c=document.getElementById("pongc");if(!c)return;const g=c.getContext("2d");let by=50,bx=80,vx=1.6,vy=1.1,py=40,ay=40,me=0,ai=0,run=true;
  c.onpointermove=e=>{const r=c.getBoundingClientRect();py=Math.max(0,Math.min(80,(e.clientY-r.top)/r.height*100-10))};
