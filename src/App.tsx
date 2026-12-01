@@ -3,7 +3,7 @@
  * through the shared store in src/state.
  */
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, type ReactNode } from 'react'
-import type { Floor, StationId } from '@/types/portfolio'
+import type { Floor, NpcDef, StationId } from '@/types/portfolio'
 import { selectPaused, useAppStore } from '@/state'
 import { content } from '@/content'
 import { api } from '@/api/client'
@@ -80,6 +80,7 @@ export default function App() {
   )
   const onFocusStation = useCallback((id: StationId | null) => setFocusedStation(id), [setFocusedStation])
   const onNearStation = useCallback((id: StationId | null) => useAppStore.getState().setNearStation(id), [])
+  const onNearNpc = useCallback((npc: NpcDef | null) => useAppStore.getState().setNpcLine(npc), [])
   const onReady = useCallback(() => setWorldReady(true), [setWorldReady])
   const onTransitionEnd = useCallback((to: 'play' | 'title') => {
     const cur = useAppStore.getState().screen
@@ -115,6 +116,7 @@ export default function App() {
           signs={signs}
           onFocusStation={onFocusStation}
           onNearStation={onNearStation}
+          onNearNpc={onNearNpc}
           onInteract={handleStationInteract}
           onFloorChange={onFloorChange}
           onReady={onReady}

@@ -234,6 +234,8 @@ export interface WorldProps {
   onFocusStation: (id: StationId | null) => void
   /** v3.2: player is within an anchor's radius (null when none). Drives the '[E] 查看 · name' prompt. */
   onNearStation?: (id: StationId | null) => void
+  /** v3.3: nearest talking NPC within ~6 units (null when none; never the follower dog). */
+  onNearNpc?: (npc: NpcDef | null) => void
   /** Player pressed E / clicked / tapped a station. App routes it to the right UI. */
   onInteract: (id: StationId) => void
   onFloorChange?: (floor: Floor) => void

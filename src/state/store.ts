@@ -3,7 +3,7 @@
  * only Opus changes the shape. UI (Sonnet) and World (Carbon) both use this.
  */
 import { create } from 'zustand'
-import type { ChapterId, Floor, Locale, Screen, Sign, SiteStats, StationId, ViewMode } from '@/types/portfolio'
+import type { ChapterId, Floor, Locale, NpcDef, Screen, Sign, SiteStats, StationId, ViewMode } from '@/types/portfolio'
 
 export type ModalId = 'guestbook' | 'contact' | 'resume' | 'movie' | null
 export type { Screen }
@@ -25,6 +25,8 @@ export interface AppState {
   focusedStation: StationId | null
   /** v3.2: station whose anchor the player is standing near (prompt pill). Set by the world via App. */
   nearStation: StationId | null
+  /** v3.3: nearest talking NPC (null when none, and always null for the follower dog). */
+  npcLine: NpcDef | null
   /** v3.2: index into content.projects shown on the project screens (world and UI stay in sync). */
   projectIndex: number
   floor: Floor
@@ -51,6 +53,7 @@ export interface AppState {
   closeModal: () => void
   setFocusedStation: (s: StationId | null) => void
   setNearStation: (s: StationId | null) => void
+  setNpcLine: (n: NpcDef | null) => void
   setProjectIndex: (i: number) => void
   /** Step the project screens; `count` = content.projects.length (excluding nothing). */
   stepProject: (delta: number, count: number) => void
@@ -100,6 +103,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   modal: null,
   focusedStation: null,
   nearStation: null,
+  npcLine: null,
   projectIndex: 0,
   floor: 'main',
   worldReady: false,
@@ -131,6 +135,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   closeModal: () => set({ modal: null }),
   setFocusedStation: (focusedStation) => set({ focusedStation }),
   setNearStation: (nearStation) => set({ nearStation }),
+  setNpcLine: (npcLine) => set({ npcLine }),
   setProjectIndex: (projectIndex) => set({ projectIndex }),
   stepProject: (delta, count) => set({ projectIndex: (((get().projectIndex + delta) % count) + count) % count }),
   setFloor: (floor) => set({ floor }),
