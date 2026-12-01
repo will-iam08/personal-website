@@ -392,12 +392,12 @@ export const projects: Project[] = [
       zh: 'Electrium Mobility 固件与硬件实验室',
     },
     tagline: {
-      en: 'Firmware Subteam Lead (10 members) on Electrium Mobility’s Stealth Bike (VESC & ESP32/SSD1309 OLED), plus lab sensor & sorting builds.',
-      zh: 'Electrium Mobility 10 人固件子团队负责人（Stealth Bike VESC 与 ESP32/SSD1309 OLED 验证），及智能分拣与传感器原型。',
+      en: 'Firmware Subteam Lead (10 members) on Electrium Mobility’s Stealth Bike: ESP32 + SSD1309 OLED bring-up and VESC integration, open on GitHub.',
+      zh: 'Electrium Mobility 10 人固件子团队负责人：Stealth Bike 的 ESP32 + SSD1309 OLED 点亮与 VESC 集成，代码公开在 GitHub。',
     },
     summary: {
-      en: 'Lead a 10-member firmware subteam at University of Waterloo’s Electrium Mobility for the Stealth Bike—a pedal-assist e-bike with a speed cap and brakes—coordinating prior-year code updates, VESC controller integration, and ESP32 + SSD1309 OLED bring-up. Also includes Mini Smart Factory sorting and multi-bus sensor lab prototypes.',
-      zh: '在滑铁卢大学 Electrium Mobility 担任 Stealth Bike（带限速与刹车的踏频助力电单车）10 人固件子团队负责人，统筹往年代码升级、VESC 集成与 ESP32/SSD1309 OLED 测试验证；同时收录智能分拣方案与多总线传感器实验原型。',
+      en: 'At University of Waterloo’s Electrium Mobility I lead the 10-member firmware subteam for the Stealth Bike, a pedal-assist e-bike built around an ESP32-S, a Flipsky VESC motor controller and an OLED dashboard. My first contribution to the team repo is a standalone ESP32 OLED test that got the 128×64 SSD1309 screen working, with documented settings and the open issues. This chapter also includes my Mini Smart Factory sorting plan and a multi-bus sensor lab rig.',
+      zh: '在滑铁卢大学 Electrium Mobility，我带领 10 人固件子团队开发 Stealth Bike：一辆以 ESP32-S、Flipsky VESC 电机控制器和 OLED 仪表为核心的踏频助力电单车。我在团队仓库的第一份贡献，是一个独立的 ESP32 OLED 测试程序，成功点亮 128×64 SSD1309 屏幕，并记录了测试配置和遗留问题。本章还收录了 Mini Smart Factory 分拣方案与多总线传感器实验台。',
     },
     role: {
       en: 'Firmware Subteam Lead (Electrium Mobility)',
@@ -407,15 +407,19 @@ export const projects: Project[] = [
       en: 'Sep 2026 – Present',
       zh: '2026 年 9 月 – 至今',
     },
-    stack: ['ESP32', 'ESP8266', 'Arduino', 'C++', 'VESC', 'U8g2 SSD1309', 'Software I²C', 'HuskyLens 2', 'MPU6050'],
+    stack: ['ESP32', 'Arduino', 'C++', 'U8g2', 'SSD1309 OLED', 'Software I²C', 'VESC (Flipsky)', 'HuskyLens 2', 'MPU6050'],
     highlights: [
       {
-        en: 'Lead a 10-member firmware subteam for Electrium Mobility’s Stealth Bike (pedal-assist e-bike with speed cap and brakes), coordinating prior-year updates and VESC integration.',
-        zh: '带领 Electrium Mobility 10 人固件团队推进 Stealth Bike（踏频助力、限速与刹车）往年代码升级与 VESC 集成。',
+        en: 'Lead the 10-member firmware subteam for the Stealth Bike, whose team repo plans an ESP32-S talking to a Flipsky MINI V6.7 PRO VESC over UART, with an I²C OLED, pedal-assist sensor and brake cut-off.',
+        zh: '带领 Stealth Bike 10 人固件子团队；团队仓库规划由 ESP32-S 经 UART 连接 Flipsky MINI V6.7 PRO VESC，并接入 I²C OLED、踏频传感器与刹车断电。',
       },
       {
-        en: 'Wrote a repeatable test plan to validate a 128×64 SSD1309 OLED on ESP32 over software I²C (U8g2), debugging initialization and upload issues before integration.',
-        zh: '制定 ESP32 经软件 I²C（U8g2）驱动 128×64 SSD1309 OLED 的可复现测试方案，解决初始化与烧录故障。',
+        en: 'Wrote `OLEDHello.ino`, a standalone U8g2 sketch that drove the 128×64 SSD1309 OLED over software I²C (GPIO21/22, address 0x3C) and printed HELLO on the ESP32.',
+        zh: '编写 `OLEDHello.ino`：用 U8g2 经软件 I²C（GPIO21/22，地址 0x3C）驱动 128×64 SSD1309 OLED，在 ESP32 上成功显示 HELLO。',
+      },
+      {
+        en: 'Documented the Nov 11 test session: the working settings, why the legacy battery and speedometer screen still failed, and the blank-screen and upload issues left to fix before integration.',
+        zh: '记录 11 月 11 日测试：可用配置、旧版电量与速度表界面仍无法显示的原因，以及集成前待解决的黑屏与烧录问题。',
       },
       {
         en: 'Designed a fail-safe 5-IR checkpoint sorting state machine for Mini Smart Factory (HuskyLens 2 ≥ 4/5 vote + 3 servos) routing uncertainty to an Unsure chute.',
@@ -429,14 +433,19 @@ export const projects: Project[] = [
     metrics: [
       { value: '10-Member', label: { en: 'Firmware Subteam', zh: '固件子团队规模' } },
       { value: '128×64', label: { en: 'SSD1309 · SW I²C', zh: 'SSD1309 软 I²C' } },
-      { value: 'VESC', label: { en: 'Controller Integration', zh: '电机控制器集成' } },
+      { value: 'HELLO', label: { en: 'First OLED Output', zh: 'OLED 首次点亮' } },
       { value: '5 IR + AI', label: { en: 'Fail-Safe Sorting Plan', zh: '失效安全分拣方案' } },
     ],
     links: [
       {
-        kind: 'report',
-        label: { en: 'Stealth Bike Brief (PDF)', zh: 'Stealth Bike 简报 (PDF)' },
-        href: '/projects/hardware-lab/stealth-bike-report.pdf',
+        kind: 'github',
+        label: { en: 'Stealth Bike repo', zh: 'Stealth Bike 仓库' },
+        href: 'https://github.com/Electrium-Mobility/Stealth-Bike-F26',
+      },
+      {
+        kind: 'github',
+        label: { en: 'My OLED test', zh: '我的 OLED 测试' },
+        href: 'https://github.com/Electrium-Mobility/Stealth-Bike-F26/tree/main/examples/OLEDHello',
       },
       {
         kind: 'report',
@@ -452,17 +461,17 @@ export const projects: Project[] = [
     media: [
       {
         kind: 'image',
-        src: '/projects/hardware-lab/stealth-bike-report.jpg',
+        src: '/projects/hardware-lab/stealth-bike-wiring-draft.jpg',
         alt: {
-          en: 'Stealth Bike Firmware status brief on VESC controller and cadence sensor integration',
-          zh: 'Stealth Bike 固件简报：VESC 控制器与踏频集成计划',
+          en: 'Stealth Bike electrical integration draft: battery, fuse, anti-spark switch, Flipsky VESC, hub motor, 5 V converter, ESP32-S, OLED, pedal sensor and brake cut-off',
+          zh: 'Stealth Bike 电气集成草图：电池、保险丝、防火花开关、Flipsky VESC、轮毂电机、5V 降压、ESP32-S、OLED、踏频与刹车断电',
         },
         caption: {
-          en: 'Electrium Mobility Stealth Bike — VESC & cadence firmware status brief',
-          zh: 'Electrium Mobility Stealth Bike — VESC 与踏频固件进展简报',
+          en: 'Stealth Bike electrical integration draft from the team repo (not yet approved for power-up)',
+          zh: '团队仓库中的 Stealth Bike 电气集成草图（尚未批准通电）',
         },
-        width: 1200,
-        height: 1553,
+        width: 1600,
+        height: 934,
       },
       {
         kind: 'image',
@@ -491,18 +500,6 @@ export const projects: Project[] = [
         },
         width: 1200,
         height: 1553,
-      },
-      {
-        kind: 'pdf',
-        src: '/projects/hardware-lab/stealth-bike-report.pdf',
-        alt: {
-          en: 'Downloadable Stealth Bike Firmware status report PDF',
-          zh: 'Stealth Bike 固件状态报告原版 PDF',
-        },
-        caption: {
-          en: 'Full Stealth Bike Firmware status memo (PDF)',
-          zh: 'Stealth Bike 固件进展完整备忘录（PDF）',
-        },
       },
     ],
     coverIndex: 0,
@@ -545,8 +542,8 @@ export const projects: Project[] = [
         zh: '数据驱动槽位：在 `src/content/projects.ts` 新增一项即可自动挂载终端章节并点亮新机房展台。',
       },
       {
-        en: 'Queued for deployment: Stealth Bike VESC + OLED hardware milestones, PostgreSQL adapters, and Computer Engineering lab builds.',
-        zh: '待部署方向：Stealth Bike VESC 与 OLED 实车联调、PostgreSQL 扩展及更多计算机工程实验。',
+        en: 'Queued for deployment: Stealth Bike dashboard and VESC milestones, PostgreSQL adapters, and Computer Engineering lab builds.',
+        zh: '待部署方向：Stealth Bike 仪表与 VESC 里程碑、PostgreSQL 扩展及更多计算机工程实验。',
       },
       {
         en: 'Hiring for a Winter 2027 SWE, Firmware, or Hardware Co-op? Access the Resume Locker or transmit a message at the Comms Terminal.',
