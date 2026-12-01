@@ -93,3 +93,46 @@ Cloud layer sits at **y ≈ 120–135 (opening space)**; fly above ≈ 150 for t
 ## 5. Editing in Blender (Astra)
 
 Author the shuttle path as an animated empty (`CIN_ShuttlePath`) plus camera-anchor empties and export to the JSON above; the README next to the JSONs should say how.
+
+## 6. `public/models/lab.glb` — the lab interior (Astra) — read by the world code when present
+
+If `/models/lab.glb` exists the world loads it **instead of** the procedural lab interior (main floor + atrium + mezzanine) and reads anchors, focus framing,
+colliders, spawns and NPC paths from it; if it is absent or invalid the procedural lab ships (`LabTowerAndStations.tsx` + `LabAtrium.tsx`, scale 1.7).
+The exterior tower, rooftop, station, lab pad and the basement server room stay as they are until noted below.
+
+**Space.** Metres, glTF axes (+Y up, +X right, −Z = "north" = the project-screen wall, +Z = "south" = the exit-door wall / front hall).
+The glb origin is the **centre of the main floor at floor level**: the world code places the scene root at world `(0, −80, 0)` (`LAB_Y`),
+so a point at glb `(x, y, z)` is at world `(x, y − 80, z)`. Author at final world size (no further scaling is applied).
+The current procedural lab, for reference, is x ∈ [−27, +27], z ∈ [−24, +43], ceiling 19.7 m plus a ~28 m atrium; the exit door is centred on the south wall; the skills hologram table is at `(0, 0, −5)`.
+Player eye height is 1.65 m (the lab is a real-scale hall, not the old 3× scaled one) — **but** until the owner confirms otherwise the code keeps the existing 4.9 m lab eye height; tell Opus if you author at true human scale.
+
+**Required empties** (plain empties, any display type; position matters, rotation only where noted). Stand-point empties sit **on the floor**.
+
+| Node | Meaning |
+| --- | --- |
+| `Spawn_Entry` | where the visitor appears when walking in from the rooftop door; the empty's **−Z axis is the facing direction** |
+| `Spawn_Elevator` | where the visitor appears when coming back up from the server room (−Z = facing) |
+| `Spawn_ExitDoor` **(opt.)** | centre of the exit-door sill; walking within ~1.5 m triggers the `exit` station (code falls back to `Station_exit`) |
+| `Station_<id>` | stand point of a station. −Z axis points at the object. Optional custom property `radius` (default 4.4 m) = distance at which the `[E]` prompt appears |
+| `Focus_<id>` | auto-focus camera **eye** for that station (required for the nine auto-focus stations below, optional for the rest) |
+| `FocusLook_<id>` | auto-focus camera **look-at** target for that station (same rule) |
+| `Holo_Center` **(opt.)** | centre of the skills hologram: the orbiting skill labels and the project-screen light column are anchored here (default = above `Station_skills`) |
+| `Light_<n>` **(opt.)** | the code adds a point light here for the animated parts (custom properties `color` hex string, `intensity`, `distance`); baked lighting needs none |
+| `NPC_<id>_<n>` **(opt.)** | patrol waypoints in order n = 1..k for NPC ids `aria`, `dr-volt`, `courier-7`, `pong-bot`, `byte` (byte only needs `_1`, he follows the visitor) |
+
+**Exact station ids** (case-sensitive; the same ids as `StationId` in `src/types/portfolio.ts`):
+auto-focus (need `Station_`, `Focus_`, `FocusLook_`): `project-screen`, `skills`, `hobbies`, `gym`, `hiking`, `tennis`, `sign-wall`, `bench`, `awards`.
+direct action (need `Station_`, `Focus_`/`FocusLook_` optional): `lectern` (reception lab terminal), `resume-chest` (resume locker), `contact-desk` (comms terminal), `trapdoor` (the elevator down to the server room), `exit` (the exit door).
+Clicking/tapping a station raycasts a hidden proxy placed at `FocusLook_<id>` (radius 2.2 m), so put `FocusLook_` on the visible object.
+
+**Colliders.** Boxes only. Make them cube meshes (or empties with `empty_display_type = CUBE` and scale = half extents) named `COL_<anything>`; the code reads the world AABB of each and **hides** the node (never rendered).
+`COL_Bounds` is special: one box = the walkable hall rectangle (the player's centre cannot leave its x/z extent). Cover every table, desk, hologram plinth, pillar, console, couch, plant and the elevator housing with a `COL_*` box. Colliders are tested against the player's 0.55 m radius between y = floor + 0.15 and floor + 4.2.
+
+**Screens.** Flat quads named `Screen_<id>` with a full 0..1 UV. Supported replacements right now: `Screen_project-screen` → the live project showcase canvas (cover image, title, Chinese name, metric, stack),
+`Screen_viewport_L`, `Screen_viewport_R` → the night-city viewport texture. Any other `Screen_*` keeps its baked material (the live scope / pong / guestbook textures stay on the procedural lab until a follow-up says otherwise).
+Do not bake the project screen's content — it changes.
+
+**Server room (optional, same file).** Floor at glb y = −60 (world `BASEMENT_Y = −140`). If present: `Spawn_Basement`, `Station_bay_<n>` + `Focus_bay_<n>` + `FocusLook_bay_<n>` for n = 1..6 (assigned in order to the content's bay projects), `Station_tunnel`, `Station_trapdoor_basement`,
+and `COL_*` boxes at that height (they are picked by y). Until this lands the basement stays procedural.
+
+**Budget.** lab.glb ≤ ~1.5 MB uncompressed; textures ≤ 1024 px; no Draco/meshopt (ask Opus first); baked lighting should read correctly with the existing ACES tone mapping, bloom (threshold 1.0 outdoors, 1.5 indoors) and no real-time lights beyond `Light_<n>`.
