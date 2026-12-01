@@ -29,30 +29,61 @@ interface CacheRow {
   retry_after: number | null
 }
 
-async function github(path: string) {
-  return fetch(`${GITHUB}${path}`, { headers, signal: AbortSignal.timeout(2500) })
+async function github(path: string, token?: string) {
+  return fetch(`${GITHUB}${path}`, {
+    headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers,
+    redirect: token ? 'manual' : 'follow',
+    signal: AbortSignal.timeout(2500),
+  })
 }
 
-async function refresh(db: D1Database, user: string, now: number, previous: RepoWithRelease[]) {
+function githubRetryAt(response: Response) {
+  const retrySeconds = Number(response.headers.get('Retry-After'))
+  const retryAt = Date.now() + retrySeconds * 1000
+  const resetAt = Number(response.headers.get('X-RateLimit-Reset')) * 1000
+  return Math.max(
+    retrySeconds > 0 && Number.isSafeInteger(retryAt) ? retryAt : 0,
+    response.headers.get('X-RateLimit-Remaining') === '0' && Number.isSafeInteger(resetAt) ? resetAt : 0,
+  )
+}
+
+async function refresh(db: D1Database, user: string, now: number, previous: RepoWithRelease[], token?: string) {
   // Claim the refresh before leaving D1 so simultaneous requests share one GitHub refresh.
+  const leaseUntil = now + RETRY_MS
   const claimed = await db.prepare(`
     INSERT INTO github_cache (github_user, retry_after) VALUES (?, ?)
     ON CONFLICT (github_user) DO UPDATE SET retry_after = excluded.retry_after
     WHERE github_cache.retry_after <= ?
     RETURNING github_user
-  `).bind(user, now + RETRY_MS, now).first<string>('github_user')
+  `).bind(user, leaseUntil, now).first<string>('github_user')
   if (!claimed) return null
 
   const owner = encodeURIComponent(user)
   const all: GitHubRepo[] = []
   for (let page = 1; page <= 3; page++) {
-    const response = await github(`/users/${owner}/repos?type=owner&per_page=100&page=${page}`)
-    if (!response.ok) throw new Error('GitHub repositories unavailable')
-    const batch = await response.json<GitHubRepo[]>()
+    const response = await github(`/users/${owner}/repos?type=owner&per_page=100&page=${page}`, token).catch(() => null)
+    if (!response) {
+      console.warn('GitHub stats repository request failed before response')
+      return null
+    }
+    if (!response.ok) {
+      const retryAt = response.status === 403 || response.status === 429 ? githubRetryAt(response) : 0
+      console.warn('GitHub stats repository request failed', { status: response.status, rateLimited: response.status === 429 || retryAt > 0 })
+      void response.body?.cancel().catch(() => {})
+      if (retryAt > leaseUntil) {
+        await db.prepare('UPDATE github_cache SET retry_after = ? WHERE github_user = ? AND retry_after = ?')
+          .bind(retryAt, user, leaseUntil).run()
+      }
+      return null
+    }
+    const batch = await response.json<GitHubRepo[]>().catch(() => null)
     if (!Array.isArray(batch) || batch.some((repo) =>
       !repo || typeof repo.name !== 'string' || typeof repo.html_url !== 'string' ||
       !Number.isSafeInteger(repo.stargazers_count) || repo.stargazers_count < 0
-    )) throw new Error('Invalid GitHub repository response')
+    )) {
+      console.warn('GitHub stats repository response was invalid')
+      return null
+    }
     all.push(...batch)
     if (batch.length < 100) break
   }
@@ -71,7 +102,7 @@ async function refresh(db: D1Database, user: string, now: number, previous: Repo
   const oldReleases = new Map(previous.map((repo) => [repo.name, repo.latestRelease]))
   await Promise.all(repos.slice(0, RELEASE_LIMIT).map(async (repo) => {
     try {
-      const response = await github(`/repos/${owner}/${encodeURIComponent(repo.name)}/releases/latest`)
+      const response = await github(`/repos/${owner}/${encodeURIComponent(repo.name)}/releases/latest`, token)
       if (response.status === 404) return
       if (!response.ok) throw new Error('GitHub release unavailable')
       const release = await response.json<{ tag_name?: unknown; html_url?: unknown }>()
@@ -104,7 +135,10 @@ export const onRequest = route({
     let repos = row.repos_json ? JSON.parse(row.repos_json) as RepoWithRelease[] : null
     let refreshedAt = row.refreshed_at
     if (now >= (row.retry_after ?? 0)) {
-      const update = refresh(env.DB, githubUser, now, repos ?? []).catch(() => null)
+      const update = refresh(env.DB, githubUser, now, repos ?? [], env.GITHUB_TOKEN).catch(() => {
+        console.warn('GitHub stats cache refresh failed')
+        return null
+      })
       if (repos) {
         waitUntil(update)
       } else {

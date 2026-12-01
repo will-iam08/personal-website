@@ -4,6 +4,7 @@ import type { ApiMessage } from '../src/api/messages'
 interface Env {
   DB: D1Database
   GITHUB_USER?: string
+  GITHUB_TOKEN?: string
 }
 
 type Handler = PagesFunction<Env>
