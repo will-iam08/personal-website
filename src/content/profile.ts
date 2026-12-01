@@ -1,80 +1,73 @@
 /**
  * Owner profile & Chapter 00 ("Overview & Character Stats") content.
- * OWNED BY NEON — edit placeholders below to customize personal links & resume.
+ * OWNED BY NEON — sourced from William Li's technical resume (no phone number in public source).
  */
 import type { Profile } from '@/types/portfolio'
-
-/* ── Quick 1-line owner placeholders (replace anytime) ───────────────────── */
-const OWNER_CHINESE_NAME = '李同学（William Li）' // TODO: replace with your Chinese name
-const OWNER_LINKEDIN_URL = 'https://www.linkedin.com/in/william-li-placeholder' // TODO: replace with your LinkedIn URL
-const OWNER_EMAIL = 'william.li@example.com' // TODO: replace with your email address
-const OWNER_RESUME_PDF = '/projects/resume/William_Li_Resume.pdf' // TODO: drop your final PDF into public/projects/resume/
-/* ────────────────────────────────────────────────────────────────────────── */
 
 export const profile: Profile = {
   name: {
     en: 'William Li',
-    zh: OWNER_CHINESE_NAME,
+    zh: '李南东',
   },
   school: {
     en: 'University of Waterloo',
-    zh: '滑铁卢大学（University of Waterloo）',
+    zh: '滑铁卢大学',
   },
   program: {
-    en: 'Electrical & Computer Engineering (ECE)',
-    zh: '电子与计算机工程（ECE）',
+    en: 'Bachelor of Applied Science in Computer Engineering, Co-op (Sep 2026 – Apr 2031 expected)',
+    zh: '计算机工程应用科学学士（Co-op，2026 年 9 月 – 2031 年 4 月预计）',
   },
   headline: {
-    en: 'SWE & Embedded Systems Builder · Seeking Co-op Opportunities',
-    zh: '全栈软件与嵌入式系统工程师 · 寻找 Co-op 实习机会',
+    en: 'Computer Engineering (Co-op) · Seeking SWE, Firmware & Hardware Co-op',
+    zh: '计算机工程（Co-op）· 寻找软件工程、固件与硬件 Co-op 实习机会',
   },
   bio: {
-    en: 'Electrical & Computer Engineering student at the University of Waterloo who builds end-to-end systems from bare-metal ESP32 firmware and sensor PCBs to offline-first web apps, iOS BLE companions, and browser AI tools. I care about deterministic engineering, verifiable test coverage, and crisp user experiences.',
-    zh: '滑铁卢大学 ECE 在读，专注端到端软硬件全栈工程——从 ESP32 裸机固件、传感器电路与状态机控制，到零依赖离线 PWA、iOS 蓝牙伴侣应用及浏览器 AI 学习助教。崇尚可验证的测试覆盖、可靠降级架构与流畅直观的交互体验。',
+    en: "Computer Engineering Co-op student at the University of Waterloo (President's Scholarship of Distinction 2026; AP Scholar with Distinction 2026). I build reliable end-to-end systems—from ESP32 wearable firmware and Electrium Mobility e-bike VESC/OLED bring-up to offline-capable PWAs, Supabase/PostgreSQL cloud sync, and dependency-free Java REST APIs backed by automated test suites.",
+    zh: '滑铁卢大学计算机工程（Co-op）在读，获 2026 年滑铁卢大学校长荣誉奖学金（President’s Scholarship of Distinction）及 AP 杰出学者奖（AP Scholar with Distinction）。专注可靠的全栈与嵌入式工程实践：涵盖 ESP32 穿戴固件、Electrium Mobility 电助力车固件子团队带领与 VESC/OLED 联调，以及离线优先 PWA、Supabase/PostgreSQL 云同步与零依赖 Java REST API。',
   },
   location: {
-    en: 'Waterloo, ON · Canada',
-    zh: '加拿大安大略省 · 滑铁卢',
+    en: 'Waterloo, Ontario, Canada',
+    zh: '加拿大安大略省滑铁卢',
   },
   githubUser: 'will-iam08',
   githubUrl: 'https://github.com/will-iam08',
-  linkedinUrl: OWNER_LINKEDIN_URL,
-  email: OWNER_EMAIL,
-  resumePdf: OWNER_RESUME_PDF,
+  linkedinUrl: 'https://www.linkedin.com/in/williamli316',
+  email: 'w624li@uwaterloo.ca',
+  resumePdf: '/projects/resume/William_Li_Resume.pdf',
   skills: [
     {
-      label: { en: 'Embedded & Hardware', zh: '嵌入式与硬件' },
-      items: ['ESP32 / ESP8266', 'C / C++17', 'MPU6050 IMU', 'BLE GATT', 'I²C / SoftWire', 'SSD1306 / SSD1309 OLED', 'VESC FOC', 'HuskyLens 2'],
+      label: { en: 'Languages', zh: '编程语言' },
+      items: ['Java', 'JavaScript', 'C++', 'Python'],
     },
     {
-      label: { en: 'Frontend & Mobile', zh: '前端与移动端' },
-      items: ['TypeScript', 'React 19', 'SwiftUI (iOS)', 'Tailwind CSS', 'Three.js / R3F', 'Chrome & Firefox MV3', 'Offline PWA / Service Worker'],
+      label: { en: 'Frameworks and Tools', zh: '框架与工具' },
+      items: ['React', 'Node.js', 'Express', 'PWAs', 'REST APIs', 'Git', 'GitHub Actions', 'Playwright'],
     },
     {
-      label: { en: 'Backend & Edge', zh: '后端与边缘计算' },
-      items: ['Node.js / Express 5', 'Java 21', 'SQLite / Turso libSQL', 'Cloudflare Workers & D1', 'Supabase RLS', 'REST APIs'],
+      label: { en: 'Databases', zh: '数据库' },
+      items: ['PostgreSQL', 'Supabase', 'SQLite'],
     },
     {
-      label: { en: 'Testing & Delivery', zh: '测试与工程交付' },
-      items: ['Playwright E2E', 'Node Test Runner', 'C++ Host Simulations', 'GitHub Actions CI/CD', 'Vite', 'Fusion CAD'],
+      label: { en: 'Hardware and Design', zh: '硬件与设计' },
+      items: ['ESP32', 'ESP8266', 'Arduino', 'MPU6050', 'I2C', 'Soldering', 'Fusion 360', 'AutoCAD', 'Adobe Illustrator'],
     },
   ],
   stats: [
     {
-      value: '4',
-      label: { en: 'End-to-End Shipped Builds', zh: '完整落地项目集群' },
+      value: '320+ / 120+',
+      label: { en: 'Unit & Playwright E2E Tests', zh: '单元与 Playwright E2E 测试' },
     },
     {
-      value: '220+',
-      label: { en: 'Automated Tests Passing', zh: '自动化测试用例' },
+      value: '10-Member',
+      label: { en: 'Firmware Subteam Lead', zh: '固件子团队负责人' },
     },
     {
-      value: '0 Deps',
-      label: { en: 'Live PWA Runtime Footprint', zh: '线上 PWA 零运行时依赖' },
+      value: '90–100%',
+      label: { en: 'Wearable Rep Detection', zh: '穿戴设备动作识别率' },
     },
     {
-      value: 'HW → Cloud',
-      label: { en: 'Firmware, iOS, Web & Edge', zh: '固件·移动端·前端·云全栈' },
+      value: '400+',
+      label: { en: 'Math Competition Participants', zh: '组织数学竞赛参赛人数' },
     },
   ],
 }

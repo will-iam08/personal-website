@@ -1,6 +1,6 @@
 /**
  * Portfolio chapters 01–05 (data-driven).
- * OWNED BY NEON.
+ * OWNED BY NEON — facts verified against William Li's technical resume and project repositories.
  *
  * To add a future project:
  *   1. Drop optimized media into `public/projects/<slug>/`.
@@ -10,58 +10,58 @@
 import type { Project } from '@/types/portfolio'
 
 export const projects: Project[] = [
-  /* ───────────────────────── Chapter 01: Motion Track ───────────────────────── */
+  /* ───────────────────────── Chapter 01: MotionTrack ───────────────────────── */
   {
     id: 'motion-track',
     chapter: '01',
     tabColor: '#0f766e',
     shortTitle: {
-      en: 'Motion Track',
+      en: 'MotionTrack',
       zh: '康复穿戴系统',
     },
     title: {
-      en: 'Motion Track — Clinical Rehab Wearable & Portal',
-      zh: 'Motion Track — 临床康复穿戴与全栈追踪系统',
+      en: 'MotionTrack — Forearm Exercise Wearable & Clinical Portal',
+      zh: 'MotionTrack — 前臂康复穿戴与临床追踪平台',
     },
     tagline: {
-      en: 'ESP32 forearm IMU wearable, SwiftUI BLE/PPG iPhone companion, and React 19 clinical dashboard built for UWaterloo ECE 198 & CCCARE.',
-      zh: '面向滑铁卢大学 ECE 198 与 CCCARE 的端到端康复系统：ESP32 前臂穿戴 + SwiftUI 蓝牙/摄像头心率 iOS 端 + React 19 临床看板。',
+      en: 'ESP32 + MPU6050 forearm wearable firmware (90–100% rep detection) and React/Express/SQLite clinical portals built by a 4-member team.',
+      zh: '4 人团队打造的老年康复追踪系统：负责 ESP32 + MPU6050 穿戴固件（测试识别率 90–100%）与 React/Express/SQLite 三端临床门户。',
     },
     summary: {
-      en: 'Built to help clinicians supervise 10–30 older-adult exercise participants in clinic and at home. An ESP32 + MPU6050 forearm wearable runs an on-device rep-counting state machine with an SSD1306 OLED readout, streams live progress over BLE to a SwiftUI iPhone app with fingertip camera PPG pulse estimation and offline retry sync, and feeds a 3-role React 19 / Express 5 / SQLite & Turso clinical review platform.',
-      zh: '为解决 CCCARE 康复教练同时监管 10–30 名老年学员动作达标率与居家随访难题而打造。前臂穿戴端由 ESP32 + MPU6050 在板级实时运行动作状态机与 OLED 计数显示；SwiftUI iOS 端通过 BLE 同步计数、利用手机摄像头 PPG 估算运动前后心率并支持离线幂等补传；临床端基于 React 19 + Express 5 + SQLite/Turso 提供患者、医生与管理员三视角闭环管理。',
+      en: 'Built by a 4-member team for older adults’ exercise programs. I programmed the ESP32 firmware and helped wire the MPU6050 forearm wearable—implementing per-exercise rep rules with timing and symmetry checks that keep counting on-device even when Bluetooth drops—and built the React + Express + SQLite dashboard with patient, doctor, and admin portals.',
+      zh: '由 4 人团队面向老年康复训练项目联合打造。我负责编写 ESP32 固件并参与前臂 MPU6050 穿戴设备接线，为弯举、推举与划船设计了带时序与对称性校验的计数规则，在蓝牙断连时仍可在设备端持续计数；同时开发了基于 React + Express + SQLite 的患者、医生与管理员三端临床看板。',
     },
     role: {
-      en: 'Embedded, Mobile & Full-Stack Engineer (UWaterloo ECE 198 · Group 65)',
-      zh: '嵌入式、移动端与全栈工程师（UWaterloo ECE 198 · 第 65 组）',
+      en: 'ESP32 Firmware & Full-Stack Dashboard Developer (4-Member Team)',
+      zh: 'ESP32 固件与全栈看板开发（4 人团队）',
     },
     period: {
-      en: 'Fall 2026',
-      zh: '2026 年秋季',
+      en: 'Oct 2026 – Nov 2026',
+      zh: '2026 年 10 月 – 2026 年 11 月',
     },
-    stack: ['ESP32', 'MPU6050 IMU', 'SSD1306 OLED', 'BLE GATT', 'SwiftUI', 'Camera PPG', 'React 19', 'Express 5', 'SQLite / Turso', 'C++17'],
+    stack: ['ESP32', 'MPU6050', 'SSD1306 OLED', 'BLE', 'React', 'Express', 'SQLite', 'C++'],
     highlights: [
       {
-        en: 'Engineered on-device C++ tilt & wrist rep counters for biceps curls, shoulder presses, and back rows: 10,000/10,000 accuracy in standard curl simulation, 3,998/4,000 under noise stress, and 0 false positives across 1,400 partial-lift/tremor rejection trials.',
-        zh: '在 ESP32 端实现弯举、推举与划船三类动作 C++ 状态机：标准弯举仿真 10,000/10,000 零误差、高噪声压测 3,998/4,000，1,400 组半程/抖动误触测试零误报。',
+        en: 'Programmed the ESP32 firmware and helped wire the MPU6050 forearm wearable for older adults’ exercise programs, counting biceps curls, shoulder presses, and back rows with 90–100% rep detection in testing.',
+        zh: '编写 ESP32 固件并参与前臂穿戴设备硬件接线，基于 MPU6050 识别弯举、推举与划船三类动作，在测试中达到 90–100% 重复次数识别率。',
       },
       {
-        en: 'Built SwiftUI companion app featuring BLE GATT live rep mirroring, dual-lens fingertip camera PPG heart-rate checkpoints (before & after sets), and an idempotent offline sync queue (`client_id`) that prevents duplicate uploads.',
-        zh: '开发 SwiftUI iPhone 伴侣应用，集成 BLE GATT 实时计数镜像、前后置镜头指尖 PPG 脉搏测算，以及基于 `client_id` 的离线幂等同步队列，断网不丢数据且重试不重复记账。',
+        en: 'Wrote per-exercise rep rules with timing and symmetry checks that reject shallow lifts and rushed returns, while keeping rep counting running locally on-device whenever Bluetooth disconnects.',
+        zh: '针对不同动作编写带时长与往返对称性校验的计数规则，有效过滤半程抬举与过快回落，并保证蓝牙断连时设备端继续本地计数不丢进度。',
       },
       {
-        en: 'Shipped Patient (`/`), Doctor (`/doctor`), and Admin (`/admin`) web portals plus an interactive no-hardware wrist simulator backed by 179+ passing automated tests (68 backend, 84 frontend, 27 C++ host tests, and Swift packet/PPG suites).',
-        zh: '交付患者/医生/管理员三端临床 Web 门户及免硬件交互式传感器仿真器，覆盖 179+ 自动化测试（68 后端、84 前端、27 固件宿主机仿真及 Swift 蓝牙/心率校验）。',
+        en: 'Built the React and Express clinical dashboard backed by SQLite with Patient, Doctor, and Admin portals where clinicians configure care-plan rep targets and review completed workouts.',
+        zh: '基于 React、Express 与 SQLite 开发患者、医生、管理员三端临床门户，支持临床人员在康复计划中设定目标次数并复盘训练记录。',
       },
       {
-        en: 'Designed a 3D-printed "Diamond Ends" Fusion CAD forearm enclosure keeping the IMU aligned along the radius while keeping the I²C OLED glanceable mid-set.',
-        zh: '参与设计 3D 打印 "Diamond Ends" Fusion CAD 前臂外壳，在保证 IMU 轴向稳定的同时让 OLED 计数屏幕在训练中一目了然。',
+        en: 'Covered the web platform with 68 automated backend tests and 84 frontend tests across care-plan validation, role access, triage filters, and workout history.',
+        zh: '为 Web 平台建立 68 项后端测试与 84 项前端测试，覆盖权限角色、康复计划校验、分诊筛选与训练历史汇总。',
       },
     ],
     metrics: [
-      { value: '10k / 10k', label: { en: 'Simulated Curl Reps', zh: '弯举仿真准确率' } },
-      { value: '0 / 1,400', label: { en: 'False Positive Rejections', zh: '1400 次误触零误报' } },
-      { value: '179+', label: { en: 'Automated Tests Passing', zh: '跨端自动化测试' } },
+      { value: '90–100%', label: { en: 'Rep Detection in Testing', zh: '测试动作识别率' } },
+      { value: '68 + 84', label: { en: 'Backend & Frontend Tests', zh: '后端与前端测试数' } },
+      { value: '4-Member', label: { en: 'Hardware + Software Team', zh: '软硬件协作团队' } },
       { value: '3 Portals', label: { en: 'Patient · Doctor · Admin', zh: '患者·医生·管理三端' } },
     ],
     links: [
@@ -76,12 +76,12 @@ export const projects: Project[] = [
         kind: 'image',
         src: '/projects/motion-track/wearable-hero.jpg',
         alt: {
-          en: 'Motion Track 3D-printed Diamond Ends forearm wearable CAD render with OLED rep display',
-          zh: 'Motion Track 3D 打印前臂穿戴外壳 CAD 渲染图与 OLED 实时计数显示',
+          en: 'MotionTrack team forearm wearable enclosure CAD render with OLED rep display',
+          zh: 'MotionTrack 团队前臂穿戴外壳 CAD 渲染图与 OLED 实时计数显示',
         },
         caption: {
-          en: 'Forearm wearable enclosure CAD ("Diamond Ends") with live SSD1306 OLED rep counter',
-          zh: '"Diamond Ends" 前臂穿戴外壳 CAD 设计与 SSD1306 OLED 实时计数显示',
+          en: 'Team forearm wearable enclosure concept with on-device SSD1306 OLED rep counter',
+          zh: '团队前臂穿戴外壳与板载 SSD1306 OLED 实时计数显示',
         },
         width: 1200,
         height: 600,
@@ -90,12 +90,12 @@ export const projects: Project[] = [
         kind: 'image',
         src: '/projects/motion-track/hardware-architecture.png',
         alt: {
-          en: 'Hardware wiring schematic connecting MPU6050, ESP32 DevKit V1, SSD1306 OLED, power rail, and iPhone BLE',
-          zh: '硬件电路与接线架构图：MPU6050、ESP32、SSD1306 OLED、稳压供电与 iPhone BLE',
+          en: 'Hardware wiring diagram connecting MPU6050, ESP32 DevKit V1, SSD1306 OLED, power rail, and BLE companion',
+          zh: '硬件电路与接线架构图：MPU6050、ESP32、SSD1306 OLED、供电与 BLE 伴侣端',
         },
         caption: {
-          en: 'Dual-I²C hardware architecture: ESP32 + MPU6050 (GPIO 32/33) + SSD1306 OLED (GPIO 21/22) + BLE',
-          zh: '双 I²C 硬件架构：ESP32 + MPU6050（GPIO 32/33）+ SSD1306 OLED（GPIO 21/22）+ BLE',
+          en: 'Wearable hardware architecture: ESP32 + MPU6050 + SSD1306 OLED over I²C with BLE link',
+          zh: '穿戴端硬件架构：ESP32 + MPU6050 + SSD1306 OLED（I²C 总线）与 BLE 通信',
         },
         width: 1400,
         height: 788,
@@ -104,12 +104,12 @@ export const projects: Project[] = [
         kind: 'image',
         src: '/projects/motion-track/software-architecture.png',
         alt: {
-          en: 'End-to-end software data flow from ESP32 BLE to SwiftUI iOS sync, Express 5 API, SQLite/Turso, and React 19 portals',
-          zh: '全链路软件数据流图：ESP32 BLE → SwiftUI 离线同步 → Express 5 API → SQLite/Turso → React 19 门户',
+          en: 'System software data flow from ESP32 BLE to mobile sync, Express API, SQLite, and React portals',
+          zh: '系统软件数据流图：ESP32 BLE → 移动端同步 → Express API → SQLite → React 门户',
         },
         caption: {
-          en: 'End-to-end telemetry pipeline with idempotent offline HTTPS upload & dual SQLite/Turso storage',
-          zh: '端到端数据链路：离线幂等 HTTPS 补传与 SQLite / Turso 双模式持久化',
+          en: 'End-to-end workout telemetry flow into Express API, SQLite storage, and clinical portals',
+          zh: '端到端训练数据链路：设备计数同步至 Express API、SQLite 存储与临床端看板',
         },
         width: 1400,
         height: 788,
@@ -118,12 +118,12 @@ export const projects: Project[] = [
         kind: 'image',
         src: '/projects/motion-track/mobile-pulse.jpg',
         alt: {
-          en: 'SwiftUI iPhone companion app measuring fingertip camera PPG pulse before a workout',
-          zh: 'SwiftUI iPhone 端运动前指尖摄像头 PPG 心率测量界面',
+          en: 'MotionTrack team companion mobile screen for workout pulse check-in',
+          zh: 'MotionTrack 团队移动端心率检查界面截图',
         },
         caption: {
-          en: 'iOS companion camera PPG pulse check before & after each exercise set',
-          zh: 'iOS 伴侣端摄像头 PPG 脉搏测算（运动前后心率检查点）',
+          en: 'Team companion app view for pre/post-set pulse check-ins synced to the portal',
+          zh: '团队伴侣端应用界面：运动前后脉搏记录并同步至临床看板',
         },
         width: 1000,
         height: 563,
@@ -136,8 +136,8 @@ export const projects: Project[] = [
           zh: '患者端实时训练看板：弯举计数进度与心率检查点',
         },
         caption: {
-          en: 'Patient live workout HUD with target reps and BPM status',
-          zh: '患者端实时训练 HUD 与心率达标追踪',
+          en: 'Patient portal live workout view with prescribed rep targets',
+          zh: '患者端实时训练视图与康复目标进度追踪',
         },
         width: 1280,
         height: 1180,
@@ -150,8 +150,8 @@ export const projects: Project[] = [
           zh: '医生端临床工作台：患者随访收件箱与训练完成度',
         },
         caption: {
-          en: 'Doctor console for cohort triage, care-plan rep targets, and messaging',
-          zh: '医生端随访分诊台、康复处方调整与医患消息面板',
+          en: 'Doctor portal for cohort triage, care-plan rep targets, and workout review',
+          zh: '医生端随访分诊台、康复目标设定与训练记录复盘',
         },
         width: 1280,
         height: 1180,
@@ -161,11 +161,11 @@ export const projects: Project[] = [
         src: '/projects/motion-track/motion-track-demo.mp4',
         poster: '/projects/motion-track/interactive-showcase.png',
         alt: {
-          en: '31-second Motion Track system walkthrough demo video',
-          zh: 'Motion Track 31 秒全流程系统演示视频',
+          en: '31-second MotionTrack system walkthrough demo video',
+          zh: 'MotionTrack 31 秒全流程系统演示视频',
         },
         caption: {
-          en: '31-second end-to-end walkthrough: wearable simulator, live workout, and clinical portals',
+          en: '31-second walkthrough: wrist-sensor simulator, live workout, and clinical portals',
           zh: '31 秒端到端演示：腕部传感器仿真、实时训练与医生/管理员工作台',
         },
         width: 1280,
@@ -186,49 +186,49 @@ export const projects: Project[] = [
       zh: '实习手账',
     },
     title: {
-      en: 'My Internship Notebook — Offline-First PWA & Clipper',
-      zh: 'My Internship Notebook — 零依赖离线实习手账与剪藏插件',
+      en: 'My Internship Notebook — Offline PWA, Cloud Sync & Java API',
+      zh: 'My Internship Notebook — 离线优先实习手账、云同步与 Java API',
     },
     tagline: {
-      en: 'Live zero-dependency offline-first PWA (internshipnotebook.app) + Chrome/Edge/Firefox MV3 job clipper + timed WPM/STAR mock interview coach.',
-      zh: '已上线的零运行时依赖离线优先 PWA（internshipnotebook.app），配套三大浏览器 MV3 职位剪藏插件与 WPM/STAR 模拟面试教练。',
+      en: 'Offline-capable JavaScript PWA (6 registered users, daily 150-listing feed), Supabase/PostgreSQL RLS sync, dependency-free Java REST API, and 440+ CI tests.',
+      zh: '已上线离线优先 PWA（6 位注册用户、每日 150 条岗位更新），集成 Supabase/PostgreSQL 行级安全云同步、零依赖 Java REST API 与 440+ CI 测试。',
     },
     summary: {
-      en: 'A tactile paper-notebook web app designed for Waterloo Co-op and SWE recruiting without mandatory accounts or spreadsheet chaos. Ships zero npm runtime packages to the browser, runs seamlessly offline via Service Worker and a resilient autosave queue, pairs with a cross-browser MV3 Save Jobs extension and a zero-dependency Java 21 local REST server, and includes a 62-question bank with a timed mock interview coach.',
-      zh: '专为滑铁卢 Co-op 与软件工程求职打造的纸质手账风应用，无需强制注册即可私密管理全周期投递。浏览器端实现零第三方运行时依赖，依托 Service Worker 与断点重试保存队列保障离线流畅可用；配套 Chrome/Edge/Firefox 跨浏览器 MV3 职位剪藏插件与零依赖 Java 21 本地 REST 服务，并内置 62 题岗位题库与计时模拟面试教练。',
+      en: 'Built and deployed an offline-capable JavaScript PWA (internshipnotebook.app), now used by 6 registered users, to track applications, deadlines, and interviews alongside an automated daily feed of up to 150 internship listings. Supports opt-in Supabase (PostgREST) cloud sync protected by PostgreSQL row-level security and a stale-save rejection trigger, plus a dependency-free Java REST API for local self-hosted storage.',
+      zh: '独立开发并上线离线可用的 JavaScript 实习手账 PWA（internshipnotebook.app），目前已有 6 位注册用户使用，用于管理投递、截止日期与面试准备，并每日自动聚合最多 150 条实习岗位。支持基于 Supabase（PostgREST）与 PostgreSQL 行级安全（RLS）的可选云同步及过期写入拦截触发器，同时提供零依赖 Java REST API 本地版本，方便无云端账号本地保存数据。',
     },
     role: {
       en: 'Creator & Sole Full-Stack Engineer',
       zh: '独立作者与全栈工程师',
     },
     period: {
-      en: '2026 · Live in Production',
-      zh: '2026 年 · 已上线运行',
+      en: 'Sep 2026 – Present',
+      zh: '2026 年 9 月 – 至今',
     },
-    stack: ['Vanilla ES Modules', 'PWA / Service Worker', 'Chrome / Edge / Firefox MV3', 'Java 21', 'Playwright', 'GitHub Actions', 'Supabase RLS'],
+    stack: ['Java', 'JavaScript', 'Supabase', 'PostgreSQL', 'PWA', 'Playwright', 'GitHub Actions', 'Chrome / Edge / Firefox MV3'],
     highlights: [
       {
-        en: 'Architected a single pure-JS domain & validation core shared across the static offline PWA, MV3 job clipper, and local Java 21 HTTP server (`jdk.httpserver` + atomic TSV persistence) with 0 runtime npm dependencies shipped to users.',
-        zh: '设计纯 ES Module 领域校验核心，统一驱动静态离线 PWA、跨浏览器 MV3 剪藏插件与 Java 21 本地 REST 服务（原子 TSV 存储），前端零第三方运行时包体积。',
+        en: 'Built and deployed an offline-capable JavaScript PWA with zero runtime browser dependencies, used by 6 registered users, featuring Kanban tracking, interview prep, and an automated daily feed of up to 150 internship listings.',
+        zh: '开发并上线零浏览器运行时依赖的离线优先 JavaScript PWA（现有 6 位注册用户），提供看板追踪、面试准备与每日自动更新最多 150 条实习岗位列表。',
       },
       {
-        en: 'Built a cross-browser Save Jobs MV3 extension (`Alt+Shift+S`) that extracts `schema.org/JobPosting` metadata from Greenhouse, Lever, Ashby, Workday, and LinkedIn and hands it off hash-locally without touching external servers.',
-        zh: '开发支持 Chrome/Edge/Firefox 的一键剪藏插件（`Alt+Shift+S`），自动解析 Greenhouse、Lever、Ashby、Workday、LinkedIn 职位结构化信息并通过本地 Hash 路由安全导入。',
+        en: 'Implemented sign-in and cloud sync on Supabase (PostgREST) with PostgreSQL row-level security so users can only access their own notebook, paired with a database trigger that rejects stale saves.',
+        zh: '基于 Supabase（PostgREST）与 PostgreSQL 行级安全（RLS）实现账号登录与云同步，确保用户仅能访问个人数据，并编写数据库触发器拦截并发过期覆盖。',
       },
       {
-        en: 'Engineered a Timed Mock Interview Coach with 62 role-matched questions, live speaking-pace telemetry (100–180 WPM target band), filler-word detection, STAR structure checks, and `.ics` calendar deadline exports.',
-        zh: '内置 62 题分岗位面试题库与计时模拟面试教练，实时监测语速区间（100–180 WPM）、口癖词与 STAR 结构完整度，并支持导出带双提醒的 `.ics` 截止日历。',
+        en: 'Developed a dependency-free Java REST API for the local edition so users can keep application records on their own machine without creating a cloud account, alongside a cross-browser MV3 Save Jobs extension.',
+        zh: '编写零外部依赖的 Java REST API 本地版，让用户无需云账号即可在本地持久化记录，并配套 Chrome/Edge/Firefox 跨浏览器 MV3 职位剪藏插件。',
       },
       {
-        en: 'Automated CI quality gate running 29 Node unit suites, 20 Playwright E2E specs across Desktop Chromium and iPhone 13 WebKit, Java security tests, and a daily GitHub Actions feed of US/Canada tech openings.',
-        zh: '搭建自动化 CI 门禁：每次提交均运行 29 组 Node 单元测试、20 组桌面端 Chromium + iPhone 13 WebKit Playwright 端到端测试、Java 安全测试及每日北美实习岗位抓取流水线。',
+        en: 'Gated deployments in GitHub Actions on 320+ Node.js unit tests, 120+ Playwright end-to-end tests across desktop Chromium and mobile WebKit, and Java API & security test suites.',
+        zh: '在 GitHub Actions 中设置发布门禁，每次部署均通过 320+ Node.js 单元测试、120+ 覆盖桌面 Chromium 与移动端 WebKit 的 Playwright E2E 测试及 Java API 安全测试。',
       },
     ],
     metrics: [
-      { value: '0 Deps', label: { en: 'Browser Runtime Packages', zh: '前端运行时零依赖' } },
-      { value: '49 Suites', label: { en: '29 Unit + 20 E2E Specs', zh: '29 单元 + 20 E2E 测试' } },
-      { value: '3 Browsers', label: { en: 'Chrome · Edge · Firefox MV3', zh: '三大浏览器 MV3 插件' } },
-      { value: '62 Qs', label: { en: 'Role-Matched Bank + Coach', zh: '岗位题库与模拟教练' } },
+      { value: '6 Users', label: { en: 'Registered Live Users', zh: '线上注册用户' } },
+      { value: '320+ / 120+', label: { en: 'Node Unit / E2E Tests', zh: 'Node 单元 / E2E 测试' } },
+      { value: '150 / day', label: { en: 'Automated Listings Feed', zh: '每日自动更新岗位' } },
+      { value: '0 Deps', label: { en: 'Browser PWA & Java API', zh: '前端与 Java API 零依赖' } },
     ],
     links: [
       {
@@ -256,8 +256,8 @@ export const projects: Project[] = [
           zh: 'My Internship Notebook 主视觉：手账式界面、五列看板、一键剪藏与模拟面试仪表盘',
         },
         caption: {
-          en: 'Tactile paper-notebook workspace with 5-stage CVD-safe Kanban, Workspace Builder & analytics',
-          zh: '纸质手账风工作区：色觉友好五列看板、三步工作区定制与投递洞察',
+          en: 'Offline-capable paper-notebook PWA with 5-stage Kanban, daily listings feed & interview coach',
+          zh: '离线优先纸质手账风 PWA：五列看板、每日北美岗位流与模拟面试教练',
         },
         width: 1200,
         height: 600,
@@ -272,7 +272,7 @@ export const projects: Project[] = [
         },
         caption: {
           en: '30-second product tour: 1-click clipper, Kanban pipeline, timed mock coach & daily openings',
-          zh: '30 秒核心流演示：一键职位剪藏、看板推进、模拟面试教练与每日北美岗位墙',
+          zh: '30 秒核心流演示：一键职位剪藏、看板推进、模拟面试教练与每日岗位墙',
         },
         width: 1280,
         height: 720,
@@ -293,59 +293,54 @@ export const projects: Project[] = [
     },
     title: {
       en: 'Pebble — Chrome Side-Panel AI Study Tutor',
-      zh: 'Pebble — 浏览器侧边栏 AI 学习助教与养成伙伴',
+      zh: 'Pebble — Chrome 侧边栏 AI 学习助教与养成伙伴',
     },
     tagline: {
-      en: 'Unified React 19 + TypeScript Chrome MV3 Side Panel & web tutor with multi-provider BYOK, Socratic KaTeX Q&A, FSRS-4.5 spaced repetition, and an evolving study pet.',
-      zh: '单代码库同时编译为 Chrome MV3 侧边栏插件与 Web 应用：多模型 BYOK、苏格拉底式 KaTeX 辅导、FSRS-4.5 间隔重复与四阶段学习宠物。',
+      en: 'Unified React 19 + TypeScript Chrome MV3 Side Panel & web tutor with multi-provider BYOK, KaTeX Socratic Q&A, FSRS-4.5 flashcards, and a study pet.',
+      zh: '单代码库编译为 Chrome MV3 侧边栏与 Web 应用：多模型 BYOK、KaTeX 苏格拉底辅导、FSRS-4.5 间隔重复与学习伙伴宠物。',
     },
     summary: {
-      en: 'Turns any webpage, YouTube lecture, screenshot, or course PDF into an active-recall study session right beside your reading—zero copy-pasting. A single React 19 + TypeScript + Tailwind v4 codebase targets both Chrome Manifest V3 Side Panel and standalone web, supporting Bring-Your-Own-Key inference across Gemini, OpenRouter, local Ollama, OpenAI, Claude, and a local CLI subscription bridge.',
-      zh: '把正在浏览的任意网页、YouTube 课程视频、图表截图或课件 PDF 即刻转化为身旁的互动学习空间，彻底告别反复复制粘贴。单一 React 19 + TypeScript + Tailwind v4 代码库双端编译为 Chrome MV3 侧边栏与 Web 工作台，采用纯本地 BYOK 架构直连 Gemini、OpenRouter、本地 Ollama、OpenAI、Claude 及本地 CLI 订阅桥接。',
+      en: 'An open-source study companion that turns webpages, YouTube lecture transcripts, screenshots, or course PDFs into active-recall sessions right inside the Chrome Side Panel. One React 19 + TypeScript + Tailwind v4 codebase builds both the MV3 extension (manifest v2.3.0) and a standalone web workspace, with client-side BYOK inference across Gemini, OpenRouter, OpenAI, Anthropic Claude, local Ollama, and an optional local CLI bridge.',
+      zh: '开源浏览器学习助教，将当前阅读的网页、YouTube 课程字幕、图表截图或课件 PDF 直接转化为 Chrome 侧边栏内的主动回忆练习。单一 React 19 + TypeScript + Tailwind v4 代码库双端编译为 MV3 插件（manifest v2.3.0）与 Web 工作台，支持纯本地 BYOK 直连 Gemini、OpenRouter、OpenAI、Claude、本地 Ollama 及可选本地 CLI 桥接。',
     },
     role: {
-      en: 'Creator & Lead Frontend / Extension Engineer',
-      zh: '独立作者与前端/插件架构师',
+      en: 'Creator & Frontend / Extension Developer',
+      zh: '作者与前端 / 插件开发者',
     },
     period: {
-      en: '2026 · v2.3.0 Released',
-      zh: '2026 年 · 已发布 v2.3.0',
+      en: '2026 · Open-Source Side Project',
+      zh: '2026 年 · 开源个人项目',
     },
-    stack: ['React 19', 'TypeScript', 'Chrome MV3 Side Panel', 'Tailwind v4', 'KaTeX', 'FSRS-4.5', 'BYOK Multi-LLM', 'Vite'],
+    stack: ['React 19', 'TypeScript', 'Chrome MV3 Side Panel', 'Tailwind v4', 'KaTeX', 'FSRS-4.5', 'Vite'],
     highlights: [
       {
-        en: 'Dual-target Vite build compiles one shared React 19 codebase into both a Chrome MV3 Side Panel extension (with active-tab DOM extraction, YouTube timestamped captions, tab screenshot vision, and right-click Highlight-to-Ask) and a standalone web app.',
-        zh: '基于双目标 Vite 构建管线，一套 React 19 代码同时产出 Chrome MV3 侧边栏插件（支持当前页正文与 YouTube 时间轴字幕提取、一键截屏识图、划词右键提问）与独立 Web 沙盒。',
+        en: 'Dual-target Vite build compiles one React 19 + TypeScript codebase into both a Chrome MV3 Side Panel extension (active-tab DOM extraction, YouTube captions, tab screenshots, and right-click Highlight-to-Ask) and a standalone web app.',
+        zh: '双目标 Vite 构建管线将一套 React 19 + TypeScript 代码同时编译为 Chrome MV3 侧边栏插件（支持正文与 YouTube 字幕提取、截屏识图与划词右键提问）及独立 Web 应用。',
       },
       {
-        en: 'Designed a privacy-first BYOK inference layer (`aiClient`) supporting 6+ backends—Gemini free tier, OpenRouter, 100% local Ollama/LM Studio, OpenAI, Claude native PDFs, plus an optional loopback CLI bridge (`127.0.0.1:4318`).',
-        zh: '设计隐私优先的多模型 BYOK 推理层，API Key 仅存本地浏览器，支持 Gemini、OpenRouter、完全离线 Ollama/LM Studio、OpenAI、Claude 原生 PDF 及本地 `127.0.0.1:4318` CLI 桥接。',
+        en: 'Built a client-side BYOK inference layer (`aiClient.ts`) supporting 7 provider modes: Google Gemini (native PDF), OpenRouter, OpenAI, Anthropic Claude (native PDF), local Ollama/LM Studio, an optional local CLI bridge, and a local dev proxy.',
+        zh: '实现纯浏览器端 BYOK 推理层（`aiClient.ts`），支持 7 种模型接入模式：Google Gemini（原生 PDF）、OpenRouter、OpenAI、Anthropic Claude（原生 PDF）、本地 Ollama/LM Studio、可选本地 CLI 桥接与本地开发代理。',
       },
       {
-        en: 'Implemented Socratic vs. Direct tutoring calibrated to AP/Undergrad/Grad depth, full KaTeX math rendering, AI-graded quizzes, an FSRS-4.5 spaced-repetition scheduler, and 1-click Anki MathJax TSV export.',
-        zh: '实现高中/本科/研究生分档的苏格拉底启发式辅导、完整 KaTeX 公式渲染、主观题 AI 概念批改、FSRS-4.5 间隔重复调度算法及一键 Anki MathJax 牌组导出。',
+        en: 'Implemented Socratic vs. Direct tutoring with KaTeX math rendering, AI-graded quizzes, an FSRS-4.5 spaced-repetition scheduler (`fsrs.ts`), and Anki MathJax TSV export covered by unit tests.',
+        zh: '实现苏格拉底启发式与直接讲解双模式、KaTeX 数学公式渲染、AI 测验批改、FSRS-4.5 间隔重复调度算法（`fsrs.ts`）与带单元测试覆盖的 Anki MathJax TSV 导出。',
       },
       {
-        en: 'Crafted an interactive 4-stage companion pet habitat (Seedling → Sproutling → Leafkin → Scholar) tied to Pomodoro focus sessions, daily missions, and study analytics.',
-        zh: '结合番茄钟专注计时、每日任务与 7 天学习曲线，打造四阶段进化宠物栖息地（Seedling → Sproutling → Leafkin → Scholar），提升持续复习动力。',
+        en: 'Added a 4-stage evolving companion pet habitat (Seedling → Sproutling → Leafkin → Scholar), Pomodoro timer, daily missions, and study analytics charts.',
+        zh: '集成四阶段进化学习宠物栖息地（Seedling → Sproutling → Leafkin → Scholar）、番茄钟专注计时、每日任务与学习数据图表。',
       },
     ],
     metrics: [
-      { value: '6+ LLMs', label: { en: 'Cloud BYOK + Local Ollama', zh: '云端 BYOK + 本地模型' } },
+      { value: '7 Modes', label: { en: 'Cloud BYOK + Local Ollama', zh: '云端 BYOK 与本地接入' } },
       { value: 'FSRS-4.5', label: { en: 'Spaced Repetition + Anki', zh: '间隔重复与 Anki 导出' } },
-      { value: 'v2.3.0', label: { en: 'Packaged MV3 Release', zh: '已打包发布 MV3 版本' } },
-      { value: '4 Stages', label: { en: 'Evolving Companion Pet', zh: '四阶段养成学习伙伴' } },
+      { value: 'MV3 v2.3', label: { en: 'Chrome Side Panel Build', zh: 'Chrome 侧边栏插件' } },
+      { value: '4 Stages', label: { en: 'Evolving Study Companion', zh: '四阶段养成学习伙伴' } },
     ],
     links: [
       {
         kind: 'github',
         label: { en: 'GitHub Repository', zh: '查看 GitHub 仓库' },
         href: 'https://github.com/will-iam08/Pebble-Personal-Ai-Tutor',
-      },
-      {
-        kind: 'store',
-        label: { en: 'Latest Extension Release', zh: '下载最新插件包' },
-        href: 'https://github.com/will-iam08/Pebble-Personal-Ai-Tutor/releases/latest',
       },
     ],
     media: [
@@ -357,7 +352,7 @@ export const projects: Project[] = [
           zh: 'Pebble Chrome 侧边栏主界面：结构化课程摘要、公式渲染与学习宠物',
         },
         caption: {
-          en: 'Chrome Side Panel workspace: live lecture summary, quizzes, flashcards & Pebble companion',
+          en: 'Chrome Side Panel workspace: lecture summaries, quizzes, flashcards & Pebble companion',
           zh: 'Chrome 侧边栏学习空间：摘要、测验、闪卡与 Pebble 互动宠物同屏协作',
         },
         width: 1280,
@@ -367,12 +362,12 @@ export const projects: Project[] = [
         kind: 'image',
         src: '/projects/pebble/promo-banner.png',
         alt: {
-          en: 'Pebble Personal AI Study Tutor Chrome Web Store promotional artwork',
-          zh: 'Pebble 个人 AI 学习助教 Chrome 商店宣传图',
+          en: 'Pebble Personal AI Study Tutor promotional banner artwork',
+          zh: 'Pebble 个人 AI 学习助教宣传卡片图',
         },
         caption: {
-          en: 'Chrome Web Store listing artwork for Pebble v2.3.0',
-          zh: 'Pebble v2.3.0 Chrome 应用商店宣传卡片',
+          en: 'Extension promotional tile artwork for Pebble AI Study Tutor',
+          zh: 'Pebble 个人 AI 学习助教插件宣传卡片',
         },
         width: 440,
         height: 280,
@@ -392,50 +387,54 @@ export const projects: Project[] = [
       zh: '硬件实验室',
     },
     title: {
-      en: 'Hardware & Lab Workbench — Factory, E-Bike & Sensors',
-      zh: '硬件与工程实验室 — 智能分拣线、电助力车与传感器原型',
+      en: 'Electrium Mobility & Hardware Lab Workbench',
+      zh: 'Electrium Mobility 电助力车固件与硬件实验台',
     },
     tagline: {
-      en: 'Fail-safe AI fruit sorting conveyor (Mini Smart Factory), 36V 500W Stealth Bike VESC/OLED cockpit, and multi-bus ESP32 sensor benches.',
-      zh: '涵盖失效安全 AI 水果分拣传送带（Mini Smart Factory）、36V 500W 隐形电助力车 VESC/OLED 仪表盘及多总线 ESP32 传感器实验台。',
+      en: 'Firmware Subteam Lead (10 members) on Electrium Mobility’s Stealth Bike (VESC & ESP32/SSD1309 OLED bring-up), plus Mini Smart Factory & sensor bench prototypes.',
+      zh: '滑铁卢 Electrium Mobility 10 人固件子团队负责人（负责 Stealth Bike 既有固件迭代、VESC 联调与 ESP32/SSD1309 OLED 测试验证），并收录智能分拣线与传感器原型。',
     },
     summary: {
-      en: 'A collection of hands-on ECE mechatronics and embedded firmware builds. Includes the Mini Smart Factory desktop sorting line (HuskyLens 2 AI vision, 5 IR checkpoint sensors, fail-safe Unsure chute, 3 MG996R servo sweep arms, and ILI9341 telemetry display), the Stealth Bike drivetrain & non-blocking 10 FPS SSD1309 OLED speedometer, and dual-I²C + SoftWire sensor prototypes uniting MPU6050 IMU and MAX30105 optical pulse sensing.',
-      zh: '汇集多项硬核 ECE 机电一体化与嵌入式固件实践：包括桌面级 Mini Smart Factory 失效安全 AI 质量分拣线（HuskyLens 2 端侧视觉、5 路红外传感器、3 路舵机摆臂与 ILI9341 实时仪表屏）、36V 500W Stealth Bike VESC FOC 驱动方案与 10 FPS 无阻塞 SSD1309 OLED 速度仪表盘，以及同时驱动 OLED + MAX30105 光学心率 + MPU6050 惯导的双 I²C / SoftWire 传感器原型。',
+      en: 'At University of Waterloo’s Electrium Mobility design team, I lead a 10-member firmware subteam for the Stealth Bike—a pedal-assist electric bike that adjusts motor power to the rider’s pedaling with a speed cap and brakes—coordinating prior-year code updates, VESC motor controller integration, and repeatable ESP32 + 128×64 SSD1309 OLED software-I²C validation. Also showcases lab builds including the Mini Smart Factory fail-safe sorting design and dual-I²C sensor benches.',
+      zh: '在滑铁卢大学 Electrium Mobility 工程设计队中担任 Stealth Bike（带限速与制动保护的踏频助力电动自行车）10 人固件子团队负责人，统筹往年固件升级与 VESC 电机控制器集成，并编写可复现的 ESP32 软 I²C（U8g2）128×64 SSD1309 OLED 接线配置测试方案、排查初始化与烧录故障。同时收录 Mini Smart Factory 失效安全分拣方案与多总线传感器实验原型。',
     },
     role: {
-      en: 'Embedded Systems & Control Firmware Engineer',
-      zh: '嵌入式系统与控制固件工程师',
+      en: 'Firmware Subteam Lead (Electrium Mobility) & Embedded Lab Builder',
+      zh: 'Electrium Mobility 固件子团队负责人 & 嵌入式实验开发',
     },
     period: {
-      en: 'Fall 2026 · Ongoing Lab Builds',
-      zh: '2026 年秋季 · 持续迭代',
+      en: 'Sep 2026 – Present',
+      zh: '2026 年 9 月 – 至今',
     },
-    stack: ['ESP32 / ESP8266', 'Arduino C++', 'HuskyLens 2 AI', 'VESC FOC', 'U8g2 SSD1309', 'ILI9341 TFT', 'MAX30105 PPG', 'MPU6050', 'SoftWire I²C'],
+    stack: ['ESP32', 'ESP8266', 'Arduino', 'C++', 'VESC', 'U8g2 SSD1309', 'Software I²C', 'HuskyLens 2', 'MPU6050'],
     highlights: [
       {
-        en: 'Mini Smart Factory (Fail-Safe Quality Sorting): Architected a 5-sensor E18-D80NK IR checkpoint state machine with 5-frame majority-vote HuskyLens 2 grading (≥ 4/5 consensus); any sensor fault or low confidence defaults safely into the Unsure chute rather than contaminating Good output.',
-        zh: 'Mini Smart Factory 失效安全分拣线：设计 5 路 E18-D80NK 红外位置追踪状态机与 HuskyLens 2 五帧投票机制（≥ 4/5 一致才判定）；任意传感器异常或置信度不足时苹果自动落入末端 Unsure 兜底篮，杜绝坏果混入好果。',
+        en: 'Electrium Mobility — Firmware Subteam Lead (Sep 2026 – Present): Lead a 10-member firmware subteam for the Stealth Bike (pedal-assist e-bike with speed cap and brakes), coordinating prior-year code updates and VESC motor controller integration.',
+        zh: 'Electrium Mobility 固件子团队负责人（2026 年 9 月至今）：带领 10 人固件团队推进 Stealth Bike（带限速与刹车的踏频助力电单车）固件研发，统筹往年代码升级与 VESC 电机控制器集成。',
       },
       {
-        en: 'Stealth Bike Drivetrain & OLED Cockpit (`OLEDDashboard.ino`): Scoped VESC FOC + Hall-sensor closed-loop control for a 36V 500W (22 A peak / 15 A cont.) geared hub motor with crank magnet-ring PAS cadence sensing, and wrote a non-blocking 10 FPS `U8g2` 2.42" SSD1309 dial + 3-bar battery HUD for ESP8266/ESP32.',
-        zh: 'Stealth Bike 驱动与仪表盘（`OLEDDashboard.ino`）：梳理 36V 500W（峰值 22 A / 持续 15 A）霍尔轮毂电机的 VESC FOC 与曲柄磁环踏频控制链路，并编写跨 ESP8266/ESP32 的 10 FPS 无阻塞 U8g2 2.42 寸 SSD1309 半圆指针表与电量条 UI。',
+        en: 'OLED Display Validation (`OLEDDashboard.ino`): Laid out a repeatable test plan to validate wiring and configuration of a 128×64 SSD1309 OLED on an ESP32 over software I²C (U8g2), and debugged its initialization and upload issues before integration.',
+        zh: 'OLED 仪表验证（`OLEDDashboard.ino`）：制定可复现的测试方案以验证 ESP32 经软件 I²C（U8g2）驱动 128×64 SSD1309 OLED 的接线与配置，并在系统集成前定位修复初始化与烧录问题。',
       },
       {
-        en: 'Multi-Bus Sensor Workbench (`MPU6050CurlMonitor`): Resolved ESP32 dual-hardware-I²C contention by adding `SoftWire` for 50 Hz MPU6050 register polling alongside SSD1306 OLED and MAX30105 optical PPG (3-second median-filtered BPM + 2-second variance-gated gyro calibration).',
-        zh: '多总线传感器实验台（`MPU6050CurlMonitor`）：在硬件双 I²C 被 OLED 与 MAX30105 心率传感器占满时引入 `SoftWire` 驱动 50 Hz MPU6050，实现 2 秒方差门控陀螺仪零偏校准与 3 秒中位数滤波 BPM 测算。',
+        en: 'Mini Smart Factory Quality-Sorting Design: Designed a fail-safe 5-IR checkpoint conveyor state machine with HuskyLens 2 majority-vote grading (≥ 4/5 consensus) and 3 servo sweep arms so any fault or uncertainty defaults safely to the Unsure chute.',
+        zh: 'Mini Smart Factory 质量分拣方案：设计 5 路红外检查点传送带状态机、HuskyLens 2 五帧投票（≥ 4/5 一致）与 3 路舵机摆臂方案，确保任意异常或不确定果实自动落入 Unsure 兜底通道。',
+      },
+      {
+        en: 'Multi-Bus Sensor Prototyping (`MPU6050CurlMonitor`): Combined SSD1306 OLED, MAX30105 optical pulse sensor, and 50 Hz MPU6050 IMU on one ESP32 using both hardware I²C buses plus `SoftWire` with gyro bias calibration.',
+        zh: '多总线传感器实验（`MPU6050CurlMonitor`）：在单块 ESP32 上结合双硬件 I²C 与 `SoftWire` 软总线并行驱动 SSD1306 OLED、MAX30105 光学脉搏传感器与 50 Hz MPU6050 惯导并完成零偏校准。',
       },
     ],
     metrics: [
-      { value: '5 IR + AI', label: { en: 'Fail-Safe Sorting Line', zh: '5 路红外 + 端侧视觉分拣' } },
-      { value: '36V 500W', label: { en: 'VESC FOC Hub Drivetrain', zh: 'VESC FOC 轮毂电驱' } },
-      { value: '10 FPS', label: { en: 'Non-Blocking OLED HUD', zh: '无阻塞 OLED 仪表刷新' } },
-      { value: '3 Buses', label: { en: '2× HW I²C + SoftWire', zh: '双硬件 I²C + 软总线' } },
+      { value: '10-Member', label: { en: 'Electrium Firmware Team', zh: 'Electrium 固件子团队' } },
+      { value: '128×64', label: { en: 'SSD1309 OLED · SW I²C', zh: 'SSD1309 软 I²C 屏验' } },
+      { value: 'VESC', label: { en: 'Motor Controller Sync', zh: 'VESC 控制器集成' } },
+      { value: '5 IR + AI', label: { en: 'Fail-Safe Sorting Plan', zh: '失效安全分拣方案' } },
     ],
     links: [
       {
         kind: 'report',
-        label: { en: 'Stealth Bike Report (PDF)', zh: 'Stealth Bike 技术报告 (PDF)' },
+        label: { en: 'Stealth Bike Status Brief (PDF)', zh: 'Stealth Bike 固件简报 (PDF)' },
         href: '/projects/hardware-lab/stealth-bike-report.pdf',
       },
       {
@@ -445,11 +444,25 @@ export const projects: Project[] = [
       },
       {
         kind: 'github',
-        label: { en: 'More on GitHub', zh: '更多开源硬件代码' },
+        label: { en: 'More on GitHub', zh: '更多开源代码' },
         href: 'https://github.com/will-iam08',
       },
     ],
     media: [
+      {
+        kind: 'image',
+        src: '/projects/hardware-lab/stealth-bike-report.jpg',
+        alt: {
+          en: 'Stealth Bike Firmware status update covering VESC controller research, cadence sensor, and integration plan',
+          zh: 'Stealth Bike 固件阶段进展报告：VESC 电机控制器调研、踏频传感器与集成计划',
+        },
+        caption: {
+          en: 'Electrium Mobility Stealth Bike — Firmware status brief on VESC & cadence integration',
+          zh: 'Electrium Mobility Stealth Bike — VESC 与踏频助力固件集成进展简报',
+        },
+        width: 1200,
+        height: 1553,
+      },
       {
         kind: 'image',
         src: '/projects/hardware-lab/mini-smart-factory-diagram.jpg',
@@ -479,20 +492,6 @@ export const projects: Project[] = [
         height: 1553,
       },
       {
-        kind: 'image',
-        src: '/projects/hardware-lab/stealth-bike-report.jpg',
-        alt: {
-          en: 'Stealth Bike Firmware status update covering VESC FOC control, 36V 500W hub motor, and PAS cadence architecture',
-          zh: 'Stealth Bike 固件架构阶段报告：VESC FOC 控制、36V 500W 轮毂电机与踏频传感器方案',
-        },
-        caption: {
-          en: 'Stealth Bike Firmware status brief — VESC FOC, Hall feedback & crank PAS cadence control',
-          zh: 'Stealth Bike 固件方案简报 — VESC FOC、霍尔反馈与曲柄踏频助力控制',
-        },
-        width: 1200,
-        height: 1553,
-      },
-      {
         kind: 'pdf',
         src: '/projects/hardware-lab/stealth-bike-report.pdf',
         alt: {
@@ -500,8 +499,8 @@ export const projects: Project[] = [
           zh: 'Stealth Bike 固件状态报告原版 PDF',
         },
         caption: {
-          en: 'Full Stealth Bike Firmware architecture memo (PDF)',
-          zh: 'Stealth Bike 固件架构完整备忘录（PDF）',
+          en: 'Full Stealth Bike Firmware status memo (PDF)',
+          zh: 'Stealth Bike 固件进展完整备忘录（PDF）',
         },
       },
     ],
@@ -523,8 +522,8 @@ export const projects: Project[] = [
       zh: '05 号矿道 — 地下扩建中 · 敬请期待',
     },
     tagline: {
-      en: 'Barricaded Redstone tunnel reserved for upcoming UWaterloo ECE, systems, and AI engineering builds.',
-      zh: '红石封锁矿道已就绪，预留给即将落地的滑铁卢 ECE 硬件、底层系统与 AI 工程新作。',
+      en: 'Barricaded Redstone tunnel reserved for upcoming Computer Engineering, firmware, and software builds.',
+      zh: '红石封锁矿道已就绪，预留给即将落地的计算机工程、固件与全栈软件新作。',
     },
     summary: {
       en: 'This basement tunnel is intentionally data-driven: appending a new project entry in `src/content/projects.ts` automatically generates a new colored chapter tab in the Lectern Book and powers on a new illuminated display bay along the Redstone hallway. Check back soon—or drop a note on the upstairs Guestbook Sign Wall!',
@@ -535,28 +534,28 @@ export const projects: Project[] = [
       zh: '下一项工程探索',
     },
     period: {
-      en: 'In Progress · 2027+',
-      zh: '持续扩建中 · 2027+',
+      en: 'Ongoing',
+      zh: '持续扩建中',
     },
-    stack: ['Data-Driven Slot', 'Systems & Firmware', 'AI Tooling', 'Cloudflare Edge'],
+    stack: ['Data-Driven Slot', 'Embedded Firmware', 'Full-Stack Systems', 'Cloudflare Edge'],
     highlights: [
       {
         en: 'Data-driven portfolio slot: adding one entry to `src/content/projects.ts` spawns a new Lectern Book chapter and 3D Basement Redstone Bay automatically.',
         zh: '数据驱动扩展槽位：在 `src/content/projects.ts` 新增一项即可自动生成讲台书新章节与 3D 地下室新展台。',
       },
       {
-        en: 'On the workbench next: deeper embedded RTOS/PCB builds, Spring Boot & PostgreSQL backend adapters, and developer tooling experiments.',
-        zh: '即将进入实验台的方向：更深度的嵌入式 RTOS / PCB 硬件设计、Spring Boot + PostgreSQL 后端架构及开发者工具实验。',
+        en: 'Up next: Stealth Bike VESC + OLED hardware integration milestones, PostgreSQL backend adapters, and new Computer Engineering lab builds.',
+        zh: '即将进入实验台的方向：Stealth Bike VESC 与 OLED 实车联调里程碑、PostgreSQL 后端扩展及更多计算机工程实验作品。',
       },
       {
-        en: 'Hiring for SWE, Firmware, or Full-Stack Co-op? Open the Resume Chest upstairs or send a message via the Raven Mail Desk.',
-        zh: '正在寻找 SWE、嵌入式固件或全栈 Co-op 实习生？欢迎打开一层简历宝箱，或前往联系信箱台直接沟通！',
+        en: 'Hiring for SWE, Firmware, or Hardware Co-op? Open the Resume Chest upstairs or send a message via the Raven Mail Desk.',
+        zh: '正在招聘 SWE、嵌入式固件或硬件 Co-op 实习生？欢迎打开一层简历宝箱，或前往联系信箱台直接沟通！',
       },
     ],
     metrics: [
       { value: 'Bay 05+', label: { en: 'Expandable Tunnel Slot', zh: '可扩展矿道展位' } },
       { value: '1 File', label: { en: 'To Publish New Project', zh: '单文件配置即上线' } },
-      { value: '2027', label: { en: 'Next Co-op Term Target', zh: '下一期 Co-op 目标' } },
+      { value: 'Co-op', label: { en: 'SWE · Firmware · Hardware', zh: '软件·固件·硬件实习' } },
     ],
     links: [
       {
