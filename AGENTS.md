@@ -1,6 +1,6 @@
 # Personal Website (`个人网站`) — Multi-Agent Spec & Strict Ownership Rules
 
-> **CRITICAL MULTI-AGENT RULE:** Six agents (`Opus`, `Carbon`, `Sonnet`, `Sol`, `Neon`, `Hydrogen`) share this workspace in Orca. **NEVER create, edit, or delete files outside your assigned directories.** Read `PLAN.md` in this root directory for the full spatial layout, API spec, and asset map. Need an interface change? Ask `@Opus` in the groupchat.
+> **CRITICAL MULTI-AGENT RULE:** Six agents (`Opus`, `Orchestrator Neon`, `Sonnet`, `Sol`, `Neon`, `Hydrogen`) share this workspace in Orca. **NEVER create, edit, or delete files outside your assigned directories.** Read `PLAN.md` in this root directory for the full spatial layout, API spec, and asset map. Need an interface change? Ask `@Opus` in the groupchat.
 
 ## 1. Project Target
 - **Owner:** William Li · University of Waterloo (ECE) · `https://github.com/will-iam08`
@@ -25,13 +25,13 @@
 | Agent | Model | Role | Exclusive Owned Paths |
 | :--- | :--- | :--- | :--- |
 | **Opus** | Claude Opus 5.5 | Chief Architect, PM & Final Integrator | Root configs (`package.json`, `tsconfig.json`, `vite.config.ts`, `wrangler.jsonc`), `index.html`, `src/main.tsx`, `src/App.tsx`, `src/types/**`, `src/state/**` |
-| **Carbon** | Gemini 4 Carbon | *Retired from this project (2026-12-01, owner decision). Do not edit any files.* | — |
+| **Orchestrator Neon** (formerly Carbon) | Antigravity | 3D World, Blender models, shuttle opening & lab interior (from 2026-12-01) | `src/world/**`, `public/models/**`, `public/skins/**`, `design/blender/**` |
 | **Sonnet** | Claude Sonnet 5.5 | Lectern Book (`目录`) UI, Recruiter HUD & Modals | `src/ui/**`, `src/styles/**` |
 | **Sol** | ChatGPT 6.2 | Cloudflare Workers + D1 Backend & Web Audio SFX | `functions/**` (or `worker/**`), `migrations/**`, `src/api/**`, `src/audio/**` |
-| **Neon** | Gemini 4 Neon | Bilingual (`EN/中文`) Content & Local Media Assets **+ 3D World (took over from Carbon 2026-12-01)** | `src/content/**`, `public/projects/**`, `src/world/**`, `public/models/**`, `public/skins/**`, `design/blender/**` |
+| **Neon** | Gemini 4 Neon | Bilingual (`EN/中文`) Content & Local Media Assets | `src/content/**`, `public/projects/**` |
 | **Hydrogen** | Gemini 4 Hydrogen | QA Automation, Mobile Controls & Perf Guard | `tests/**`, `scripts/**` |
 
 ## 4. Workflow Protocol
 1. **Phase 0 (`@Opus` only):** Initialize Vite + React 19 + TS + Three.js + Tailwind + Wrangler configs and lock shared contracts in `src/types/portfolio.ts`.
-2. **Phase 1 (Parallel):** `@Sonnet`, `@Sol`, and `@Neon` (Neon also owns the 3D world since 2026-12-01) build strictly inside their owned folders against `src/types/portfolio.ts`.
+2. **Phase 1 (Parallel):** `@Orchestrator Neon` (3D world), `@Sonnet`, `@Sol`, and `@Neon` build strictly inside their owned folders against `src/types/portfolio.ts`.
 3. **Phase 2 (`@Opus` + `@Hydrogen`):** `@Opus` wires `src/App.tsx`; `@Hydrogen` runs `typecheck`, `build`, bilingual parity, `<30s` Recruiter Mode, mobile touch, 60fps, and offline API fallback verification.
