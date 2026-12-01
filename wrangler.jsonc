@@ -1,0 +1,20 @@
+// Cloudflare Pages + Pages Functions (functions/**) + D1. Owned by Opus.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "personal-website",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "pages_build_output_dir": "./dist",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "personal-website",
+      // Replace after `npx wrangler d1 create personal-website`
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "GITHUB_USER": "will-iam08"
+  }
+}

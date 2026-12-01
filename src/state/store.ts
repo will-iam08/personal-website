@@ -1,0 +1,116 @@
+/**
+ * Global app state (zustand). OWNED BY OPUS. Any module may READ and call actions;
+ * only Opus changes the shape. UI (Sonnet) and World (Carbon) both use this.
+ */
+import { create } from 'zustand'
+import type { ChapterId, Floor, Locale, Sign, SiteStats, StationId, ViewMode } from '@/types/portfolio'
+
+export type ModalId = 'guestbook' | 'contact' | 'resume' | null
+
+export interface AppState {
+  locale: Locale
+  viewMode: ViewMode
+  muted: boolean
+  /** Lectern book overlay. */
+  bookOpen: boolean
+  chapter: ChapterId
+  modal: ModalId
+  focusedStation: StationId | null
+  floor: Floor
+  worldReady: boolean
+  /** Coarse pointer / touch device → show joystick & tap controls. */
+  isTouch: boolean
+  signs: Sign[]
+  stats: SiteStats | null
+  apiOffline: boolean
+
+  setLocale: (l: Locale) => void
+  toggleLocale: () => void
+  setViewMode: (v: ViewMode) => void
+  toggleViewMode: () => void
+  setMuted: (m: boolean) => void
+  toggleMuted: () => void
+  openBook: (chapter?: ChapterId) => void
+  closeBook: () => void
+  setChapter: (c: ChapterId) => void
+  openModal: (m: Exclude<ModalId, null>) => void
+  closeModal: () => void
+  setFocusedStation: (s: StationId | null) => void
+  setFloor: (f: Floor) => void
+  setWorldReady: (r: boolean) => void
+  setSigns: (s: Sign[]) => void
+  addSign: (s: Sign) => void
+  setStats: (s: SiteStats | null) => void
+  setApiOffline: (o: boolean) => void
+}
+
+const LOCALE_KEY = 'pw.locale'
+const MUTE_KEY = 'pw.muted'
+
+function read(key: string): string | null {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+function write(key: string, v: string) {
+  try {
+    localStorage.setItem(key, v)
+  } catch {
+    /* private mode */
+  }
+}
+
+function initialLocale(): Locale {
+  const saved = read(LOCALE_KEY)
+  if (saved === 'en' || saved === 'zh') return saved
+  return typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+}
+
+const isTouch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
+
+export const useAppStore = create<AppState>()((set, get) => ({
+  locale: initialLocale(),
+  viewMode: 'first',
+  muted: read(MUTE_KEY) === '1',
+  bookOpen: false,
+  chapter: '00',
+  modal: null,
+  focusedStation: null,
+  floor: 'main',
+  worldReady: false,
+  isTouch: !!isTouch,
+  signs: [],
+  stats: null,
+  apiOffline: false,
+
+  setLocale: (locale) => {
+    write(LOCALE_KEY, locale)
+    document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en'
+    set({ locale })
+  },
+  toggleLocale: () => get().setLocale(get().locale === 'en' ? 'zh' : 'en'),
+  setViewMode: (viewMode) => set({ viewMode }),
+  toggleViewMode: () => set({ viewMode: get().viewMode === 'first' ? 'third' : 'first' }),
+  setMuted: (muted) => {
+    write(MUTE_KEY, muted ? '1' : '0')
+    set({ muted })
+  },
+  toggleMuted: () => get().setMuted(!get().muted),
+  openBook: (chapter) => set({ bookOpen: true, modal: null, ...(chapter ? { chapter } : {}) }),
+  closeBook: () => set({ bookOpen: false }),
+  setChapter: (chapter) => set({ chapter }),
+  openModal: (modal) => set({ modal, bookOpen: false }),
+  closeModal: () => set({ modal: null }),
+  setFocusedStation: (focusedStation) => set({ focusedStation }),
+  setFloor: (floor) => set({ floor }),
+  setWorldReady: (worldReady) => set({ worldReady }),
+  setSigns: (signs) => set({ signs }),
+  addSign: (s) => set({ signs: [s, ...get().signs] }),
+  setStats: (stats) => set({ stats }),
+  setApiOffline: (apiOffline) => set({ apiOffline }),
+}))
+
+/** True when the 3D world should freeze input and release pointer lock. */
+export const selectPaused = (s: AppState) => s.bookOpen || s.modal !== null
