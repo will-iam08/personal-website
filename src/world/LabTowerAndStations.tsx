@@ -162,7 +162,7 @@ const ServerProjectBay: React.FC<{
         <group key={rx} position={[rx, 1.55, 0]}>
           <mesh>
             <boxGeometry args={[0.62, 3.1, 0.85]} />
-            <meshBasicMaterial color="#090d1a" />
+            <meshStandardMaterial roughness={0.4} metalness={0.65} envMapIntensity={0.9} color="#090d1a" />
           </mesh>
           <mesh position={[0, 0, 0.44]}>
             <planeGeometry args={[0.5, 2.85]} />
@@ -179,7 +179,7 @@ const ServerProjectBay: React.FC<{
 
       <mesh position={[0, 1.55, 0.08]}>
         <boxGeometry args={[1.92, 1.28, 0.16]} />
-        <meshBasicMaterial color="#0d1528" />
+        <meshStandardMaterial roughness={0.4} metalness={0.65} envMapIntensity={0.9} color="#0d1528" />
       </mesh>
       <mesh position={[0, 1.55, 0.17]}>
         <planeGeometry args={[1.82, 1.16]} />
@@ -580,7 +580,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       [5.32, 17.2, AM],
       [7.12, 16.0, CY],
     ] as Array<[number, number, RGB]>) {
-      pushBox(TD, -14.8, Y + py, pz, 0.4, 0.9, 0.7, scaleRgb(pc, 0.9), false)
+      pushBox(TD, -14.8, Y + py, pz, 0.4, 0.9, 0.7, scaleRgb(pc, 0.5), false)
       pushBox(TD, -14.8, Y + py, pz, 0.45, 0.15, 0.75, [0.15, 0.15, 0.2], false)
     }
     // Lounge Couch + Coffee Table + Potted Cyber-Plants
@@ -657,7 +657,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
           float mx = max(vColor.r, max(vColor.g, vColor.b));
           float mn = min(vColor.r, min(vColor.g, vColor.b));
           float sat = (mx - mn) / max(mx, 1e-4);
-          totalEmissiveRadiance += vColor.rgb * 2.4 * smoothstep(0.55, 0.8, sat) * step(0.02, mx);
+          totalEmissiveRadiance += vColor.rgb * 1.5 * smoothstep(0.55, 0.8, sat) * step(0.02, mx);
         }
         #endif`,
       )
@@ -860,7 +860,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
 
     // 3-Peak Wireframe Mountain Diorama (for `hiking` pedestal)
     const mtnGroup = new THREE.Group()
-    const mtnFillMat = new THREE.MeshBasicMaterial({ color: 0x26345a })
+    const mtnFillMat = new THREE.MeshStandardMaterial({ color: 0x26345a, roughness: 0.5, metalness: 0.3 })
     const mtnEdgeMat = new THREE.LineBasicMaterial({ color: 0x00e5ff })
     disposables.push(mtnFillMat, mtnEdgeMat)
     for (const [mx, mz, mr, mh] of [
@@ -1094,7 +1094,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       {/* Angled Pavilion Visor + LAB 实验室 Header */}
       <mesh position={[0, ROOF_Y + 4.12, LAB_DOOR_Z + 1.05]} rotation={[0.35, 0, 0]}>
         <boxGeometry args={[21.4, 0.28, 2.6]} />
-        <meshBasicMaterial color="#3a4150" />
+        <meshStandardMaterial roughness={0.4} metalness={0.65} envMapIntensity={0.9} color="#3a4150" />
       </mesh>
       <mesh position={[0, ROOF_Y + 3.66, LAB_DOOR_Z + 2.26]}>
         <boxGeometry args={[21.4, 0.12, 0.12]} />
@@ -1133,14 +1133,14 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       <group ref={dishRef} position={[-9.5, 51.4, -8.5]}>
         <mesh rotation={[-Math.PI / 2.6, 0, 0]}>
           <cylinderGeometry args={[1.8, 0.4, 0.7, 8, 1, true]} />
-          <meshBasicMaterial color="#1a1f33" side={THREE.DoubleSide} />
+          <meshStandardMaterial roughness={0.4} metalness={0.65} envMapIntensity={0.9} color="#1a1f33" side={THREE.DoubleSide} />
         </mesh>
         <lineSegments geometry={staticResources.dishEdgesGeo} rotation={[-Math.PI / 2.6, 0, 0]}>
           <lineBasicMaterial color="#00e5ff" />
         </lineSegments>
         <mesh position={[0, -1, 0]}>
           <boxGeometry args={[0.3, 2, 0.3]} />
-          <meshBasicMaterial color="#12141f" />
+          <meshStandardMaterial roughness={0.4} metalness={0.65} envMapIntensity={0.9} color="#12141f" />
         </mesh>
       </group>
       <mesh ref={beaconRef} position={[10.2, 62.6, -12.0]}>

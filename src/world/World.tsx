@@ -221,6 +221,7 @@ export const World: React.FC<WorldProps> = ({
   }, [projectShowcase, storeProjectIndex])
 
   const playerPoseRef = useRef<PlayerPose>({ ...ROOFTOP_SPAWN })
+  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__pose = playerPoseRef
   const camZRef = useRef<number>(170)
   const rainStretchRef = useRef<number>(1)
   const mobileInputRef = useRef(createInitialMobileInput())
@@ -387,6 +388,7 @@ export const World: React.FC<WorldProps> = ({
               />
             </group>
 
+            <Suspense fallback={null}>
             <LabNpcs
               content={content}
               locale={locale}
@@ -395,6 +397,7 @@ export const World: React.FC<WorldProps> = ({
               poseRef={playerPoseRef}
               onNearNpc={onNearNpc}
             />
+            </Suspense>
 
             <PlayerController
               layout={layout}

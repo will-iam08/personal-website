@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
+import { useGLTF } from '@react-three/drei'
 import type { Locale, NpcDef, PortfolioContent } from '@/types/portfolio'
 import { makePixelCanvasTexture } from './textures'
 import { LAB_Y, type PlayerPose } from './layout'
@@ -56,8 +57,7 @@ const FALLBACK_NPCS: NpcDef[] = [
 interface NpcRuntime {
   def: NpcDef
   group: THREE.Group
-  legs: THREE.Mesh[]
-  arms: THREE.Mesh[]
+  animate: (moving: boolean, near: boolean, dt: number, t: number) => void
   sprite: THREE.Sprite
   bubbleCanvas: HTMLCanvasElement
   bubbleCtx: CanvasRenderingContext2D | null
@@ -154,75 +154,99 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
   const onNearNpcRef = useRef(onNearNpc)
   onNearNpcRef.current = onNearNpc
 
+  const models = {
+    aria: useGLTF('/models/npc-aria.glb', false),
+    courier: useGLTF('/models/npc-courier.glb', false),
+    pong: useGLTF('/models/npc-pongbot.glb', false),
+    byte: useGLTF('/models/npc-byte.glb', false),
+    volt: useGLTF('/models/anim/researcher.glb', false),
+  }
   const npcDefs = content.npcs && content.npcs.length > 0 ? content.npcs : FALLBACK_NPCS
 
   const bundle = useMemo(() => {
     const disposables: Array<{ dispose: () => void }> = []
     const root = new THREE.Group()
 
-    const mkBox = (
-      w: number,
-      h: number,
-      d: number,
-      col: number,
-      x: number,
-      y: number,
-      z: number,
-      parent: THREE.Group,
-    ): THREE.Mesh => {
-      const geo = new THREE.BoxGeometry(w, h, d)
-      const mat = new THREE.MeshBasicMaterial({ color: col })
-      disposables.push(geo, mat)
-      const m = new THREE.Mesh(geo, mat)
-      m.position.set(x, y, z)
-      parent.add(m)
-      return m
+    const SCALE = 2.05 // models are authored at human scale; the lab is scaled up (see LAB_PLAYER_SCALE)
+    const tune = (o: THREE.Object3D) =>
+      o.traverse((c) => {
+        const m = c as THREE.Mesh
+        if (m.isMesh && m.material) {
+          const mat = m.material as THREE.MeshStandardMaterial
+          mat.envMapIntensity = 0.9
+        }
+      })
+    const find = (o: THREE.Object3D, n: string) => o.getObjectByName(n) ?? null
+    const swing = (n: THREE.Object3D | null, v: number) => {
+      if (n) n.rotation.x = v
     }
 
     const runtimes: NpcRuntime[] = npcDefs.map((def, idx) => {
       const cfg = getNpcPatrolConfig(def, idx)
       const g = new THREE.Group()
-      const legs: THREE.Mesh[] = []
-      const arms: THREE.Mesh[] = []
+      const idl = `${def.id} ${def.name}`.toLowerCase()
+      let animate: NpcRuntime['animate'] = () => {}
 
-      if (def.kind === 'human') {
-        legs.push(
-          mkBox(0.32, 1.5, 0.32, 0x1a1d2b, -0.2, 0.75, 0, g),
-          mkBox(0.32, 1.5, 0.32, 0x1a1d2b, 0.2, 0.75, 0, g),
-        )
-        mkBox(1.0, 1.8, 0.6, cfg.coatHex, 0, 2.4, 0, g)
-        arms.push(
-          mkBox(0.28, 1.5, 0.28, cfg.coatHex, -0.64, 2.5, 0, g),
-          mkBox(0.28, 1.5, 0.28, cfg.coatHex, 0.64, 2.5, 0, g),
-        )
-        mkBox(0.7, 0.7, 0.7, 0xc99a7a, 0, 3.65, 0, g)
-        mkBox(0.72, 0.18, 0.1, 0x00e5ff, 0, 3.72, 0.36, g)
-        mkBox(0.74, 0.22, 0.74, 0x141826, 0, 4.05, 0, g)
-      } else if (def.kind === 'drone') {
-        mkBox(1.0, 0.7, 1.0, 0xd8dde8, 0, 3.2, 0, g)
-        mkBox(0.6, 0.18, 0.1, 0x00e5ff, 0, 3.25, 0.51, g)
-        mkBox(1.4, 0.08, 0.2, 0x8094aa, 0, 3.62, 0, g)
-        mkBox(0.2, 0.08, 1.4, 0x8094aa, 0, 3.62, 0, g)
-        mkBox(0.5, 0.04, 0.5, 0x00e5ff, 0, 2.82, 0, g)
-      } else if (def.kind === 'bot') {
-        mkBox(1.1, 1.4, 0.8, 0x3a4150, 0, 1.4, 0, g)
-        mkBox(0.9, 0.7, 0.1, 0x38ff9c, 0, 1.6, 0.41, g)
-        mkBox(0.3, 0.7, 0.3, 0x2a2f3a, -0.3, 0.35, 0, g)
-        mkBox(0.3, 0.7, 0.3, 0x2a2f3a, 0.3, 0.35, 0, g)
-        mkBox(0.08, 0.6, 0.08, 0xff2bd6, 0, 2.4, 0, g)
+      let src: THREE.Object3D
+      let clips: THREE.AnimationClip[] = []
+      if (def.kind === 'drone' || idl.includes('aria')) src = models.aria.scene
+      else if (def.kind === 'bot' || idl.includes('pong')) src = models.pong.scene
+      else if (def.kind === 'dog' || idl.includes('byte')) src = models.byte.scene
+      else if (idl.includes('volt') || idx === 1) {
+        src = models.volt.scene
+        clips = models.volt.animations
+      } else src = models.courier.scene
+      const model = src.clone(true)
+      tune(model)
+      model.scale.setScalar(SCALE)
+      model.rotation.y = Math.PI // models face -Z; the walker rotates toward +Z
+      g.add(model)
+
+      if (clips.length > 0) {
+        // DR. VOLT reuses researcher.glb with Sol's baked Idle / Walk / Talk clips
+        const mixer = new THREE.AnimationMixer(model)
+        const acts: Record<string, THREE.AnimationAction> = {}
+        for (const c of clips) acts[c.name] = mixer.clipAction(c)
+        let cur = ''
+        const play = (n: string) => {
+          if (cur === n || !acts[n]) return
+          const next = acts[n]
+          next.reset().play()
+          if (acts[cur]) acts[cur].crossFadeTo(next, 0.25, false)
+          cur = n
+        }
+        play('Idle')
+        animate = (moving, near, dt) => {
+          play(moving ? 'Walk' : near ? 'Talk' : 'Idle')
+          mixer.update(dt)
+        }
+      } else if (def.kind === 'drone' || idl.includes('aria')) {
+        const rotors = find(model, 'Rotors')
+        animate = (_m, _n, dt, t) => {
+          if (rotors) rotors.rotation.z += dt * 12
+          model.position.y = Math.sin(t * 0.05) * 0.04
+        }
+      } else if (def.kind === 'bot' || idl.includes('pong')) {
+        const paddle = find(model, 'Paddle')
+        animate = (moving, _n, _dt, t) => {
+          if (paddle) paddle.position.x = Math.sin(t * (moving ? 0.2 : 0.06)) * 0.25
+        }
+      } else if (def.kind === 'dog' || idl.includes('byte')) {
+        const legs = [0, 1, 2, 3].map((i) => find(model, `Leg${i}`))
+        const tail = find(model, 'Tail')
+        animate = (moving, _n, _dt, t) => {
+          const sw = moving ? Math.sin(t * 0.35) * 0.6 : 0
+          legs.forEach((l, i) => swing(l, i === 0 || i === 3 ? sw : -sw))
+          if (tail) tail.rotation.z = Math.sin(t * (moving ? 0.5 : 0.18)) * 0.5
+        }
       } else {
-        // 'dog' (BYTE)
-        mkBox(0.7, 0.5, 1.2, 0x2b2f45, 0, 0.75, 0, g)
-        mkBox(0.5, 0.5, 0.5, 0x2b2f45, 0, 1.05, 0.75, g)
-        mkBox(0.3, 0.08, 0.05, 0x00e5ff, 0, 1.12, 1.01, g)
-        mkBox(0.08, 0.08, 0.5, 0xff2bd6, 0, 0.95, -0.75, g)
-        for (const [lx, lz] of [
-          [-0.25, 0.45],
-          [0.25, 0.45],
-          [-0.25, -0.45],
-          [0.25, -0.45],
-        ] as const) {
-          legs.push(mkBox(0.16, 0.5, 0.16, 0x1a1d2b, lx, 0.25, lz, g))
+        const L = find(model, 'LegL'), R = find(model, 'LegR'), AL = find(model, 'ArmL'), AR = find(model, 'ArmR')
+        animate = (moving, _n, _dt, t) => {
+          const sw = moving ? Math.sin(t * 0.25) * 0.55 : 0
+          swing(L, sw)
+          swing(R, -sw)
+          swing(AL, -sw * 0.8)
+          swing(AR, sw * 0.8)
         }
       }
 
@@ -277,8 +301,7 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
       return {
         def,
         group: g,
-        legs,
-        arms,
+        animate,
         sprite,
         bubbleCanvas,
         bubbleCtx,
@@ -304,7 +327,7 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
       runtimes,
       dispose: () => disposables.forEach((d) => d.dispose()),
     }
-  }, [npcDefs])
+  }, [npcDefs, models.aria, models.courier, models.pong, models.byte, models.volt])
 
   useEffect(() => {
     bundle.runtimes.forEach((rt) => rt.drawBubble(locale))
@@ -367,13 +390,8 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
         n.wp = (n.wp + 1) % n.path.length
       }
 
-      const sw = moving ? Math.sin(t * 0.25 + n.x) * 0.5 : 0
-      n.legs.forEach((l, i) => {
-        l.rotation.x = i % 2 ? sw : -sw
-      })
-      n.arms.forEach((a, i) => {
-        a.rotation.x = i % 2 ? -sw : sw
-      })
+      const nearPlayer = Math.hypot(px - n.x, pz - n.z) < 6
+      n.animate(moving, nearPlayer && playerInLab, Math.min(rawDt, 0.05), t)
 
       n.group.position.set(
         n.x,

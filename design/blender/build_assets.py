@@ -304,8 +304,109 @@ def researcher():
     export("researcher.glb")
 
 
+
+# ---------------------------------------------------------------- lab NPCs (original, small)
+def npc_aria():
+    """Reception drone: floating pearl body, cyan eye band, four rotor arms. Origin at floor level."""
+    reset()
+    MATS.clear()
+    pearl = mat("pearl", (0.85, 0.88, 0.94), 0.35, 0.3)
+    dark = mat("dark", (0.07, 0.08, 0.11), 0.6, 0.35)
+    eye = mat("eye", (0.0, 0.8, 1.0), 0, 0.2, emit=(0.0, 0.85, 1.0), strength=5)
+    mag = mat("mag", (1, 0.17, 0.84), 0, 0.3, emit=(1, 0.17, 0.84), strength=3)
+    root = empty("Aria", (0, 0, 0))
+    sphere("Body", (0, 0, 1.55), (0.3, 0.3, 0.26), pearl, root)
+    cyl("Band", (0, 0, 1.55), 0.305, 0.07, dark, 24, (0, 0, 0), 0, root)
+    cube("Eye", (0, 0.29, 1.58), (0.16, 0.02, 0.04), eye, 0.01, 1, root)
+    cyl("Underlight", (0, 0, 1.27), 0.18, 0.03, mag, 20, (0, 0, 0), 0, root)
+    rot = empty("Rotors", (0, 0, 1.8), root)
+    for i, (x, y) in enumerate(((0.38, 0.38), (-0.38, 0.38), (0.38, -0.38), (-0.38, -0.38))):
+        cube("Arm%d" % i, (x / 2, y / 2, 1.8), (0.2, 0.025, 0.02) if x * y > 0 else (0.2, 0.025, 0.02), dark, 0, 0, rot, False)
+        cyl("Rotor%d" % i, (x, y, 1.84), 0.14, 0.01, eye, 16, (0, 0, 0), 0, rot)
+    export("npc-aria.glb")
+
+
+def npc_courier():
+    """COURIER-7: courier in an amber jacket with a cap and a cargo backpack; limbs hinge at hip/shoulder."""
+    reset()
+    MATS.clear()
+    jacket = mat("jacket", (0.95, 0.55, 0.05), 0.0, 0.6)
+    pants = mat("pants", (0.1, 0.11, 0.16), 0.1, 0.6)
+    skin = mat("skin", (0.6, 0.42, 0.32), 0.0, 0.55)
+    cap = mat("cap", (0.08, 0.09, 0.13), 0.1, 0.5)
+    shoe = mat("shoe", (0.12, 0.12, 0.14), 0.3, 0.4)
+    pack = mat("pack", (0.16, 0.18, 0.26), 0.3, 0.5)
+    glow = mat("glow", (0.0, 0.8, 1.0), 0, 0.3, emit=(0.0, 0.85, 1.0), strength=4)
+    root = empty("Courier", (0, 0, 0))
+    for s, nm in ((-1, "LegL"), (1, "LegR")):
+        hip = empty(nm, (s * 0.12, 0, 0.92), root)
+        cyl(nm + "Mesh", (s * 0.12, 0, 0.48), 0.085, 0.86, pants, 12, (0, 0, 0), 0, hip)
+        cube(nm + "Shoe", (s * 0.12, 0.06, 0.05), (0.08, 0.14, 0.05), shoe, 0.03, 2, hip)
+    torso = empty("Torso", (0, 0, 0.92), root)
+    cyl("Coat", (0, 0, 1.2), 0.25, 0.8, jacket, 16, (0, 0, 0), 0.02, torso, r2=0.22)
+    cube("Pack", (0, -0.26, 1.28), (0.2, 0.1, 0.26), pack, 0.03, 2, torso)
+    cube("PackGlow", (0, -0.37, 1.28), (0.12, 0.01, 0.03), glow, 0, 0, torso, False)
+    for s, nm in ((-1, "ArmL"), (1, "ArmR")):
+        sh = empty(nm, (s * 0.31, 0, 1.55), torso)
+        cyl(nm + "Mesh", (s * 0.31, 0, 1.24), 0.07, 0.62, jacket, 10, (0, 0, 0), 0, sh)
+        sphere(nm + "Hand", (s * 0.31, 0, 0.9), (0.07, 0.07, 0.08), skin, sh)
+    head = empty("Head", (0, 0, 1.6), torso)
+    sphere("HeadMesh", (0, 0, 1.76), (0.14, 0.15, 0.17), skin, head)
+    cyl("Cap", (0, 0, 1.9), 0.16, 0.08, cap, 16, (0, 0, 0), 0, head)
+    cube("Brim", (0, 0.17, 1.88), (0.13, 0.12, 0.015), cap, 0.01, 1, head)
+    export("npc-courier.glb")
+
+
+def npc_pongbot():
+    """PONG-BOT: squat arcade-bot on treads with a green screen face and a magenta antenna."""
+    reset()
+    MATS.clear()
+    hull = mat("hull", (0.22, 0.25, 0.31), 0.55, 0.4)
+    dark = mat("dark", (0.07, 0.08, 0.11), 0.6, 0.45)
+    screen = mat("screen", (0.2, 1.0, 0.6), 0, 0.3, emit=(0.22, 1.0, 0.6), strength=3)
+    mag = mat("mag", (1, 0.17, 0.84), 0, 0.3, emit=(1, 0.17, 0.84), strength=4)
+    root = empty("PongBot", (0, 0, 0))
+    cube("Body", (0, 0, 0.7), (0.5, 0.38, 0.55), hull, 0.05, 3, root)
+    cube("Face", (0, 0.39, 0.78), (0.4, 0.02, 0.3), dark, 0.01, 1, root)
+    cube("Screen", (0, 0.41, 0.78), (0.34, 0.01, 0.25), screen, 0, 0, root, False)
+    for s, nm in ((-1, "TreadL"), (1, "TreadR")):
+        cube(nm, (s * 0.42, 0, 0.18), (0.14, 0.44, 0.18), dark, 0.05, 3, root)
+    cyl("Antenna", (0.2, 0, 1.4), 0.015, 0.4, dark, 8, (0, 0, 0), 0, root)
+    sphere("AntennaTip", (0.2, 0, 1.62), (0.05, 0.05, 0.05), mag, root)
+    paddle = empty("Paddle", (0, 0.5, 0.4), root)
+    cube("PaddleMesh", (0, 0.5, 0.4), (0.22, 0.03, 0.06), mag, 0.01, 1, paddle)
+    export("npc-pongbot.glb")
+
+
+def npc_byte():
+    """BYTE: robot dog. Four hinged legs (Leg0..3), a swishing Tail and a cyan visor."""
+    reset()
+    MATS.clear()
+    hull = mat("hull", (0.2, 0.22, 0.32), 0.5, 0.4)
+    dark = mat("dark", (0.07, 0.08, 0.11), 0.6, 0.45)
+    visor = mat("visor", (0.0, 0.8, 1.0), 0, 0.2, emit=(0.0, 0.85, 1.0), strength=5)
+    mag = mat("mag", (1, 0.17, 0.84), 0, 0.3, emit=(1, 0.17, 0.84), strength=4)
+    root = empty("Byte", (0, 0, 0))
+    cube("Body", (0, 0, 0.38), (0.17, 0.32, 0.14), hull, 0.04, 3, root)
+    head = empty("Head", (0, 0.36, 0.52), root)
+    cube("HeadMesh", (0, 0.4, 0.55), (0.12, 0.14, 0.11), hull, 0.04, 3, head)
+    cube("Visor", (0, 0.54, 0.57), (0.1, 0.01, 0.035), visor, 0, 0, head, False)
+    cube("EarL", (-0.1, 0.36, 0.69), (0.025, 0.04, 0.07), dark, 0.01, 1, head)
+    cube("EarR", (0.1, 0.36, 0.69), (0.025, 0.04, 0.07), dark, 0.01, 1, head)
+    tail = empty("Tail", (0, -0.32, 0.45), root)
+    cube("TailMesh", (0, -0.42, 0.5), (0.02, 0.1, 0.02), mag, 0.01, 1, tail)
+    for i, (x, y) in enumerate(((-0.12, 0.22), (0.12, 0.22), (-0.12, -0.22), (0.12, -0.22))):
+        hip = empty("Leg%d" % i, (x, y, 0.3), root)
+        cyl("Leg%dMesh" % i, (x, y, 0.15), 0.035, 0.3, dark, 8, (0, 0, 0), 0, hip)
+    export("npc-byte.glb")
+
+
 shuttle()
 station()
 labpad()
 researcher()
+npc_aria()
+npc_courier()
+npc_pongbot()
+npc_byte()
 print("DONE", OUT)
