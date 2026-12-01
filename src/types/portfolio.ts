@@ -147,6 +147,11 @@ export type UIStringKey =
   | 'loading'
   | 'controls.desktop'
   | 'controls.mobile'
+  // v2 title screen (Minecraft-style main menu)
+  | 'title.play' // "Explore the World" / "进入世界"
+  | 'title.book' // "Recruiter Quick View (Book)" / "招聘官速览（目录书）"
+  | 'title.subtitle' // under the logo, e.g. "Computer Engineering · University of Waterloo"
+  | 'menu.backToTitle' // "Back to Title Screen" / "返回标题画面"
 
 export type UIStrings = Record<UIStringKey, LocalizedText>
 
@@ -155,6 +160,8 @@ export interface PortfolioContent {
   /** Ordered by chapter. Includes the `05` under-excavation entry (status 'under-excavation'). */
   projects: Project[]
   ui: UIStrings
+  /** v2: yellow splash lines on the title screen (short, ≤ 28 chars EN, resume-backed, playful). */
+  splashes?: LocalizedText[]
 }
 
 /* ───────────────────────── 3D world ↔ app ───────────────────────── */
@@ -188,6 +195,8 @@ export interface WorldProps {
   onFloorChange?: (floor: Floor) => void
   /** Fires once textures + scene are ready (hide loading screen). */
   onReady?: () => void
+  /** v2: title screen is showing. Camera slowly orbits the cabin exterior as a panorama; no input, no pointer lock. */
+  cinematic?: boolean
 }
 
 /* ───────────────────────── API (Cloudflare Pages Functions + D1) ───────────────────────── */

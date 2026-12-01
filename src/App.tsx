@@ -2,7 +2,7 @@
  * App shell. OWNED BY OPUS. Wires World (Carbon) + UIRoot (Sonnet) + api/sfx (Sol) + content (Neon)
  * through the shared store in src/state.
  */
-import { lazy, Suspense, useCallback, useEffect } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, type ReactNode } from 'react'
 import type { Floor, StationId } from '@/types/portfolio'
 import { selectPaused, useAppStore } from '@/state'
 import { content } from '@/content'
@@ -13,11 +13,27 @@ import { UIRoot, handleStationInteract } from '@/ui'
 // The 3D world (three.js) loads in its own chunk so the HUD and Book Mode are usable immediately.
 const World = lazy(() => import('@/world').then((m) => ({ default: m.World })))
 
+/** Keeps the title screen, HUD and book usable if the 3D world throws (e.g. a WebGL or texture error). */
+class WorldBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  componentDidCatch(err: unknown) {
+    console.error('[World] crashed; UI continues without 3D', err)
+    useAppStore.getState().setWorldReady(true)
+  }
+  render() {
+    return this.state.failed ? null : this.props.children
+  }
+}
+
 export default function App() {
   const locale = useAppStore((s) => s.locale)
   const viewMode = useAppStore((s) => s.viewMode)
   const signs = useAppStore((s) => s.signs)
   const paused = useAppStore(selectPaused)
+  const cinematic = useAppStore((s) => s.screen === 'title')
   const setFocusedStation = useAppStore((s) => s.setFocusedStation)
   const setFloor = useAppStore((s) => s.setFloor)
   const setWorldReady = useAppStore((s) => s.setWorldReady)
@@ -46,7 +62,8 @@ export default function App() {
   // Footsteps from the world → audio engine.
   useEffect(() => {
     const onSfx = (e: Event) => {
-      if ((e as CustomEvent<string>).detail === 'footstep') sfx.play('footstep')
+      const d = (e as CustomEvent<string>).detail
+      if (d === 'footstep' || d === 'redstone-on') sfx.play(d)
     }
     window.addEventListener('pw:sfx', onSfx)
     return () => window.removeEventListener('pw:sfx', onSfx)
@@ -64,6 +81,7 @@ export default function App() {
 
   return (
     <>
+      <WorldBoundary>
       <Suspense fallback={null}>
         <World
           content={content}
@@ -75,8 +93,10 @@ export default function App() {
           onInteract={handleStationInteract}
           onFloorChange={onFloorChange}
           onReady={onReady}
+          cinematic={cinematic}
         />
       </Suspense>
+      </WorldBoundary>
       <UIRoot />
     </>
   )

@@ -1,309 +1,327 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { content } from '@/content'
 import { requestWorldTeleport, t, useAppStore } from '@/state'
-import type { ExternalLink, MediaAsset, Metric, Project } from '@/types/portfolio'
-import { OVERVIEW_COLOR, play, useS } from './hooks'
+import type { ExternalLink, MediaAsset, Project, StationId } from '@/types/portfolio'
+import { OVERVIEW_COLOR, play, useS, useX } from './hooks'
+import { TextureCredit } from './Credit'
+import { arrowImage } from './pixel'
 
-interface Entry {
-  id: string
-  color: string
-  num: string
+type Kind = 'toc' | 'ov1' | 'ov2' | 'p1' | 'p2' | 'p3' | 'excav'
+interface PageDef {
+  kind: Kind
+  chapter: string
   project?: Project
 }
 
-function useEntries(): Entry[] {
-  return useMemo(
-    () => [
-      { id: '00', color: OVERVIEW_COLOR, num: '00' },
-      ...content.projects.map((p) => ({ id: p.chapter, color: p.tabColor, num: p.chapter, project: p })),
-    ],
-    [],
-  )
+function buildPages(): PageDef[] {
+  const pages: PageDef[] = [
+    { kind: 'toc', chapter: '00' },
+    { kind: 'ov1', chapter: '00' },
+    { kind: 'ov2', chapter: '00' },
+  ]
+  for (const p of content.projects) {
+    if (p.status === 'under-excavation') pages.push({ kind: 'excav', chapter: p.chapter, project: p })
+    else for (const k of ['p1', 'p2', 'p3'] as const) pages.push({ kind: k, chapter: p.chapter, project: p })
+  }
+  return pages
 }
+
+const mailto = (e: string) => (e.startsWith('mailto:') ? e : `mailto:${e}`)
 
 export function Book() {
   const s = useS()
+  const x = useX()
   const locale = useAppStore((st) => st.locale)
   const chapter = useAppStore((st) => st.chapter)
   const setChapter = useAppStore((st) => st.setChapter)
   const closeBook = useAppStore((st) => st.closeBook)
-  const entries = useEntries()
-  const tr = (x: Parameters<typeof t>[0]) => t(x, locale)
-
-  const [showToc, setShowToc] = useState(false) // mobile single-page switch
+  const pages = useMemo(buildPages, [])
+  const firstOf = (ch: string) => Math.max(0, pages.findIndex((p) => p.chapter === ch && p.kind !== 'toc'))
+  // Contents first for the generic "open book" path; deep links (bays/tunnel) land on their chapter.
+  const [page, setPage] = useState(() => (chapter === '00' ? 0 : firstOf(chapter)))
   const [turn, setTurn] = useState<'next' | 'prev' | null>(null)
-  const prevIdx = useRef(0)
-  const pageRef = useRef<HTMLDivElement>(null)
+  const [hover, setHover] = useState<'prev' | 'next' | null>(null)
 
-  const idx = Math.max(0, entries.findIndex((e) => e.id === chapter))
-  const entry = entries[idx]
-
-  const go = (i: number) => {
-    const n = Math.min(entries.length - 1, Math.max(0, i))
-    if (n === idx) return
+  const cur = pages[page]
+  const go = (n: number) => {
+    const i = Math.min(pages.length - 1, Math.max(0, n))
+    if (i === page) return
     play('page-turn')
-    setTurn(n > idx ? 'next' : 'prev')
-    setChapter(entries[n].id)
-    setShowToc(false)
+    setTurn(i > page ? 'next' : 'prev')
+    setPage(i)
+    setChapter(pages[i].chapter)
+  }
+  const close = () => {
+    play('book-close')
+    closeBook()
   }
 
-  useEffect(() => {
-    pageRef.current?.scrollTo({ top: 0 })
-    prevIdx.current = idx
-  }, [idx])
-
+  const stateRef = useRef({ page, go, close })
+  stateRef.current = { page, go, close }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        play('book-close')
-        closeBook()
-      } else if (e.key === 'ArrowRight') go(idx + 1)
-      else if (e.key === 'ArrowLeft') go(idx - 1)
+      const st = stateRef.current
+      if (e.key === 'Escape') st.close()
+      else if (e.key === 'ArrowRight' || e.key === 'PageDown') st.go(st.page + 1)
+      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') st.go(st.page - 1)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  })
+  }, [])
 
-  const { profile } = content
+  const ribbons = [
+    { id: '00', color: OVERVIEW_COLOR, label: content.profile.name, idx: 1 },
+    ...content.projects.map((p) => ({ id: p.chapter, color: p.tabColor, label: p.shortTitle, idx: firstOf(p.chapter) })),
+  ]
 
   return (
-    <div className="pw-scrim" onMouseDown={(e) => e.target === e.currentTarget && closeBook()}>
-      <div className="pw-book-wrap" role="dialog" aria-modal="true" aria-label={s('book.contents')}>
-        <button className="pw-btn pw-btn--primary pw-book-close" onClick={() => { play('book-close'); closeBook() }} aria-label={s('hud.closeBook')}>
-          ✕<span className="pw-btn__label--hide-sm">{s('hud.closeBook')}</span>
-        </button>
+    <div className="mc-scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="mc-bookwrap" role="dialog" aria-modal="true" aria-label={s('book.contents')}>
+        <div className="mc-book">
+          <div className="mc-pageno">{x('page', { n: page + 1, total: pages.length })}</div>
 
-        <div className="pw-book" data-toc={showToc ? 1 : 0}>
-          {/* ── Left page: identity + 目录 ── */}
-          <section className="pw-page pw-page-left" aria-label={s('book.contents')}>
-            <h2 className="pw-h-pixel" style={{ fontSize: 16 }}>{tr(profile.name)}</h2>
-            <p className="pw-muted" style={{ marginTop: 6, fontWeight: 600 }}>
-              {tr(profile.program)} · {tr(profile.school)}
-            </p>
-            <p style={{ marginTop: 6 }}>{tr(profile.headline)}</p>
-            <div className="pw-rule" />
-            <h3 className="pw-h-pixel" style={{ fontSize: 12, marginBottom: 10 }}>📖 {s('book.contents')}</h3>
-            <nav>
-              {entries.map((e, i) => (
-                <button
-                  key={e.id}
-                  className="pw-toc-item"
-                  aria-current={i === idx}
-                  onClick={() => go(i)}
-                >
-                  <span className="pw-toc-num">{e.num}</span>
-                  <span className="pw-toc-swatch" style={{ background: e.color }} />
-                  <span className="pw-toc-title">
-                    {e.project ? tr(e.project.title) : tr(profile.name)}
-                    {e.project && <span className="pw-toc-tag" style={{ display: 'block', fontWeight: 400 }}>{tr(e.project.tagline)}</span>}
-                  </span>
-                </button>
-              ))}
-            </nav>
-            <div className="pw-rule" />
-            <LinkRow links={quickLinks()} />
-          </section>
+          <div className="mc-bookpage" key={page} data-turn={turn ?? undefined} onAnimationEnd={() => setTurn(null)}>
+            <PageBody def={cur} pages={pages} go={go} />
+            {page === pages.length - 1 && <p className="mc-dim mc-center mc-credit"><TextureCredit /></p>}
+          </div>
 
-          {/* ── Right page: chapter ── */}
-          <section
-            key={entry.id}
-            ref={pageRef}
-            className="pw-page pw-page-right"
-            data-turn={turn ?? undefined}
-            aria-live="polite"
-            onAnimationEnd={() => setTurn(null)}
-          >
-            {entry.project ? <ProjectPage p={entry.project} /> : <Overview />}
-            <div className="pw-pager">
-              <button className="pw-btn" disabled={idx === 0} onClick={() => go(idx - 1)}>◀ {s('book.prev')}</button>
-              <button className="pw-btn pw-toc-toggle" onClick={() => { play('page-turn'); setShowToc(true) }}>📖 {s('book.contents')}</button>
-              <span className="pw-pageno">{idx + 1} / {entries.length}</span>
-              <button className="pw-btn" disabled={idx === entries.length - 1} onClick={() => go(idx + 1)}>{s('book.next')} ▶</button>
-            </div>
-          </section>
+          <button className="mc-pagebtn mc-pagebtn--prev" disabled={page === 0} aria-label={s('book.prev')} onClick={() => go(page - 1)} onMouseEnter={() => setHover('prev')} onMouseLeave={() => setHover(null)}>
+            <img className="mc-px" src={arrowImage('prev', hover === 'prev')} alt="" />
+          </button>
+          <button className="mc-pagebtn mc-pagebtn--next" disabled={page === pages.length - 1} aria-label={s('book.next')} onClick={() => go(page + 1)} onMouseEnter={() => setHover('next')} onMouseLeave={() => setHover(null)}>
+            <img className="mc-px" src={arrowImage('next', hover === 'next')} alt="" />
+          </button>
+
+          <div className="mc-ribbons" role="tablist" aria-orientation="vertical">
+            {ribbons.map((r) => (
+              <button
+                key={r.id}
+                role="tab"
+                aria-selected={cur.chapter === r.id && cur.kind !== 'toc'}
+                className="mc-ribbon"
+                style={{ ['--c' as string]: r.color }}
+                title={t(r.label, locale)}
+                onClick={() => go(r.idx)}
+              >
+                <span>{r.id}</span>
+              </button>
+            ))}
+          </div>
         </div>
-
-        {/* Colored right-edge chapter tabs */}
-        <div className="pw-tabs" role="tablist" aria-orientation="vertical">
-          {entries.map((e, i) => (
-            <button
-              key={e.id}
-              role="tab"
-              aria-selected={i === idx}
-              className="pw-tab"
-              style={{ ['--tab' as string]: e.color }}
-              onClick={() => go(i)}
-            >
-              {e.num}
-              <span className="pw-tab__label">{e.project ? tr(e.project.shortTitle) : tr(profile.name)}</span>
-            </button>
-          ))}
-        </div>
+        <button className="mc-btn" style={{ minWidth: 200 }} onClick={close}>{s('hud.closeBook')}</button>
       </div>
     </div>
   )
+}
 
-  function quickLinks(): ExternalLink[] {
-    const l = (kind: ExternalLink['kind'], label: string, href: string): ExternalLink => ({ kind, label: { en: label, zh: label }, href })
-    return [
-      l('github', 'GitHub', profile.githubUrl),
-      l('linkedin', 'LinkedIn', profile.linkedinUrl),
-      l('email', 'Email', profile.email.startsWith('mailto:') ? profile.email : `mailto:${profile.email}`),
-      l('resume', 'Resume', profile.resumePdf),
-    ].filter((x) => x.href)
+function PageBody({ def, pages, go }: { def: PageDef; pages: PageDef[]; go: (i: number) => void }) {
+  switch (def.kind) {
+    case 'toc':
+      return <TocPage pages={pages} go={go} />
+    case 'ov1':
+      return <OverviewA />
+    case 'ov2':
+      return <OverviewB />
+    case 'excav':
+      return <ExcavPage p={def.project!} />
+    case 'p1':
+      return <ProjectA p={def.project!} />
+    case 'p2':
+      return <ProjectB p={def.project!} />
+    case 'p3':
+      return <ProjectC p={def.project!} />
   }
 }
 
-function LinkRow({ links }: { links: ExternalLink[] }) {
+function useTr() {
   const locale = useAppStore((st) => st.locale)
-  if (!links.length) return null
-  return (
-    <div>
-      {links.map((l, i) => (
-        <a
-          key={l.href + i}
-          className={`pw-link${l.kind === 'live' || l.kind === 'resume' ? ' pw-link--primary' : ''}`}
-          href={l.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={() => play('click')}
-        >
-          {linkIcon(l.kind)} {t(l.label, locale)}
-        </a>
-      ))}
-    </div>
-  )
+  return (v: Parameters<typeof t>[0]) => t(v, locale)
 }
 
-function linkIcon(k: ExternalLink['kind']) {
-  return { github: '🐙', live: '🌐', store: '🛒', demo: '▶', report: '📑', linkedin: '💼', email: '✉', resume: '📄', other: '🔗' }[k]
-}
-
-function MetricGrid({ metrics }: { metrics: Metric[] }) {
-  const locale = useAppStore((st) => st.locale)
-  if (!metrics.length) return null
-  return (
-    <div className="pw-metrics">
-      {metrics.map((m, i) => (
-        <div className="pw-metric" key={i}>
-          <b>{m.value}</b>
-          <span>{t(m.label, locale)}</span>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function Overview() {
-  const locale = useAppStore((st) => st.locale)
-  const { profile } = content
-  const tr = (x: Parameters<typeof t>[0]) => t(x, locale)
+function Links({ links }: { links: ExternalLink[] }) {
+  const tr = useTr()
   return (
     <>
-      <h2 className="pw-h-pixel" style={{ fontSize: 14 }}>00 · {tr({ en: 'Overview & Character Stats', zh: '个人概览与技能栈' })}</h2>
-      <div className="pw-rule" />
-      <p>{tr(profile.bio)}</p>
-      <MetricGrid metrics={profile.stats} />
-      {profile.skills.map((g, i) => (
-        <div className="pw-skill-row" key={i}>
-          <b>{tr(g.label)}</b>
-          {g.items.map((it) => <span className="pw-badge" key={it}>{it}</span>)}
+      {links.filter((l) => l.href).map((l, i) => (
+        <div key={l.href + i} className="mc-line">
+          <a href={l.href} target="_blank" rel="noopener noreferrer" onClick={() => play('click')}>{tr(l.label)}</a>
         </div>
       ))}
-      <LinkRow
-        links={([
-          { kind: 'github', label: { en: 'GitHub', zh: 'GitHub' }, href: profile.githubUrl },
-          { kind: 'linkedin', label: { en: 'LinkedIn', zh: 'LinkedIn' }, href: profile.linkedinUrl },
-          { kind: 'email', label: { en: 'Email', zh: '邮箱' }, href: profile.email.startsWith('mailto:') ? profile.email : `mailto:${profile.email}` },
-          { kind: 'resume', label: { en: 'Resume PDF', zh: '简历 PDF' }, href: profile.resumePdf },
-        ] as ExternalLink[]).filter((l) => l.href)}
-      />
     </>
   )
 }
 
-function ProjectPage({ p }: { p: Project }) {
+function TocPage({ pages, go }: { pages: PageDef[]; go: (i: number) => void }) {
   const s = useS()
-  const locale = useAppStore((st) => st.locale)
-  const closeBook = useAppStore((st) => st.closeBook)
-  const tr = (x: Parameters<typeof t>[0]) => t(x, locale)
-  const [mi, setMi] = useState(Math.min(p.coverIndex || 0, Math.max(0, p.media.length - 1)))
-  const media = p.media[mi]
-
-  if (p.status === 'under-excavation') {
-    return (
-      <>
-        <h2 className="pw-h-pixel" style={{ fontSize: 14 }}>{p.chapter} · {tr(p.title)}</h2>
-        <div className="pw-construction">
-          <div>
-            <div style={{ fontSize: 34 }} aria-hidden>🚧⛏️</div>
-            <p style={{ fontWeight: 700, marginTop: 8 }}>{tr(p.tagline)}</p>
-            <p className="pw-muted" style={{ marginTop: 6 }}>{tr(p.summary)}</p>
-          </div>
-        </div>
-      </>
-    )
-  }
-
+  const x = useX()
+  const tr = useTr()
+  const { profile } = content
+  const rows: { id: string; color: string; title: string; page: number }[] = [
+    { id: '00', color: OVERVIEW_COLOR, title: x('overviewTitle'), page: pages.findIndex((p) => p.kind === 'ov1') },
+    ...content.projects.map((p) => ({ id: p.chapter, color: p.tabColor, title: tr(p.title), page: pages.findIndex((q) => q.project === p) })),
+  ]
   return (
     <>
-      <span className="pw-status" data-s={p.status}>{p.status === 'shipped' ? '● LIVE' : '◐ WIP'}</span>
-      <h2 className="pw-h-pixel" style={{ fontSize: 14, marginTop: 8 }}>{p.chapter} · {tr(p.title)}</h2>
-      <p style={{ fontWeight: 600, marginTop: 6 }}>{tr(p.tagline)}</p>
-      <p className="pw-muted" style={{ fontSize: 12, marginTop: 4 }}>{tr(p.role)} · {tr(p.period)}</p>
-
-      {media && <MediaView m={media} />}
-      {p.media.length > 1 && (
-        <div className="pw-thumbs">
-          {p.media.map((m, i) => (
-            <button
-              key={m.src}
-              className="pw-thumb"
-              aria-current={i === mi}
-              aria-label={tr(m.alt)}
-              style={{ backgroundImage: m.kind === 'image' || m.kind === 'gif' ? `url(${m.poster ?? m.src})` : m.poster ? `url(${m.poster})` : undefined }}
-              onClick={() => { play('click'); setMi(i) }}
-            >
-              {m.kind === 'video' && !m.poster ? '▶' : ''}
+      <h2 className="mc-h1">{s('book.contents')}</h2>
+      <p className="mc-center" style={{ marginBottom: 2 }}><b>{tr(profile.name)}</b></p>
+      <p className="mc-center mc-dim" style={{ fontSize: 16 }}>{tr(profile.school)}</p>
+      <ul className="mc-toc">
+        {rows.map((r) => (
+          <li key={r.id}>
+            <button onClick={() => go(r.page)}>
+              <span className="mc-swatch" style={{ background: r.color }} />
+              <b>{r.id}</b>
+              <span>{r.title}</span>
+              <i />
+              <em>{r.page + 1}</em>
             </button>
-          ))}
-        </div>
-      )}
-
-      <p>{tr(p.summary)}</p>
-      <MetricGrid metrics={p.metrics} />
-      <ul className="pw-list">
-        {p.highlights.map((h, i) => <li key={i}>{tr(h)}</li>)}
+          </li>
+        ))}
       </ul>
-      <div style={{ margin: '12px 0 6px' }}>{p.stack.map((x) => <span className="pw-badge" key={x}>{x}</span>)}</div>
-      <LinkRow links={p.links} />
-      <button
-        className="pw-btn pw-btn--primary"
-        style={{ marginTop: 6 }}
-        onClick={() => {
-          play('trapdoor')
-          closeBook()
-          requestWorldTeleport(`bay:${p.id}`)
-        }}
-      >
-        🔴 {s('book.visitBay')} · {tr(p.shortTitle)}
-      </button>
+      <h3 className="mc-h2">{x('find')}</h3>
+      <div className="mc-stack" style={{ gap: '0 16px' }}>
+        <a href={profile.githubUrl} target="_blank" rel="noopener noreferrer">GitHub</a>
+        {profile.linkedinUrl && <a href={profile.linkedinUrl} target="_blank" rel="noopener noreferrer">LinkedIn</a>}
+        {profile.email && <a href={mailto(profile.email)}>{profile.email.replace(/^mailto:/, '')}</a>}
+        {profile.resumePdf && <a href={profile.resumePdf} target="_blank" rel="noopener noreferrer">{s('hud.resume')} (PDF)</a>}
+      </div>
     </>
   )
 }
 
-function MediaView({ m }: { m: MediaAsset }) {
-  const locale = useAppStore((st) => st.locale)
+function OverviewA() {
+  const x = useX()
+  const tr = useTr()
+  const { profile } = content
   return (
-    <figure className="pw-media" style={{ margin: '10px 0 6px' }}>
+    <>
+      <h2 className="mc-h1">00 · {x('overviewTitle')}</h2>
+      <p className="mc-center"><b>{tr(profile.name)}</b></p>
+      <p className="mc-center mc-dim">{tr(profile.program)}</p>
+      <p className="mc-center mc-dim">{tr(profile.school)}{profile.location ? ` · ${tr(profile.location)}` : ''}</p>
+      <h3 className="mc-h2">{tr(profile.headline)}</h3>
+      <p>{tr(profile.bio)}</p>
+    </>
+  )
+}
+
+function OverviewB() {
+  const x = useX()
+  const tr = useTr()
+  const { profile } = content
+  return (
+    <>
+      <h2 className="mc-h1">00 · {x('stats')}</h2>
+      {profile.stats.map((m, i) => (
+        <div className="mc-line" key={i}><b>{m.value}</b><span>{tr(m.label)}</span></div>
+      ))}
+      <h3 className="mc-h2">{x('skills')}</h3>
+      {profile.skills.map((g, i) => (
+        <div key={i}>
+          <div><b>{tr(g.label)}</b></div>
+          <div className="mc-stack">{g.items.map((it) => <span key={it}>{it}</span>)}</div>
+        </div>
+      ))}
+    </>
+  )
+}
+
+function Frame({ m }: { m: MediaAsset }) {
+  const tr = useTr()
+  return (
+    <figure className="mc-frame" style={{ margin: '6px auto 10px' }}>
       {m.kind === 'video' ? (
         <video src={m.src} poster={m.poster} controls muted loop playsInline preload="metadata" />
       ) : m.kind === 'pdf' ? (
-        <a className="pw-link pw-link--primary" href={m.src} target="_blank" rel="noopener noreferrer">📑 {t(m.alt, locale)}</a>
+        <a href={m.src} target="_blank" rel="noopener noreferrer" style={{ background: '#efe2b8', padding: 4, display: 'block' }}>{tr(m.alt)}</a>
       ) : (
-        <img src={m.src} alt={t(m.alt, locale)} loading="lazy" decoding="async" />
+        <img src={m.src} alt={tr(m.alt)} loading="lazy" decoding="async" />
       )}
-      {m.caption && <figcaption className="pw-caption">{t(m.caption, locale)}</figcaption>}
+      {m.caption && <figcaption>{tr(m.caption)}</figcaption>}
     </figure>
+  )
+}
+
+function ProjectA({ p }: { p: Project }) {
+  const x = useX()
+  const tr = useTr()
+  const cover = p.media[Math.min(Math.max(p.coverIndex, 0), Math.max(0, p.media.length - 1))]
+  return (
+    <>
+      <h2 className="mc-h1">{p.chapter} · {tr(p.title)}</h2>
+      <p className="mc-center"><b>{tr(p.tagline)}</b></p>
+      <p className="mc-center mc-dim" style={{ fontSize: 16 }}>{tr(p.role)} · {tr(p.period)}</p>
+      {cover && <Frame m={cover} />}
+      <p>{tr(p.summary)}</p>
+      <p className="mc-dim">{p.status === 'shipped' ? x('shipped') : x('wip')}</p>
+    </>
+  )
+}
+
+function ProjectB({ p }: { p: Project }) {
+  const x = useX()
+  const tr = useTr()
+  const ci = Math.min(Math.max(p.coverIndex, 0), Math.max(0, p.media.length - 1))
+  const extra = p.media.filter((_, i) => i !== ci).slice(0, 2)
+  return (
+    <>
+      <h2 className="mc-h1">{p.chapter} · {tr(p.shortTitle)}</h2>
+      <h3 className="mc-h2">{x('keyNumbers')}</h3>
+      {p.metrics.map((m, i) => (
+        <div className="mc-line" key={i}><b>{m.value}</b><span>{tr(m.label)}</span></div>
+      ))}
+      <h3 className="mc-h2">{x('highlights')}</h3>
+      {p.highlights.map((h, i) => <div className="mc-bullet" key={i}>{tr(h)}</div>)}
+      {extra.map((m) => <Frame key={m.src} m={m} />)}
+    </>
+  )
+}
+
+function ProjectC({ p }: { p: Project }) {
+  const s = useS()
+  const x = useX()
+  const tr = useTr()
+  const closeBook = useAppStore((st) => st.closeBook)
+  return (
+    <>
+      <h2 className="mc-h1">{p.chapter} · {tr(p.shortTitle)}</h2>
+      <h3 className="mc-h2">{x('techStack')}</h3>
+      <div className="mc-stack">{p.stack.map((it) => <span key={it}>{it}</span>)}</div>
+      {p.links.length > 0 && (
+        <>
+          <h3 className="mc-h2">{x('links')}</h3>
+          <Links links={p.links} />
+        </>
+      )}
+      <div style={{ marginTop: 18 }} className="mc-center">
+        <button
+          className="mc-btn mc-btn--sm"
+          onClick={() => {
+            play('trapdoor')
+            closeBook()
+            useAppStore.getState().setScreen('play')
+            requestWorldTeleport(`bay:${p.id}` as StationId)
+          }}
+        >
+          {s('book.visitBay')}
+        </button>
+      </div>
+    </>
+  )
+}
+
+function ExcavPage({ p }: { p: Project }): ReactNode {
+  const tr = useTr()
+  return (
+    <>
+      <h2 className="mc-h1">{p.chapter} · {tr(p.title)}</h2>
+      <div className="mc-excav">
+        <div>
+          <p style={{ fontSize: 24, marginBottom: 6 }} aria-hidden>🚧</p>
+          <p><b>{tr(p.tagline)}</b></p>
+          <p className="mc-dim">{tr(p.summary)}</p>
+        </div>
+      </div>
+    </>
   )
 }

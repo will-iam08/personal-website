@@ -2,6 +2,24 @@ import React, { useRef, useState } from 'react'
 import type { Locale, StationId, UIStringKey, UIStrings } from '@/types/portfolio'
 import { t, ui } from '@/state'
 
+export interface MobileInputState {
+  strafe: number
+  forward: number
+  lookDeltaX: number
+  lookDeltaY: number
+  jumpQueued: boolean
+}
+
+export function createInitialMobileInput(): MobileInputState {
+  return {
+    strafe: 0,
+    forward: 0,
+    lookDeltaX: 0,
+    lookDeltaY: 0,
+    jumpQueued: false,
+  }
+}
+
 function resolveStationActionKey(station: StationId): UIStringKey {
   switch (station) {
     case 'lectern':
@@ -21,44 +39,44 @@ function resolveStationActionKey(station: StationId): UIStringKey {
   }
 }
 
-export interface MobileInputState {
-  /** -1 (left) to +1 (right) */
-  strafe: number
-  /** -1 (backward) to +1 (forward) */
-  forward: number
-  /** Accumulated yaw delta in radians */
-  lookDeltaX: number
-  /** Accumulated pitch delta in radians */
-  lookDeltaY: number
-  jumpQueued: boolean
-}
-
-export function createInitialMobileInput(): MobileInputState {
-  return {
-    strafe: 0,
-    forward: 0,
-    lookDeltaX: 0,
-    lookDeltaY: 0,
-    jumpQueued: false,
-  }
-}
-
 interface MobileControlsProps {
   inputRef: React.MutableRefObject<MobileInputState>
   visible: boolean
   paused: boolean
+  cinematic: boolean
   locale: Locale
   uiStrings: UIStrings
   focusedStation: StationId | null
   onInteractFocused: () => void
 }
 
-const STICK_RADIUS = 44
+const STICK_RADIUS = 38
+
+const BEVEL_PANEL_STYLE: React.CSSProperties = {
+  background: 'rgba(139, 139, 139, 0.82)',
+  border: '2px solid #000000',
+  boxShadow: 'inset 2px 2px 0 #FFFFFF, inset -2px -2px 0 #555555',
+  borderRadius: 0,
+}
+
+const BEVEL_BUTTON_STYLE: React.CSSProperties = {
+  background: '#9E9E9E',
+  border: '2px solid #000000',
+  boxShadow: 'inset 2px 2px 0 #FFFFFF, inset -2px -2px 0 #555555',
+  borderRadius: 0,
+  color: '#FFFFFF',
+  textShadow: '2px 2px 0 #3F3F3F',
+  fontFamily: '"Fusion Pixel", "Silkscreen", "Press Start 2P", monospace',
+  WebkitFontSmoothing: 'none',
+  cursor: 'pointer',
+  touchAction: 'manipulation',
+}
 
 export const MobileControls: React.FC<MobileControlsProps> = ({
   inputRef,
   visible,
   paused,
+  cinematic,
   locale,
   uiStrings,
   focusedStation,
@@ -68,7 +86,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const activePointerId = useRef<number | null>(null)
   const originRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
 
-  if (!visible || paused) return null
+  if (!visible || paused || cinematic) return null
 
   const updateStick = (clientX: number, clientY: number) => {
     const dx = clientX - originRef.current.x
@@ -111,7 +129,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         zIndex: 6,
       }}
     >
-      {/* Left Virtual Thumbstick */}
+      {/* Classic Beveled Gray Joystick Pad (bottom-left, positioned above hotbar) */}
       <div
         data-testid="mobile-joystick"
         role="application"
@@ -139,62 +157,55 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         }}
         onPointerCancel={resetStick}
         style={{
+          ...BEVEL_PANEL_STYLE,
           position: 'absolute',
-          left: 'max(18px, env(safe-area-inset-left, 18px))',
-          bottom: 'max(22px, env(safe-area-inset-bottom, 22px))',
-          width: 112,
-          height: 112,
-          borderRadius: 16,
-          border: '3px solid rgba(245, 158, 11, 0.7)',
-          background: 'rgba(15, 18, 28, 0.72)',
-          boxShadow: '0 6px 20px rgba(0, 0, 0, 0.45)',
+          left: 'max(14px, env(safe-area-inset-left, 14px))',
+          bottom: 'calc(74px + env(safe-area-inset-bottom, 0px))',
+          width: 100,
+          height: 100,
           pointerEvents: 'auto',
           touchAction: 'none',
           display: 'grid',
           placeItems: 'center',
         }}
       >
-        {/* Crosshair ticks */}
         <div
           style={{
             position: 'absolute',
             width: 2,
-            height: 76,
-            background: 'rgba(226, 232, 240, 0.14)',
+            height: 68,
+            background: 'rgba(0, 0, 0, 0.25)',
           }}
         />
         <div
           style={{
             position: 'absolute',
-            width: 76,
+            width: 68,
             height: 2,
-            background: 'rgba(226, 232, 240, 0.14)',
+            background: 'rgba(0, 0, 0, 0.25)',
           }}
         />
-        {/* Pixel Knob */}
         <div
           style={{
-            width: 42,
-            height: 42,
-            borderRadius: 8,
-            border: '2px solid #fde68a',
-            background: 'linear-gradient(180deg, #f59e0b 0%, #b45309 100%)',
-            transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,
-            boxShadow: '0 3px 10px rgba(0, 0, 0, 0.5)',
+            ...BEVEL_BUTTON_STYLE,
+            background: '#C6C6C6',
+            width: 36,
+            height: 36,
+            transform: `translate3d(${Math.round(knob.x)}px, ${Math.round(knob.y)}px, 0)`,
           }}
         />
       </div>
 
-      {/* Right Action Cluster: Interact + Hop */}
+      {/* Beveled Gray Jump + Use Buttons (bottom-right, above hotbar) */}
       <div
         style={{
           position: 'absolute',
-          right: 'max(18px, env(safe-area-inset-right, 18px))',
-          bottom: 'max(24px, env(safe-area-inset-bottom, 24px))',
+          right: 'max(14px, env(safe-area-inset-right, 14px))',
+          bottom: 'calc(74px + env(safe-area-inset-bottom, 0px))',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'flex-end',
-          gap: 10,
+          gap: 8,
           pointerEvents: 'auto',
         }}
       >
@@ -207,20 +218,13 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               onInteractFocused()
             }}
             style={{
-              padding: '12px 16px',
-              borderRadius: 8,
-              border: '2px solid #fde68a',
-              background: 'linear-gradient(180deg, #f59e0b 0%, #b45309 100%)',
-              color: '#11131a',
-              fontFamily: '"Silkscreen", "Press Start 2P", "Noto Sans SC", monospace',
-              fontWeight: 700,
+              ...BEVEL_BUTTON_STYLE,
+              padding: '10px 14px',
               fontSize: 12,
-              boxShadow: '0 4px 16px rgba(245, 158, 11, 0.45)',
-              cursor: 'pointer',
-              touchAction: 'manipulation',
+              lineHeight: 1.2,
             }}
           >
-            ✋ {interactLabel}
+            {interactLabel}
           </button>
         )}
 
@@ -233,17 +237,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             inputRef.current.jumpQueued = true
           }}
           style={{
-            width: 50,
-            height: 50,
-            borderRadius: 10,
-            border: '2px solid rgba(226, 232, 240, 0.45)',
-            background: 'rgba(15, 18, 28, 0.72)',
-            color: '#f8fafc',
-            fontFamily: '"Silkscreen", monospace',
+            ...BEVEL_BUTTON_STYLE,
+            width: 48,
+            height: 48,
             fontSize: 16,
-            fontWeight: 700,
-            cursor: 'pointer',
-            touchAction: 'manipulation',
+            display: 'grid',
+            placeItems: 'center',
           }}
         >
           ▲

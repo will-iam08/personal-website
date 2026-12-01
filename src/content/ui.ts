@@ -1,6 +1,7 @@
 /**
  * Complete bilingual (EN / 中文) UI strings table.
- * OWNED BY NEON — covers every `UIStringKey` locked in `src/types/portfolio.ts`.
+ * OWNED BY NEON — covers every `UIStringKey` locked in `src/types/portfolio.ts` (v2).
+ * Station strings double as short 3D oak-sign labels (fit 1–3 short lines) and HUD tooltips.
  */
 import type { UIStrings } from '@/types/portfolio'
 
@@ -54,44 +55,44 @@ export const uiStrings: UIStrings = {
     zh: '前往地下室展台',
   },
   'prompt.interact': {
-    en: 'Press E to {action}',
-    zh: '按 E 键{action}',
+    en: '{action} · Press E',
+    zh: '{action} · 按 E 交互',
   },
   'prompt.tapToInteract': {
-    en: 'Tap to {action}',
-    zh: '点击{action}',
+    en: '{action} · Tap',
+    zh: '{action} · 点击交互',
   },
   'prompt.clickToLook': {
     en: 'Click world to look around · ESC for cursor',
     zh: '点击画面环顾四周 · 按 ESC 释放鼠标',
   },
   'station.lectern': {
-    en: 'open the Lectern Book',
-    zh: '翻阅讲台目录书',
+    en: 'Lectern · 目录',
+    zh: '讲台 · 目录书',
   },
   'station.resumeChest': {
-    en: 'open the Resume Chest',
-    zh: '打开简历宝箱',
+    en: 'Resume Chest',
+    zh: '简历宝箱',
   },
   'station.signWall': {
-    en: 'sign the Guestbook Wall',
-    zh: '在留言告示牌留名',
+    en: 'Guestbook Wall',
+    zh: '留言告示牌墙',
   },
   'station.contactDesk': {
-    en: 'open Raven Mail Desk',
-    zh: '打开联系信箱台',
+    en: 'Contact Desk',
+    zh: '联系信箱台',
   },
   'station.trapdoor': {
-    en: 'use the Basement Trapdoor',
-    zh: '开关地下室活板门',
+    en: 'Basement Stairs',
+    zh: '地下室楼梯',
   },
   'station.bay': {
-    en: 'inspect this Project Bay',
-    zh: '查看该项目展台',
+    en: 'Project Bay',
+    zh: '项目展台',
   },
   'station.tunnel': {
-    en: 'inspect the Excavation Vault',
-    zh: '查看扩建矿道',
+    en: 'Vault 05 Tunnel',
+    zh: '05 号扩建矿道',
   },
   'guestbook.title': {
     en: 'Guestbook Sign Wall',
@@ -114,7 +115,7 @@ export const uiStrings: UIStrings = {
     zh: '离线预览模式 — 当前展示本地预置告示牌留言。',
   },
   'contact.title': {
-    en: 'Raven Mail Desk',
+    en: 'Contact Desk',
     zh: '联系信箱台',
   },
   'contact.name': {
@@ -142,23 +143,39 @@ export const uiStrings: UIStrings = {
     zh: '暂时无法发送，请改用邮箱或 LinkedIn 联系。',
   },
   'stats.visitors': {
-    en: 'Adventurers',
-    zh: '来访冒险家',
+    en: 'Visitors',
+    zh: '访客数',
   },
   'stats.stars': {
     en: 'GitHub Stars',
     zh: 'GitHub 星标',
   },
   'loading': {
-    en: 'Building Deepslate Fortress...',
-    zh: '正在构建深板岩要塞小屋...',
+    en: 'Generating world...',
+    zh: '正在生成世界...',
   },
   'controls.desktop': {
-    en: 'WASD Move · Mouse Look · E / Click Interact · Open 目录 Anytime',
-    zh: 'WASD 移动 · 鼠标视角 · E / 点击交互 · 顶部随时打开目录',
+    en: 'WASD Move · Mouse Look · 1–9 Hotbar · E Interact',
+    zh: 'WASD 移动 · 鼠标视角 · 1–9 快捷栏 · E 交互',
   },
   'controls.mobile': {
-    en: 'Joystick to Walk · Drag to Look · Tap Stations or Open 目录',
-    zh: '摇杆移动 · 拖动画面转向 · 点击展台或顶部目录直达',
+    en: 'Joystick Move · Drag Look · Tap Hotbar or Stations',
+    zh: '摇杆移动 · 拖动转向 · 点击快捷栏或展台',
+  },
+  'title.play': {
+    en: 'Explore the World',
+    zh: '进入世界',
+  },
+  'title.book': {
+    en: 'Recruiter Quick View (目录)',
+    zh: '招聘官速览（目录书）',
+  },
+  'title.subtitle': {
+    en: 'Computer Engineering · University of Waterloo',
+    zh: '计算机工程 · 滑铁卢大学',
+  },
+  'menu.backToTitle': {
+    en: 'Back to Title Screen',
+    zh: '返回标题画面',
   },
 }

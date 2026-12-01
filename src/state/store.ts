@@ -6,8 +6,13 @@ import { create } from 'zustand'
 import type { ChapterId, Floor, Locale, Sign, SiteStats, StationId, ViewMode } from '@/types/portfolio'
 
 export type ModalId = 'guestbook' | 'contact' | 'resume' | null
+export type Screen = 'title' | 'play'
 
 export interface AppState {
+  /** v2: Minecraft-style title screen first, then the walkable world. Book Mode can open from either. */
+  screen: Screen
+  /** v2: selected hotbar slot (0-8). */
+  hotbarSlot: number
   locale: Locale
   viewMode: ViewMode
   muted: boolean
@@ -24,6 +29,8 @@ export interface AppState {
   stats: SiteStats | null
   apiOffline: boolean
 
+  setScreen: (s: Screen) => void
+  setHotbarSlot: (i: number) => void
   setLocale: (l: Locale) => void
   toggleLocale: () => void
   setViewMode: (v: ViewMode) => void
@@ -71,6 +78,8 @@ function initialLocale(): Locale {
 const isTouch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
 
 export const useAppStore = create<AppState>()((set, get) => ({
+  screen: 'title',
+  hotbarSlot: 0,
   locale: initialLocale(),
   viewMode: 'first',
   muted: read(MUTE_KEY) === '1',
@@ -85,6 +94,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
   stats: null,
   apiOffline: false,
 
+  setScreen: (screen) => set({ screen }),
+  setHotbarSlot: (i) => set({ hotbarSlot: ((i % 9) + 9) % 9 }),
   setLocale: (locale) => {
     write(LOCALE_KEY, locale)
     document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en'
@@ -113,4 +124,4 @@ export const useAppStore = create<AppState>()((set, get) => ({
 }))
 
 /** True when the 3D world should freeze input and release pointer lock. */
-export const selectPaused = (s: AppState) => s.bookOpen || s.modal !== null
+export const selectPaused = (s: AppState) => s.bookOpen || s.modal !== null || s.screen === 'title'

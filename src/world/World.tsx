@@ -3,18 +3,24 @@ import * as THREE from 'three'
 import { Canvas } from '@react-three/fiber'
 import type { ChapterId, Floor, StationId, WorldProps } from '@/types/portfolio'
 import { t, useAppStore } from '@/state'
-import { createVoxelTextureAtlas } from './textures'
-import { computeWorldLayout, resolveTeleportPose } from './layout'
+import { createVoxelTexturePack } from './textures'
+import { buildVoxelGeometries } from './voxelMesher'
+import {
+  computeWorldLayout,
+  OUTDOOR_SPAWN,
+  resolveTeleportPose,
+  type PlayerPose,
+} from './layout'
 import { createInitialMobileInput, MobileControls } from './MobileControls'
 import {
   PlayerController,
   WORLD_TELEPORT_EVENT,
   type TeleportDetail,
 } from './PlayerController'
-import { FortressCabin } from './FortressCabin'
-import { RedstoneBasement } from './RedstoneBasement'
+import { SkyAndEnvironment } from './SkyAndEnvironment'
+import { StationsAndProps } from './StationsAndProps'
 
-/** Imperative helper so App/UI can optionally teleport the player (e.g. "Visit Bay" in Book Mode). */
+/** Imperative helper matching `src/state/world-events.ts` (`pw:world-teleport`). */
 export function requestWorldTeleport(target: StationId | ChapterId): void {
   if (typeof window === 'undefined') return
   window.dispatchEvent(
@@ -58,57 +64,23 @@ class WorldErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryStat
   }
 }
 
-/** Single draw-call starfield visible through Fortress Cabin windows. */
-const NightSkyStars: React.FC = () => {
-  const starGeo = useMemo(() => {
-    const count = 140
-    const positions = new Float32Array(count * 3)
-    let seed = 42
-    const nextRand = () => {
-      seed = (seed * 1664525 + 1013904223) >>> 0
-      return seed / 4294967296
-    }
-    for (let i = 0; i < count; i++) {
-      const theta = nextRand() * Math.PI * 2
-      const y = 4 + nextRand() * 18
-      const r = 18 + nextRand() * 14
-      positions[i * 3] = Math.cos(theta) * r
-      positions[i * 3 + 1] = y
-      positions[i * 3 + 2] = Math.sin(theta) * r
-    }
-    const geo = new THREE.BufferGeometry()
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-    return geo
-  }, [])
-
-  useEffect(() => {
-    return () => starGeo.dispose()
-  }, [starGeo])
-
-  return (
-    <points geometry={starGeo}>
-      <pointsMaterial color="#fef9c3" size={0.18} sizeAttenuation />
-    </points>
-  )
-}
-
-/** Interactive Accessible Fallback when WebGL is disabled (e.g. restricted headless CI). */
 const AccessibleStationFallback: React.FC<
   Pick<WorldProps, 'content' | 'locale' | 'onFocusStation' | 'onInteract'> & {
     floor: Floor
+    cinematic: boolean
     onToggleFloor: () => void
   }
-> = ({ content, locale, floor, onFocusStation, onInteract, onToggleFloor }) => {
+> = ({ content, locale, floor, cinematic, onFocusStation, onInteract, onToggleFloor }) => {
   const bayProjects = content.projects.filter(
     (p) => p.chapter !== '00' && p.status !== 'under-excavation',
   )
 
   const mainButtons: Array<{ id: StationId; label: string }> = [
-    { id: 'lectern', label: t(content.ui['station.lectern'], locale) || 'Lectern (目录)' },
+    { id: 'lectern', label: t(content.ui['station.lectern'], locale) || 'Lectern' },
     { id: 'resume-chest', label: t(content.ui['station.resumeChest'], locale) || 'Resume Chest' },
     { id: 'sign-wall', label: t(content.ui['station.signWall'], locale) || 'Sign Wall' },
     { id: 'contact-desk', label: t(content.ui['station.contactDesk'], locale) || 'Contact Desk' },
-    { id: 'trapdoor', label: t(content.ui['station.trapdoor'], locale) || 'Basement Trapdoor' },
+    { id: 'trapdoor', label: t(content.ui['station.trapdoor'], locale) || 'Trapdoor' },
   ]
 
   const basementButtons: Array<{ id: StationId; label: string }> = [
@@ -116,8 +88,8 @@ const AccessibleStationFallback: React.FC<
       id: `bay:${p.id}` as StationId,
       label: `${p.chapter} · ${t(p.title, locale)}`,
     })),
-    { id: 'tunnel', label: t(content.ui['station.tunnel'], locale) || '05 · Under Excavation' },
-    { id: 'trapdoor', label: locale === 'zh' ? '⬆️ 返回一层大厅' : '⬆️ Return Upstairs' },
+    { id: 'tunnel', label: t(content.ui['station.tunnel'], locale) || '05 · Excavating' },
+    { id: 'trapdoor', label: locale === 'zh' ? '↑ 返回小屋' : '↑ Back Upstairs' },
   ]
 
   const activeList = floor === 'main' ? mainButtons : basementButtons
@@ -130,66 +102,54 @@ const AccessibleStationFallback: React.FC<
         inset: 0,
         display: 'grid',
         placeItems: 'center',
-        background: 'radial-gradient(circle at 50% 35%, #232738 0%, #0d101b 75%)',
-        color: '#f8fafc',
+        background: 'linear-gradient(180deg, #78A7FF 0%, #CFE4FF 65%, #64B030 65%, #4F9122 100%)',
         padding: 24,
       }}
     >
-      <div style={{ maxWidth: 640, width: '100%', textAlign: 'center' }}>
-        <p
-          style={{
-            fontFamily: '"Silkscreen", "Press Start 2P", monospace',
-            fontSize: 13,
-            color: '#fbbf24',
-            marginBottom: 16,
-          }}
-        >
-          {floor === 'main'
-            ? locale === 'zh'
-              ? '🏰 要塞一层大厅 (2D 交互视图)'
-              : '🏰 Stronghold Main Hall (Interactive Map)'
-            : locale === 'zh'
-              ? '⚡ 地下红石工程实验室 (2D 交互视图)'
-              : '⚡ Redstone Engineering Basement (Interactive Map)'}
-        </p>
+      {!cinematic && (
         <div
           style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'center',
-            gap: 10,
+            maxWidth: 620,
+            width: '100%',
+            padding: 16,
+            background: '#C6C6C6',
+            border: '2px solid #000000',
+            boxShadow: 'inset 2px 2px 0 #FFFFFF, inset -2px -2px 0 #555555',
+            textAlign: 'center',
           }}
         >
-          {activeList.map((btn) => (
-            <button
-              key={`${floor}-${btn.id}`}
-              type="button"
-              data-station={btn.id}
-              onMouseEnter={() => onFocusStation(btn.id)}
-              onMouseLeave={() => onFocusStation(null)}
-              onFocus={() => onFocusStation(btn.id)}
-              onBlur={() => onFocusStation(null)}
-              onClick={() => {
-                onInteract(btn.id)
-                if (btn.id === 'trapdoor') onToggleFloor()
-              }}
-              style={{
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: '2px solid #f59e0b',
-                background: '#181c2a',
-                color: '#f8fafc',
-                fontFamily: '"Noto Sans SC", "Inter", sans-serif',
-                fontSize: 14,
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              {btn.label}
-            </button>
-          ))}
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
+            {activeList.map((btn) => (
+              <button
+                key={`${floor}-${btn.id}`}
+                type="button"
+                data-station={btn.id}
+                onMouseEnter={() => onFocusStation(btn.id)}
+                onMouseLeave={() => onFocusStation(null)}
+                onFocus={() => onFocusStation(btn.id)}
+                onBlur={() => onFocusStation(null)}
+                onClick={() => {
+                  onInteract(btn.id)
+                  if (btn.id === 'trapdoor') onToggleFloor()
+                }}
+                style={{
+                  padding: '8px 12px',
+                  background: '#8B8B8B',
+                  border: '2px solid #000000',
+                  boxShadow: 'inset 2px 2px 0 #FFFFFF, inset -2px -2px 0 #555555',
+                  color: '#FFFFFF',
+                  textShadow: '2px 2px 0 #3F3F3F',
+                  fontFamily: '"Fusion Pixel", "Silkscreen", monospace',
+                  fontSize: 12,
+                  cursor: 'pointer',
+                }}
+              >
+                {btn.label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }
@@ -204,6 +164,7 @@ export const World: React.FC<WorldProps> = ({
   onInteract,
   onFloorChange,
   onReady,
+  cinematic = false,
 }) => {
   const storeIsTouch = useAppStore((s) => s.isTouch)
   const [touchDetected, setTouchDetected] = useState<boolean>(storeIsTouch)
@@ -211,15 +172,20 @@ export const World: React.FC<WorldProps> = ({
   const [currentFloor, setCurrentFloor] = useState<Floor>('main')
   const [webglAvailable] = useState<boolean>(() => detectWebGLSupport())
 
-  const atlas = useMemo(() => createVoxelTextureAtlas(), [])
-  useEffect(() => {
-    return () => atlas.dispose()
-  }, [atlas])
+  const pack = useMemo(() => createVoxelTexturePack(), [])
+  useEffect(() => () => pack.dispose(), [pack])
 
   const layout = useMemo(() => computeWorldLayout(content), [content])
 
+  const meshed = useMemo(
+    () => buildVoxelGeometries(layout.grid, layout.foliage),
+    [layout],
+  )
+  useEffect(() => () => meshed.dispose(), [meshed])
+
+  const playerPoseRef = useRef<PlayerPose>({ ...OUTDOOR_SPAWN })
   const mobileInputRef = useRef(createInitialMobileInput())
-  const stationsGroupRef = useRef<THREE.Group | null>(null)
+  const raycastWorldRef = useRef<THREE.Group | null>(null)
   const focusedStationRef = useRef<StationId | null>(null)
   const readyFiredRef = useRef<boolean>(false)
 
@@ -229,13 +195,12 @@ export const World: React.FC<WorldProps> = ({
     onReady?.()
   }, [onReady])
 
-  // Guarantee onReady fires even if WebGL is unavailable or tab is throttled
   useEffect(() => {
     if (!webglAvailable) {
       fireReadyOnce()
       return
     }
-    const timer = window.setTimeout(fireReadyOnce, 350)
+    const timer = window.setTimeout(fireReadyOnce, 300)
     return () => window.clearTimeout(timer)
   }, [fireReadyOnce, webglAvailable])
 
@@ -268,9 +233,7 @@ export const World: React.FC<WorldProps> = ({
     onInteract(active)
     if (active === 'trapdoor') {
       const nextPose = resolveTeleportPose(layout, 'trapdoor', currentFloor)
-      if (nextPose) {
-        requestWorldTeleport('trapdoor')
-      }
+      if (nextPose) requestWorldTeleport('trapdoor')
     }
   }, [currentFloor, layout, onInteract])
 
@@ -279,6 +242,7 @@ export const World: React.FC<WorldProps> = ({
       content={content}
       locale={locale}
       floor={currentFloor}
+      cinematic={cinematic}
       onFocusStation={handleFocusChange}
       onInteract={handleInteractStation}
       onToggleFloor={() => handleFloorChange(currentFloor === 'main' ? 'basement' : 'main')}
@@ -291,6 +255,7 @@ export const World: React.FC<WorldProps> = ({
       data-floor={currentFloor}
       data-view-mode={viewMode}
       data-paused={String(paused)}
+      data-cinematic={String(cinematic)}
       data-focused-station={focusedStation ?? ''}
       onTouchStart={() => {
         if (!touchDetected) setTouchDetected(true)
@@ -301,7 +266,7 @@ export const World: React.FC<WorldProps> = ({
         width: '100%',
         height: '100%',
         zIndex: 0,
-        background: '#0d101b',
+        background: '#9CC2FF',
         touchAction: 'none',
         userSelect: 'none',
         overflow: 'hidden',
@@ -310,76 +275,73 @@ export const World: React.FC<WorldProps> = ({
       {webglAvailable ? (
         <WorldErrorBoundary fallback={fallbackNode}>
           <Canvas
-            shadows
             dpr={[1, 1.75]}
-            camera={{ fov: 68, near: 0.12, far: 72, position: [0, 1.62, 4.5] }}
+            camera={{ fov: 70, near: 0.1, far: 110, position: [7.5, 4.6, 16.5] }}
             gl={{ antialias: false, powerPreference: 'high-performance' }}
             onCreated={({ gl }) => {
-              gl.setClearColor('#0d101b', 1)
+              gl.setClearColor('#9CC2FF', 1)
               fireReadyOnce()
             }}
           >
-            <fogExp2 attach="fog" args={['#0d101b', 0.022]} />
+            {/* Distance Fog in Pale Horizon Sky Color (only kicks in far across island edges) */}
+            <fog attach="fog" args={['#C8E0FF', 26, 64]} />
 
-            {/* Crisp Voxel Global + Local Lighting Rig (low draw-call / shadow cost) */}
-            <ambientLight intensity={0.95} color="#dbeafe" />
-            <hemisphereLight args={['#fef3c7', '#1e1b4b', 0.72]} />
-            <directionalLight
-              position={[6, 11, 8]}
-              intensity={1.1}
-              color="#fde68a"
-              castShadow
-              shadow-mapSize-width={1024}
-              shadow-mapSize-height={1024}
-              shadow-camera-near={1}
-              shadow-camera-far={28}
-              shadow-camera-left={-9}
-              shadow-camera-right={9}
-              shadow-camera-top={9}
-              shadow-camera-bottom={-9}
-            />
+            <SkyAndEnvironment torches={layout.torches} />
 
-            {/* Main Hall Warm Lantern & Hearth Point Lights */}
-            <pointLight position={[0, 3.5, -0.6]} intensity={2.6} distance={11} decay={2} color="#fbbf24" />
-            <pointLight position={[5.5, 1.4, 1.2]} intensity={2.1} distance={8.5} decay={2} color="#ff6b2b" />
-            <pointLight position={[0, 1.6, -5.6]} intensity={2.0} distance={9.5} decay={2} color="#f97316" />
+            {/* Raycastable World Group: Merged Opaque Voxels (1 draw call!) + Stations */}
+            <group ref={raycastWorldRef}>
+              <mesh geometry={meshed.opaqueGeo}>
+                <meshBasicMaterial map={pack.atlas} vertexColors />
+              </mesh>
 
-            {/* Redstone Basement Gallery Lights */}
-            <pointLight position={[0, -1.3, -17.5]} intensity={2.6} distance={15} decay={2} color="#fed7aa" />
-            <pointLight position={[0, -1.3, -24.5]} intensity={2.5} distance={15} decay={2} color="#fca5a5" />
-            <pointLight
-              position={[0, -2.0, layout.tunnelZ + 1.2]}
-              intensity={1.9}
-              distance={10}
-              decay={2}
-              color="#f59e0b"
-            />
-
-            <NightSkyStars />
-
-            <group ref={stationsGroupRef}>
-              <FortressCabin
-                atlas={atlas}
+              <StationsAndProps
+                pack={pack}
+                layout={layout}
                 content={content}
                 locale={locale}
                 signs={signs}
                 focusedStation={focusedStation}
-              />
-              <RedstoneBasement
-                atlas={atlas}
-                layout={layout}
-                content={content}
-                locale={locale}
-                focusedStation={focusedStation}
+                playerPoseRef={playerPoseRef}
               />
             </group>
+
+            {/* Alpha-Cutout Leaves & Glass Panes (1 draw call!) */}
+            <mesh geometry={meshed.cutoutGeo}>
+              <meshBasicMaterial
+                map={pack.atlas}
+                vertexColors
+                alphaTest={0.5}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+
+            {/* Translucent Pond Water (1 draw call!) */}
+            <mesh geometry={meshed.waterGeo}>
+              <meshBasicMaterial
+                map={pack.atlas}
+                vertexColors
+                transparent
+                opacity={0.8}
+              />
+            </mesh>
+
+            {/* Merged Crossed-Quad Tall Grass & Flowers (1 draw call!) */}
+            <mesh geometry={meshed.foliageGeo}>
+              <meshBasicMaterial
+                map={pack.props.foliageAtlas}
+                vertexColors
+                alphaTest={0.5}
+              />
+            </mesh>
 
             <PlayerController
               layout={layout}
               viewMode={viewMode}
               paused={paused}
+              cinematic={cinematic}
+              poseRef={playerPoseRef}
               mobileInputRef={mobileInputRef}
-              stationsGroupRef={stationsGroupRef}
+              raycastWorldRef={raycastWorldRef}
               focusedStationRef={focusedStationRef}
               onFocusChange={handleFocusChange}
               onInteractStation={handleInteractStation}
@@ -395,6 +357,7 @@ export const World: React.FC<WorldProps> = ({
         inputRef={mobileInputRef}
         visible={touchDetected || storeIsTouch}
         paused={paused}
+        cinematic={cinematic}
         locale={locale}
         uiStrings={content.ui}
         focusedStation={focusedStation}

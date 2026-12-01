@@ -2,16 +2,17 @@ import React, { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import type { ChapterId, Floor, StationId, ViewMode } from '@/types/portfolio'
+import { useAppStore } from '@/state'
 import {
   getFloorForY,
-  MAIN_SPAWN,
+  OUTDOOR_SPAWN,
   PLAYER_EYE_HEIGHT,
-  PLAYER_HEIGHT,
-  PLAYER_RADIUS,
+  resolvePlayerHorizontal,
   resolveTeleportPose,
   type PlayerPose,
   type WorldLayout,
 } from './layout'
+import { isSolidColliderVoxel } from './voxelMesher'
 import type { MobileInputState } from './MobileControls'
 
 export interface TeleportDetail {
@@ -24,8 +25,10 @@ interface PlayerControllerProps {
   layout: WorldLayout
   viewMode: ViewMode
   paused: boolean
+  cinematic: boolean
+  poseRef: React.MutableRefObject<PlayerPose>
   mobileInputRef: React.MutableRefObject<MobileInputState>
-  stationsGroupRef: React.RefObject<THREE.Group | null>
+  raycastWorldRef: React.RefObject<THREE.Group | null>
   focusedStationRef: React.MutableRefObject<StationId | null>
   onFocusChange: (id: StationId | null) => void
   onInteractStation: (id: StationId) => void
@@ -53,24 +56,31 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   layout,
   viewMode,
   paused,
+  cinematic,
+  poseRef,
   mobileInputRef,
-  stationsGroupRef,
+  raycastWorldRef,
   focusedStationRef,
   onFocusChange,
   onInteractStation,
   onFloorChange,
 }) => {
   const { camera, gl } = useThree()
+  const hotbarSlot = useAppStore((s) => s.hotbarSlot)
 
-  const poseRef = useRef<PlayerPose>({ ...MAIN_SPAWN })
   const velYRef = useRef<number>(0)
   const groundedRef = useRef<boolean>(true)
   const floorRef = useRef<Floor>('main')
   const walkPhaseRef = useRef<number>(0)
   const stepSoundTimerRef = useRef<number>(0)
   const raycastAccumRef = useRef<number>(0)
+  const swingTimerRef = useRef<number>(0)
+  const prevCinematicRef = useRef<boolean>(cinematic)
 
   const keysRef = useRef<Set<string>>(new Set())
+  const fpRootRef = useRef<THREE.Group | null>(null)
+  const fpArmPivotRef = useRef<THREE.Group | null>(null)
+
   const avatarGroupRef = useRef<THREE.Group | null>(null)
   const leftArmRef = useRef<THREE.Mesh | null>(null)
   const rightArmRef = useRef<THREE.Mesh | null>(null)
@@ -80,6 +90,36 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   const raycasterRef = useRef<THREE.Raycaster>(new THREE.Raycaster())
   const centerNdcRef = useRef<THREE.Vector2>(new THREE.Vector2(0, 0))
   const pointerNdcRef = useRef<THREE.Vector2>(new THREE.Vector2(0, 0))
+
+  const fpArmMaterials = React.useMemo(
+    () => [
+      new THREE.MeshBasicMaterial({ color: '#C99874', depthTest: false }),
+      new THREE.MeshBasicMaterial({ color: '#D8A882', depthTest: false }),
+      new THREE.MeshBasicMaterial({ color: '#EDC09B', depthTest: false }),
+      new THREE.MeshBasicMaterial({ color: '#A87B5B', depthTest: false }),
+      new THREE.MeshBasicMaterial({ color: '#DFB08C', depthTest: false }),
+      new THREE.MeshBasicMaterial({ color: '#DFB08C', depthTest: false }),
+    ],
+    [],
+  )
+  const fpCuffMaterials = React.useMemo(
+    () => [
+      new THREE.MeshBasicMaterial({ color: '#B47B04', depthTest: false }),
+      new THREE.MeshBasicMaterial({ color: '#CA8A04', depthTest: false }),
+      new THREE.MeshBasicMaterial({ color: '#FACC15', depthTest: false }),
+      new THREE.MeshBasicMaterial({ color: '#854D0E', depthTest: false }),
+      new THREE.MeshBasicMaterial({ color: '#EAB308', depthTest: false }),
+      new THREE.MeshBasicMaterial({ color: '#EAB308', depthTest: false }),
+    ],
+    [],
+  )
+  useEffect(
+    () => () => {
+      fpArmMaterials.forEach((m) => m.dispose())
+      fpCuffMaterials.forEach((m) => m.dispose())
+    },
+    [fpArmMaterials, fpCuffMaterials],
+  )
 
   const applyTeleport = (next: PlayerPose) => {
     poseRef.current = { ...next }
@@ -93,6 +133,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   }
 
   const triggerStation = (id: StationId) => {
+    swingTimerRef.current = 0.24
     onInteractStation(id)
     if (id === 'trapdoor') {
       const targetPose = resolveTeleportPose(layout, 'trapdoor', floorRef.current)
@@ -100,9 +141,9 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     }
   }
 
-  // Keep latest callbacks in refs for DOM listeners
-  const pausedRef = useRef(paused)
-  pausedRef.current = paused
+  const frozen = paused || cinematic
+  const frozenRef = useRef(frozen)
+  frozenRef.current = frozen
   const layoutRef = useRef(layout)
   layoutRef.current = layout
   const triggerRef = useRef(triggerStation)
@@ -110,15 +151,27 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   const onFocusRef = useRef(onFocusChange)
   onFocusRef.current = onFocusChange
 
-  // Release pointer lock and halt all movement immediately when paused becomes true
+  // When leaving Title Screen (`cinematic: true -> false`), place player at outdoor spawn facing cabin door!
   useEffect(() => {
-    if (!paused) return
+    if (prevCinematicRef.current && !cinematic) {
+      applyTeleport(OUTDOOR_SPAWN)
+    }
+    prevCinematicRef.current = cinematic
+  }, [cinematic])
+
+  // Release pointer lock and halt movement whenever paused or cinematic
+  useEffect(() => {
+    if (!frozen) return
     keysRef.current.clear()
     mobileInputRef.current.strafe = 0
     mobileInputRef.current.forward = 0
     mobileInputRef.current.lookDeltaX = 0
     mobileInputRef.current.lookDeltaY = 0
     mobileInputRef.current.jumpQueued = false
+    if (focusedStationRef.current !== null) {
+      focusedStationRef.current = null
+      onFocusRef.current(null)
+    }
     try {
       if (document.pointerLockElement) {
         void Promise.resolve(document.exitPointerLock?.()).catch(() => {})
@@ -126,9 +179,8 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     } catch {
       /* ignore headless lock restrictions */
     }
-  }, [paused, mobileInputRef])
+  }, [focusedStationRef, frozen, mobileInputRef])
 
-  // Listen for external teleport requests (e.g. "Visit Bay in 3D" from Book mode)
   useEffect(() => {
     const onTeleport = (ev: Event) => {
       const detail = (ev as CustomEvent<TeleportDetail>).detail
@@ -140,12 +192,12 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     return () => window.removeEventListener(WORLD_TELEPORT_EVENT, onTeleport)
   }, [])
 
-  // Keyboard + Mouse PointerLock / Drag-Look / Direct Click-on-Station Raycast
+  // Keyboard + Mouse PointerLock / Drag-Look / Click-on-Station Raycast
   useEffect(() => {
     const dom = gl.domElement
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (pausedRef.current) return
+      if (frozenRef.current) return
       const tag = (e.target as HTMLElement | null)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
 
@@ -154,6 +206,8 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         if (focused) {
           e.preventDefault()
           triggerRef.current(focused)
+        } else {
+          swingTimerRef.current = 0.24
         }
         return
       }
@@ -174,20 +228,21 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     let travelPx = 0
 
     const onMouseMoveLocked = (e: MouseEvent) => {
-      if (pausedRef.current) return
+      if (frozenRef.current) return
       if (document.pointerLockElement !== dom) return
       poseRef.current.yaw -= e.movementX * 0.0022
       poseRef.current.pitch = Math.max(
-        -1.32,
-        Math.min(1.32, poseRef.current.pitch - e.movementY * 0.0022),
+        -1.35,
+        Math.min(1.35, poseRef.current.pitch - e.movementY * 0.0022),
       )
     }
 
     const onPointerDown = (e: PointerEvent) => {
-      if (pausedRef.current) return
+      if (frozenRef.current) return
       if (e.button !== 0 && e.pointerType === 'mouse') return
 
       if (document.pointerLockElement === dom) {
+        swingTimerRef.current = 0.24
         const focused = focusedStationRef.current
         if (focused) triggerRef.current(focused)
         return
@@ -200,7 +255,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     }
 
     const onPointerMove = (e: PointerEvent) => {
-      if (pausedRef.current) return
+      if (frozenRef.current) return
       if (dragPointerId !== e.pointerId) return
       if (document.pointerLockElement === dom) return
 
@@ -212,26 +267,26 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
 
       const sensitivity = e.pointerType === 'touch' ? 0.0042 : 0.0032
       poseRef.current.yaw -= dx * sensitivity
-      poseRef.current.pitch = Math.max(-1.32, Math.min(1.32, poseRef.current.pitch - dy * sensitivity))
+      poseRef.current.pitch = Math.max(-1.35, Math.min(1.35, poseRef.current.pitch - dy * sensitivity))
     }
 
     const onPointerUp = (e: PointerEvent) => {
       if (dragPointerId !== e.pointerId) return
       dragPointerId = null
-      if (pausedRef.current) return
+      if (frozenRef.current) return
 
-      // Short click/tap without dragging -> raycast directly under pointer first!
       if (travelPx < 8 && document.pointerLockElement !== dom) {
+        swingTimerRef.current = 0.24
         const rect = dom.getBoundingClientRect()
-        if (rect.width > 0 && rect.height > 0 && stationsGroupRef.current) {
+        if (rect.width > 0 && rect.height > 0 && raycastWorldRef.current) {
           pointerNdcRef.current.set(
             ((e.clientX - rect.left) / rect.width) * 2 - 1,
             -((e.clientY - rect.top) / rect.height) * 2 + 1,
           )
           const rc = raycasterRef.current
-          rc.far = 16
+          rc.far = 14
           rc.setFromCamera(pointerNdcRef.current, camera)
-          const hits = rc.intersectObjects(stationsGroupRef.current.children, true)
+          const hits = rc.intersectObjects(raycastWorldRef.current.children, true)
           for (const hit of hits) {
             const stationId = findStationId(hit.object)
             if (stationId) {
@@ -246,7 +301,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
           }
         }
 
-        // Clicked empty scenery on desktop -> request pointer lock for smooth FPS look
         if (e.pointerType === 'mouse') {
           try {
             void Promise.resolve(dom.requestPointerLock?.()).catch(() => {})
@@ -280,20 +334,34 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       window.removeEventListener('pointerup', onPointerUp)
       window.removeEventListener('pointercancel', onPointerCancel)
     }
-  }, [camera, focusedStationRef, gl, stationsGroupRef])
+  }, [camera, focusedStationRef, gl, poseRef, raycastWorldRef])
 
-  useFrame((_, rawDelta) => {
+  useFrame(({ clock }, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05)
     const pose = poseRef.current
-    const mobile = mobileInputRef.current
 
+    // ── v2 Title Screen Panorama Orbit (`cinematic === true`, 1 rev per 90s) ──
+    if (cinematic) {
+      const angle = 0.44 + clock.getElapsedTime() * ((Math.PI * 2) / 90)
+      const radius = 17.8
+      camera.position.set(
+        Math.sin(angle) * radius,
+        4.6 + Math.sin(angle * 2) * 0.4,
+        0.8 + Math.cos(angle) * radius,
+      )
+      camera.lookAt(0, 2.0, 0.2)
+      if (fpRootRef.current) fpRootRef.current.visible = false
+      if (avatarGroupRef.current) avatarGroupRef.current.visible = false
+      return
+    }
+
+    const mobile = mobileInputRef.current
     let movingAmount = 0
 
     if (!paused) {
-      // Consume accumulated mobile look deltas
       if (mobile.lookDeltaX !== 0 || mobile.lookDeltaY !== 0) {
         pose.yaw -= mobile.lookDeltaX
-        pose.pitch = Math.max(-1.32, Math.min(1.32, pose.pitch - mobile.lookDeltaY))
+        pose.pitch = Math.max(-1.35, Math.min(1.35, pose.pitch - mobile.lookDeltaY))
         mobile.lookDeltaX = 0
         mobile.lookDeltaY = 0
       }
@@ -315,63 +383,37 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       movingAmount = Math.min(1, mag)
 
       const sprinting = keys.has('ShiftLeft') || keys.has('ShiftRight')
-      const speed = sprinting ? 7.0 : 4.9
+      const speed = sprinting ? 6.8 : 4.7
 
-      // Camera-relative XZ movement vectors
       const fwdX = -Math.sin(pose.yaw)
       const fwdZ = -Math.cos(pose.yaw)
       const rightX = Math.cos(pose.yaw)
       const rightZ = -Math.sin(pose.yaw)
 
-      let nextX = pose.x + (fwdX * forwardInput + rightX * strafeInput) * speed * dt
-      let nextZ = pose.z + (fwdZ * forwardInput + rightZ * strafeInput) * speed * dt
+      const desiredX = pose.x + (fwdX * forwardInput + rightX * strafeInput) * speed * dt
+      const desiredZ = pose.z + (fwdZ * forwardInput + rightZ * strafeInput) * speed * dt
 
-      // Jump / Hop
       const jumpPressed = keys.has('Space') || mobile.jumpQueued
       mobile.jumpQueued = false
       if (jumpPressed && groundedRef.current) {
-        velYRef.current = 5.4
+        velYRef.current = 5.6
         groundedRef.current = false
       }
 
-      // Horizontal AABB collision resolution (2 passes for crisp corner sliding)
-      for (let pass = 0; pass < 2; pass++) {
-        for (const box of layout.colliders) {
-          if (pose.y + PLAYER_HEIGHT <= box.minY + 0.1 || pose.y + 0.35 >= box.maxY) continue
-          const cx = Math.max(box.minX, Math.min(nextX, box.maxX))
-          const cz = Math.max(box.minZ, Math.min(nextZ, box.maxZ))
-          const dx = nextX - cx
-          const dz = nextZ - cz
-          const distSq = dx * dx + dz * dz
-
-          if (distSq < PLAYER_RADIUS * PLAYER_RADIUS) {
-            if (distSq > 1e-6) {
-              const dist = Math.sqrt(distSq)
-              const push = PLAYER_RADIUS - dist
-              nextX += (dx / dist) * push
-              nextZ += (dz / dist) * push
-            } else {
-              const penLeft = Math.abs(nextX - box.minX)
-              const penRight = Math.abs(box.maxX - nextX)
-              const penBack = Math.abs(nextZ - box.minZ)
-              const penFront = Math.abs(box.maxZ - nextZ)
-              const minPen = Math.min(penLeft, penRight, penBack, penFront)
-              if (minPen === penLeft) nextX = box.minX - PLAYER_RADIUS
-              else if (minPen === penRight) nextX = box.maxX + PLAYER_RADIUS
-              else if (minPen === penBack) nextZ = box.minZ - PLAYER_RADIUS
-              else nextZ = box.maxZ + PLAYER_RADIUS
-            }
-          }
-        }
-      }
-
+      const [nextX, nextZ] = resolvePlayerHorizontal(
+        layout,
+        pose.x,
+        pose.z,
+        desiredX,
+        desiredZ,
+        pose.y,
+      )
       pose.x = nextX
       pose.z = nextZ
 
-      // Vertical floor & stairwell tracking + gravity
       const groundY = layout.sampleFloorY(pose.x, pose.z, pose.y)
       if (!groundedRef.current) {
-        velYRef.current -= 16.5 * dt
+        velYRef.current -= 17.5 * dt
         pose.y += velYRef.current * dt
         if (pose.y <= groundY) {
           pose.y = groundY
@@ -379,9 +421,8 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
           groundedRef.current = true
         }
       } else {
-        // Smooth stair step interpolation
         const diff = groundY - pose.y
-        if (Math.abs(diff) < 0.9) {
+        if (Math.abs(diff) < 1.05) {
           pose.y += diff * Math.min(1, dt * 18)
         } else {
           groundedRef.current = false
@@ -394,10 +435,9 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         onFloorChange(detectedFloor)
       }
 
-      // Walk cycle & subtle footstep event pulse
       if (movingAmount > 0.08 && groundedRef.current) {
-        walkPhaseRef.current += dt * (sprinting ? 13 : 9.5) * movingAmount
-        stepSoundTimerRef.current += dt * (sprinting ? 2.7 : 2.0)
+        walkPhaseRef.current += dt * (sprinting ? 12.5 : 9.2) * movingAmount
+        stepSoundTimerRef.current += dt * (sprinting ? 2.6 : 1.95)
         if (stepSoundTimerRef.current >= 1) {
           stepSoundTimerRef.current = 0
           window.dispatchEvent(new CustomEvent('pw:sfx', { detail: 'footstep' }))
@@ -407,11 +447,16 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       }
     }
 
-    // Update 1st-person or 3rd-person camera transform
+    if (swingTimerRef.current > 0) {
+      swingTimerRef.current = Math.max(0, swingTimerRef.current - dt)
+    }
+
+    // ── Camera Transform (1st vs 3rd Person) ──
     camera.rotation.order = 'YXZ'
     if (viewMode === 'first') {
       const bobY = movingAmount > 0.08 ? Math.sin(walkPhaseRef.current) * 0.032 * movingAmount : 0
-      const bobX = movingAmount > 0.08 ? Math.cos(walkPhaseRef.current * 0.5) * 0.016 * movingAmount : 0
+      const bobX =
+        movingAmount > 0.08 ? Math.cos(walkPhaseRef.current * 0.5) * 0.018 * movingAmount : 0
       camera.position.set(
         pose.x + Math.cos(pose.yaw) * bobX,
         pose.y + PLAYER_EYE_HEIGHT + bobY,
@@ -421,9 +466,8 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       camera.rotation.x = pose.pitch
       camera.rotation.z = 0
     } else {
-      // Collision-clamped 3rd-person spring arm
       const pivotX = pose.x
-      const pivotY = pose.y + 1.5
+      const pivotY = pose.y + 1.48
       const pivotZ = pose.z
       const armPitch = Math.max(-0.55, Math.min(0.65, pose.pitch * 0.75))
       const backX = Math.sin(pose.yaw) * Math.cos(armPitch)
@@ -434,69 +478,82 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       const dirY = backY / len
       const dirZ = backZ / len
 
-      let safeDist = 2.85
-      const steps = 10
+      let safeDist = 3.1
+      const steps = 12
       for (let i = 1; i <= steps; i++) {
-        const d = (2.85 * i) / steps
+        const d = (3.1 * i) / steps
         const tx = pivotX + dirX * d
         const ty = pivotY + dirY * d
         const tz = pivotZ + dirZ * d
-
-        // Ceiling clamps for Main Hall, Stairwell, and Basement
-        const maxCeiling =
-          tz >= -5.0 ? 4.85 : tz > -13.0 ? layout.sampleFloorY(tx, tz, pose.y) + 3.15 : -0.85
-        if (ty > maxCeiling) {
-          safeDist = Math.max(0.75, ((i - 1) * 2.85) / steps)
-          break
-        }
-
-        let blocked = false
-        for (const box of layout.colliders) {
-          if (
-            tx > box.minX - 0.18 &&
-            tx < box.maxX + 0.18 &&
-            ty > box.minY - 0.12 &&
-            ty < box.maxY + 0.12 &&
-            tz > box.minZ - 0.18 &&
-            tz < box.maxZ + 0.18
-          ) {
-            blocked = true
-            break
-          }
-        }
-        if (blocked) {
-          safeDist = Math.max(0.75, ((i - 1) * 2.85) / steps)
+        const vid = layout.grid.get(Math.floor(tx), Math.floor(ty), Math.floor(tz))
+        if (isSolidColliderVoxel(vid)) {
+          safeDist = Math.max(0.75, ((i - 1) * 3.1) / steps)
           break
         }
       }
 
-      camera.position.set(pivotX + dirX * safeDist, pivotY + dirY * safeDist, pivotZ + dirZ * safeDist)
-      camera.lookAt(pivotX - Math.sin(pose.yaw) * 1.4, pivotY + Math.sin(pose.pitch) * 1.1, pivotZ - Math.cos(pose.yaw) * 1.4)
+      camera.position.set(
+        pivotX + dirX * safeDist,
+        pivotY + dirY * safeDist,
+        pivotZ + dirZ * safeDist,
+      )
+      camera.lookAt(
+        pivotX - Math.sin(pose.yaw) * 1.4,
+        pivotY + Math.sin(pose.pitch) * 1.1,
+        pivotZ - Math.cos(pose.yaw) * 1.4,
+      )
     }
 
-    // Animate 3rd-person Voxel Engineer Avatar
+    // ── First-Person Lower-Right Blocky Hand / Held Item ──
+    if (fpRootRef.current && fpArmPivotRef.current) {
+      const showFp = !cinematic && viewMode === 'first'
+      fpRootRef.current.visible = showFp
+      if (showFp) {
+        fpRootRef.current.position.copy(camera.position)
+        fpRootRef.current.quaternion.copy(camera.quaternion)
+
+        const walkBobX = Math.cos(walkPhaseRef.current * 0.5) * 0.018 * movingAmount
+        const walkBobY = Math.abs(Math.sin(walkPhaseRef.current * 0.5)) * -0.024 * movingAmount
+        const swingPhase =
+          swingTimerRef.current > 0 ? Math.sin((swingTimerRef.current / 0.24) * Math.PI) : 0
+
+        fpArmPivotRef.current.position.set(
+          0.38 + walkBobX - swingPhase * 0.08,
+          -0.34 + walkBobY - swingPhase * 0.05,
+          -0.52 - swingPhase * 0.1,
+        )
+        fpArmPivotRef.current.rotation.set(
+          0.38 - swingPhase * 0.75,
+          -0.42 + swingPhase * 0.3,
+          -0.18,
+        )
+      }
+    }
+
+    // ── Third-Person Original Blocky Avatar (UWaterloo-Gold Shirt) ──
     if (avatarGroupRef.current) {
-      avatarGroupRef.current.visible = viewMode === 'third'
+      avatarGroupRef.current.visible = !cinematic && viewMode === 'third'
       avatarGroupRef.current.position.set(pose.x, pose.y, pose.z)
       avatarGroupRef.current.rotation.y = pose.yaw
-      const swing = movingAmount > 0.05 ? Math.sin(walkPhaseRef.current * 0.7) * 0.55 * movingAmount : 0
+      const swing =
+        movingAmount > 0.05 ? Math.sin(walkPhaseRef.current * 0.7) * 0.58 * movingAmount : 0
       if (leftArmRef.current) leftArmRef.current.rotation.x = swing
       if (rightArmRef.current) rightArmRef.current.rotation.x = -swing
       if (leftLegRef.current) leftLegRef.current.rotation.x = -swing
       if (rightLegRef.current) rightLegRef.current.rotation.x = swing
     }
 
-    // 20 Hz Station Focus Detection (center crosshair raycast + close-proximity cone fallback)
+    // ── 20 Hz Station Focus Detection ──
     raycastAccumRef.current += dt
     if (raycastAccumRef.current >= 0.05) {
       raycastAccumRef.current = 0
       let nextFocused: StationId | null = null
 
-      if (!paused && stationsGroupRef.current) {
+      if (!paused && raycastWorldRef.current) {
         const rc = raycasterRef.current
-        rc.far = viewMode === 'third' ? 8.4 : 5.6
+        rc.far = viewMode === 'third' ? 8.2 : 5.2
         rc.setFromCamera(centerNdcRef.current, camera)
-        const hits = rc.intersectObjects(stationsGroupRef.current.children, true)
+        const hits = rc.intersectObjects(raycastWorldRef.current.children, true)
         for (const hit of hits) {
           const sid = findStationId(hit.object)
           if (sid) {
@@ -516,7 +573,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
           const dx = st.focusPos[0] - pose.x
           const dz = st.focusPos[2] - pose.z
           const dist = Math.hypot(dx, dz)
-          if (dist > 3.25 || dist < 0.05) continue
+          if (dist > 3.2 || dist < 0.05) continue
           const dot = (dx / dist) * lookX + (dz / dist) * lookZ
           if (dot > 0.55) {
             const score = dot - dist * 0.2
@@ -535,61 +592,107 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     }
   })
 
-  // Voxel UWaterloo ECE Engineer Character (visible in 3rd-person view)
   return (
-    <group ref={avatarGroupRef} visible={viewMode === 'third'}>
-      {/* Head + Hair + Pixel Glasses */}
-      <group position={[0, 1.44, 0]}>
-        <mesh castShadow>
-          <boxGeometry args={[0.44, 0.44, 0.44]} />
-          <meshLambertMaterial color="#f1c29b" />
-        </mesh>
-        {/* Dark hair cap */}
-        <mesh position={[0, 0.16, 0.01]}>
-          <boxGeometry args={[0.46, 0.16, 0.46]} />
-          <meshLambertMaterial color="#1c1917" />
-        </mesh>
-        {/* Back hair */}
-        <mesh position={[0, 0.02, 0.2]}>
-          <boxGeometry args={[0.46, 0.3, 0.08]} />
-          <meshLambertMaterial color="#1c1917" />
-        </mesh>
+    <>
+      {/* 1st-Person Lower-Right 3D Shaded Blocky Hand / Held Item */}
+      <group ref={fpRootRef} renderOrder={20}>
+        <group ref={fpArmPivotRef}>
+          {/* Classic 3D Face-Shaded Blocky Forearm + UWaterloo-Gold Cuff */}
+          <mesh position={[0.04, -0.08, 0.12]} renderOrder={20} material={fpArmMaterials}>
+            <boxGeometry args={[0.13, 0.13, 0.36]} />
+          </mesh>
+          <mesh position={[0.04, -0.08, 0.25]} renderOrder={21} material={fpCuffMaterials}>
+            <boxGeometry args={[0.142, 0.142, 0.13]} />
+          </mesh>
+
+          {/* Compact Held Item Preview Based on Hotbar Slot (0: Book, 3: Oak Sign) */}
+          {hotbarSlot === 0 && (
+            <group position={[0.01, 0.01, -0.05]} rotation={[0.24, 0.35, -0.08]}>
+              <mesh renderOrder={22}>
+                <boxGeometry args={[0.11, 0.035, 0.14]} />
+                <meshBasicMaterial color="#7C2D12" depthTest={false} />
+              </mesh>
+              <mesh position={[0.008, 0.018, 0]} renderOrder={23}>
+                <boxGeometry args={[0.095, 0.018, 0.125]} />
+                <meshBasicMaterial color="#F5E9C9" depthTest={false} />
+              </mesh>
+              <mesh position={[-0.052, 0.005, 0]} renderOrder={23}>
+                <boxGeometry args={[0.016, 0.038, 0.142]} />
+                <meshBasicMaterial color="#D97706" depthTest={false} />
+              </mesh>
+            </group>
+          )}
+          {hotbarSlot === 3 && (
+            <mesh position={[0.01, 0.02, -0.05]} rotation={[0.1, 0.28, 0]} renderOrder={22}>
+              <boxGeometry args={[0.14, 0.09, 0.024]} />
+              <meshBasicMaterial color="#B8945F" depthTest={false} />
+            </mesh>
+          )}
+        </group>
       </group>
 
-      {/* UWaterloo Black & Gold Jacket Torso */}
-      <mesh position={[0, 0.96, 0]} castShadow>
-        <boxGeometry args={[0.46, 0.54, 0.26]} />
-        <meshLambertMaterial color="#1f2430" />
-      </mesh>
-      {/* Gold ECE Trim Stripe */}
-      <mesh position={[0, 1.02, -0.135]}>
-        <boxGeometry args={[0.47, 0.09, 0.02]} />
-        <meshLambertMaterial color="#f59e0b" />
-      </mesh>
-      <mesh position={[0, 1.02, 0.135]}>
-        <boxGeometry args={[0.47, 0.09, 0.02]} />
-        <meshLambertMaterial color="#f59e0b" />
-      </mesh>
+      {/* 3rd-Person Original Blocky Avatar (UWaterloo-Gold Shirt, Charcoal Trousers) */}
+      <group ref={avatarGroupRef} visible={viewMode === 'third' && !cinematic}>
+        {/* Blocky Head */}
+        <group position={[0, 1.44, 0]}>
+          <mesh>
+            <boxGeometry args={[0.44, 0.44, 0.44]} />
+            <meshBasicMaterial color="#EDC09B" />
+          </mesh>
+          {/* Espresso Hair */}
+          <mesh position={[0, 0.16, 0.01]}>
+            <boxGeometry args={[0.46, 0.16, 0.46]} />
+            <meshBasicMaterial color="#241B14" />
+          </mesh>
+          <mesh position={[0, 0.02, 0.19]}>
+            <boxGeometry args={[0.46, 0.3, 0.1]} />
+            <meshBasicMaterial color="#241B14" />
+          </mesh>
+          {/* Front Pixel Eyes + Glasses Rim (-Z front) */}
+          <mesh position={[-0.1, 0.0, -0.225]}>
+            <boxGeometry args={[0.07, 0.07, 0.02]} />
+            <meshBasicMaterial color="#18181B" />
+          </mesh>
+          <mesh position={[0.1, 0.0, -0.225]}>
+            <boxGeometry args={[0.07, 0.07, 0.02]} />
+            <meshBasicMaterial color="#18181B" />
+          </mesh>
+        </group>
 
-      {/* Left & Right Arms */}
-      <mesh ref={leftArmRef} position={[-0.33, 0.96, 0]} castShadow>
-        <boxGeometry args={[0.18, 0.52, 0.2]} />
-        <meshLambertMaterial color="#272d3d" />
-      </mesh>
-      <mesh ref={rightArmRef} position={[0.33, 0.96, 0]} castShadow>
-        <boxGeometry args={[0.18, 0.52, 0.2]} />
-        <meshLambertMaterial color="#272d3d" />
-      </mesh>
+        {/* UWaterloo-Gold Shirt Torso + Black Trim */}
+        <mesh position={[0, 0.96, 0]}>
+          <boxGeometry args={[0.46, 0.54, 0.25]} />
+          <meshBasicMaterial color="#EAB308" />
+        </mesh>
+        <mesh position={[0, 1.18, -0.13]}>
+          <boxGeometry args={[0.2, 0.1, 0.02]} />
+          <meshBasicMaterial color="#1C1917" />
+        </mesh>
+        <mesh position={[0, 0.72, 0]}>
+          <boxGeometry args={[0.47, 0.07, 0.26]} />
+          <meshBasicMaterial color="#1C1917" />
+        </mesh>
 
-      {/* Left & Right Legs */}
-      <mesh ref={leftLegRef} position={[-0.12, 0.36, 0]} castShadow>
-        <boxGeometry args={[0.2, 0.68, 0.22]} />
-        <meshLambertMaterial color="#1e293b" />
-      </mesh>
-      <mesh ref={rightLegRef} position={[0.12, 0.36, 0]} castShadow>
-        <boxGeometry args={[0.2, 0.68, 0.22]} />
-        <meshLambertMaterial color="#1e293b" />
-      </mesh>
-    </group>
+        {/* Left & Right Arms (Gold Sleeves) */}
+        <mesh ref={leftArmRef} position={[-0.33, 0.96, 0]}>
+          <boxGeometry args={[0.18, 0.52, 0.2]} />
+          <meshBasicMaterial color="#CA8A04" />
+        </mesh>
+        <mesh ref={rightArmRef} position={[0.33, 0.96, 0]}>
+          <boxGeometry args={[0.18, 0.52, 0.2]} />
+          <meshBasicMaterial color="#CA8A04" />
+        </mesh>
+
+        {/* Charcoal Trousers */}
+        <mesh ref={leftLegRef} position={[-0.12, 0.36, 0]}>
+          <boxGeometry args={[0.2, 0.68, 0.22]} />
+          <meshBasicMaterial color="#374151" />
+        </mesh>
+        <mesh ref={rightLegRef} position={[0.12, 0.36, 0]}>
+          <boxGeometry args={[0.2, 0.68, 0.22]} />
+          <meshBasicMaterial color="#374151" />
+        </mesh>
+      </group>
+    </>
   )
 }

@@ -1,6 +1,7 @@
 /**
  * Owner profile & Chapter 00 ("Overview & Character Stats") content.
  * OWNED BY NEON — sourced from William Li's technical resume (no phone number in public source).
+ * Kept concise so Chapter 00 reads cleanly across ~2 parchment book pages.
  */
 import type { Profile } from '@/types/portfolio'
 
@@ -22,8 +23,8 @@ export const profile: Profile = {
     zh: '计算机工程（Co-op）· 寻找软件工程、固件与硬件 Co-op 实习机会',
   },
   bio: {
-    en: "Computer Engineering Co-op student at the University of Waterloo (President's Scholarship of Distinction 2026; AP Scholar with Distinction 2026). I build reliable end-to-end systems—from ESP32 wearable firmware and Electrium Mobility e-bike VESC/OLED bring-up to offline-capable PWAs, Supabase/PostgreSQL cloud sync, and dependency-free Java REST APIs backed by automated test suites.",
-    zh: '滑铁卢大学计算机工程（Co-op）在读，获 2026 年滑铁卢大学校长荣誉奖学金（President’s Scholarship of Distinction）及 AP 杰出学者奖（AP Scholar with Distinction）。专注可靠的全栈与嵌入式工程实践：涵盖 ESP32 穿戴固件、Electrium Mobility 电助力车固件子团队带领与 VESC/OLED 联调，以及离线优先 PWA、Supabase/PostgreSQL 云同步与零依赖 Java REST API。',
+    en: "Computer Engineering Co-op student at the University of Waterloo (President's Scholarship of Distinction 2026; AP Scholar with Distinction 2026). I build end-to-end systems—from ESP32 wearable firmware and e-bike VESC/OLED bring-up to offline PWAs, Supabase/PostgreSQL sync, and dependency-free Java REST APIs.",
+    zh: '滑铁卢大学计算机工程（Co-op）在读，获 2026 年滑铁卢大学校长荣誉奖学金与 AP 杰出学者奖。专注端到端软硬件工程：涵盖 ESP32 穿戴固件、电助力车 VESC/OLED 联调、离线优先 PWA、Supabase/PostgreSQL 云同步与零依赖 Java REST API。',
   },
   location: {
     en: 'Waterloo, Ontario, Canada',

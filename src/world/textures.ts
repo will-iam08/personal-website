@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { Locale, Project, Sign } from '@/types/portfolio'
 import { t } from '@/state'
 
-/** Deterministic fast PRNG so procedural 16x16 blocks look crisp and identical every load. */
+/** Deterministic PRNG for procedural 16x16 fallback block art. */
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0
   return () => {
@@ -14,37 +14,17 @@ function mulberry32(seed: number): () => number {
   }
 }
 
-function clampByte(n: number): number {
-  return Math.max(0, Math.min(255, Math.round(n)))
+function pick<T>(arr: readonly T[], rand: () => number): T {
+  return arr[Math.floor(rand() * arr.length) % arr.length]
 }
 
-function parseHex(hex: string): [number, number, number] {
-  const clean = hex.replace('#', '').trim()
-  if (clean.length === 3) {
-    return [
-      parseInt(clean[0] + clean[0], 16) || 128,
-      parseInt(clean[1] + clean[1], 16) || 128,
-      parseInt(clean[2] + clean[2], 16) || 128,
-    ]
-  }
-  const n = parseInt(clean.slice(0, 6), 16)
-  if (Number.isNaN(n)) return [128, 128, 128]
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-}
-
-function tintHex(hex: string, delta: number): string {
-  const [r, g, b] = parseHex(hex)
-  return `rgb(${clampByte(r + delta)},${clampByte(g + delta)},${clampByte(b + delta)})`
-}
-
-function createPixelCanvasTexture(
-  size: number,
-  draw: (ctx: CanvasRenderingContext2D, rand: () => number) => void,
+function make16x16Texture(
   seed: number,
+  draw: (ctx: CanvasRenderingContext2D, rand: () => number) => void,
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
+  canvas.width = 16
+  canvas.height = 16
   const ctx = canvas.getContext('2d')
   if (ctx) {
     ctx.imageSmoothingEnabled = false
@@ -55,799 +35,782 @@ function createPixelCanvasTexture(
   tex.minFilter = THREE.NearestFilter
   tex.generateMipmaps = false
   tex.colorSpace = THREE.SRGBColorSpace
-  tex.wrapS = THREE.RepeatWrapping
-  tex.wrapT = THREE.RepeatWrapping
+  tex.wrapS = THREE.ClampToEdgeWrapping
+  tex.wrapT = THREE.ClampToEdgeWrapping
   tex.needsUpdate = true
   return tex
 }
 
-export type BlockTextureKey =
-  | 'deepslateBricks'
-  | 'deepslateTiles'
-  | 'chiseledDeepslate'
-  | 'darkOakPlanks'
-  | 'sprucePlanks'
-  | 'spruceLog'
-  | 'stoneBricks'
-  | 'bookshelf'
-  | 'oakSign'
-  | 'chestFront'
-  | 'chestSide'
-  | 'chestTop'
-  | 'ironTrapdoor'
-  | 'copperBlock'
-  | 'redstoneLampOn'
-  | 'redstoneLampOff'
-  | 'redstoneBus'
-  | 'redstoneOre'
-  | 'lanternSide'
-  | 'windowGlass'
-  | 'grassTop'
-  | 'pineLeaves'
-  | 'hazardPlanks'
-  | 'lecternBook'
+/** Tile indices inside the 8x4 (128x64 px) 16x16 Voxel Block Atlas. */
+export const ATLAS_COLS = 8
+export const ATLAS_ROWS = 4
 
-export interface VoxelTextureAtlas {
-  blocks: Record<BlockTextureKey, THREE.CanvasTexture>
-  /** Get a cached UV-repeating clone sharing the 16x16 canvas image. */
-  repeat: (key: BlockTextureKey, rx: number, ry: number) => THREE.Texture
+export const TILE = {
+  GRASS_TOP: 0,
+  GRASS_SIDE: 1,
+  DIRT: 2,
+  GRAVEL: 3,
+  SAND: 4,
+  COBBLESTONE: 5,
+  STONE_BRICKS: 6,
+  MOSSY_BRICKS: 7,
+  OAK_PLANKS: 8,
+  SPRUCE_PLANKS: 9,
+  DARK_OAK_LOG: 10,
+  OAK_LOG: 11,
+  LOG_TOP: 12,
+  BOOKSHELF: 13,
+  CRAFTING_TOP: 14,
+  CRAFTING_SIDE: 15,
+  DEEPSLATE_BRICKS: 16,
+  REDSTONE_ORE: 17,
+  OAK_LEAVES: 18,
+  GLASS_PANE: 19,
+  WATER: 20,
+  LAMP_OFF: 21,
+  LAMP_ON: 22,
+} as const
+
+export type TileIndex = (typeof TILE)[keyof typeof TILE]
+
+function tileCoords(tileIndex: TileIndex): [number, number] {
+  return [(tileIndex % ATLAS_COLS) * 16, Math.floor(tileIndex / ATLAS_COLS) * 16]
+}
+
+function drawTileIntoAtlas(
+  atlasCtx: CanvasRenderingContext2D,
+  tileIndex: TileIndex,
+  seed: number,
+  draw: (ctx: CanvasRenderingContext2D, rand: () => number) => void,
+): void {
+  const sub = document.createElement('canvas')
+  sub.width = 16
+  sub.height = 16
+  const sctx = sub.getContext('2d')
+  if (!sctx) return
+  sctx.imageSmoothingEnabled = false
+  draw(sctx, mulberry32(seed))
+  const [dx, dy] = tileCoords(tileIndex)
+  atlasCtx.drawImage(sub, dx, dy)
+}
+
+/** Multiplies a 16x16 grayscale biome-mask image by an RGB tint while preserving crisp pixel alpha. */
+function renderTinted16x16(
+  img: CanvasImageSource,
+  rMul: number,
+  gMul: number,
+  bMul: number,
+): HTMLCanvasElement {
+  const c = document.createElement('canvas')
+  c.width = 16
+  c.height = 16
+  const ctx = c.getContext('2d')
+  if (!ctx) return c
+  ctx.imageSmoothingEnabled = false
+  ctx.clearRect(0, 0, 16, 16)
+  ctx.drawImage(img, 0, 0, 16, 16)
+  const imageData = ctx.getImageData(0, 0, 16, 16)
+  const d = imageData.data
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] === 0) continue
+    // Normalize around grayscale mask midpoint so Pixel Perfection's contrast stays vibrant
+    const lum = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 148
+    d[i] = Math.min(255, Math.round(rMul * lum))
+    d[i + 1] = Math.min(255, Math.round(gMul * lum))
+    d[i + 2] = Math.min(255, Math.round(bMul * lum))
+  }
+  ctx.putImageData(imageData, 0, 0)
+  return c
+}
+
+function overwriteCanvas16x16(tex: THREE.CanvasTexture, src: CanvasImageSource): void {
+  const canvas = tex.image as HTMLCanvasElement
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.imageSmoothingEnabled = false
+  ctx.clearRect(0, 0, 16, 16)
+  ctx.drawImage(src, 0, 0, 16, 16)
+  tex.needsUpdate = true
+}
+
+export interface VoxelTexturePack {
+  atlas: THREE.CanvasTexture
+  props: {
+    chestFront: THREE.CanvasTexture
+    chestSide: THREE.CanvasTexture
+    chestTop: THREE.CanvasTexture
+    trapdoor: THREE.CanvasTexture
+    lecternBook: THREE.CanvasTexture
+    redstoneLampOff: THREE.CanvasTexture
+    redstoneLampOn: THREE.CanvasTexture
+    redstoneDustOff: THREE.CanvasTexture
+    redstoneDustOn: THREE.CanvasTexture
+    railTrack: THREE.CanvasTexture
+    doorUpper: THREE.CanvasTexture
+    doorLower: THREE.CanvasTexture
+    foliageAtlas: THREE.CanvasTexture
+  }
   dispose: () => void
 }
 
-export function createVoxelTextureAtlas(): VoxelTextureAtlas {
-  const blocks: Record<BlockTextureKey, THREE.CanvasTexture> = {
-    deepslateBricks: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          const row = y < 8 ? 0 : 1
-          const offset = row === 0 ? 0 : 8
-          for (let x = 0; x < 16; x++) {
-            const isMortarH = y === 0 || y === 8
-            const isMortarV = (x + offset) % 8 === 0
-            if (isMortarH || isMortarV) {
-              ctx.fillStyle = tintHex('#181a22', (rand() - 0.5) * 8)
-            } else {
-              const bevel = y === 1 || y === 9 ? 14 : y === 7 || y === 15 ? -10 : 0
-              ctx.fillStyle = tintHex('#323543', bevel + (rand() - 0.5) * 16)
-            }
-            ctx.fillRect(x, y, 1, 1)
-          }
+/**
+ * Initializes procedural 16x16 fallback block textures immediately (so the world never breaks
+ * offline or in headless tests) and upgrades every block & plant tile from `public/textures/blocks/*.png`
+ * (Pixel Perfection by XSSheep, CC BY-SA 4.0) via `THREE.TextureLoader` with `NearestFilter` and no mipmaps.
+ */
+export function createVoxelTexturePack(): VoxelTexturePack {
+  let disposed = false
+
+  const atlasCanvas = document.createElement('canvas')
+  atlasCanvas.width = ATLAS_COLS * 16
+  atlasCanvas.height = ATLAS_ROWS * 16
+  const actx = atlasCanvas.getContext('2d')
+
+  if (actx) {
+    actx.imageSmoothingEnabled = false
+
+    const grassShades = ['#64B030', '#5CA52B', '#6DBA37', '#549925', '#75C23E'] as const
+    const dirtShades = ['#866043', '#7A563B', '#926A4B', '#6E4C33'] as const
+
+    drawTileIntoAtlas(actx, TILE.GRASS_TOP, 1, (ctx, rand) => {
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          ctx.fillStyle = pick(grassShades, rand)
+          ctx.fillRect(x, y, 1, 1)
         }
-      },
-      101,
-    ),
-
-    deepslateTiles: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            const seam = (x + y) % 8 === 0 || (x - y + 16) % 8 === 0
-            const base = seam ? '#1b1d26' : (x + y) % 4 === 0 ? '#363948' : '#2a2d3a'
-            ctx.fillStyle = tintHex(base, (rand() - 0.5) * 12)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      102,
-    ),
-
-    chiseledDeepslate: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            const ring = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5))
-            let base = '#2e313e'
-            if (ring > 6.5 || (ring > 3.2 && ring < 4.6)) base = '#1c1e27'
-            else if (ring > 5.2 || ring < 2.0) base = '#434759'
-            ctx.fillStyle = tintHex(base, (rand() - 0.5) * 10)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      103,
-    ),
-
-    darkOakPlanks: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          const plank = Math.floor(y / 4)
-          for (let x = 0; x < 16; x++) {
-            const seam = y % 4 === 0 || x === (plank * 5 + 3) % 16
-            const base = seam ? '#26170d' : y % 4 === 1 ? '#4d311c' : '#402816'
-            ctx.fillStyle = tintHex(base, (rand() - 0.5) * 14)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      104,
-    ),
-
-    sprucePlanks: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          const plank = Math.floor(y / 4)
-          for (let x = 0; x < 16; x++) {
-            const seam = y % 4 === 0 || x === (plank * 7 + 2) % 16
-            const base = seam ? '#452e19' : y % 4 === 1 ? '#7c5733' : '#6b4a2b'
-            ctx.fillStyle = tintHex(base, (rand() - 0.5) * 14)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      105,
-    ),
-
-    spruceLog: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            const ridge = x % 4 === 0 ? -12 : x % 4 === 2 ? 10 : 0
-            ctx.fillStyle = tintHex('#3a2514', ridge + (rand() - 0.5) * 14)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      106,
-    ),
-
-    stoneBricks: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          const offset = y < 8 ? 0 : 8
-          for (let x = 0; x < 16; x++) {
-            const mortar = y === 0 || y === 8 || (x + offset) % 8 === 0
-            const base = mortar ? '#3a3d46' : y === 1 || y === 9 ? '#757987' : '#5e6270'
-            ctx.fillStyle = tintHex(base, (rand() - 0.5) * 15)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      107,
-    ),
-
-    bookshelf: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        const bookPalette = ['#9e2a2b', '#2a6f97', '#386641', '#b58324', '#6a4c93', '#bc4749', '#2b9348']
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            if (y < 2 || y === 7 || y === 8 || y >= 14 || x === 0 || x === 15) {
-              ctx.fillStyle = tintHex('#6b4a2b', (rand() - 0.5) * 12)
-            } else {
-              const shelf = y < 7 ? 0 : 1
-              const bookIdx = Math.floor((x - 1) / 2) + shelf * 7
-              const color = bookPalette[bookIdx % bookPalette.length]
-              const band = y === 4 || y === 11 ? 26 : 0
-              ctx.fillStyle = tintHex(color, band + (rand() - 0.5) * 14)
-            }
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      108,
-    ),
-
-    oakSign: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            const border = x === 0 || x === 15 || y === 0 || y === 15
-            const base = border ? '#6d502b' : y % 4 === 0 ? '#9c7844' : '#b28b52'
-            ctx.fillStyle = tintHex(base, (rand() - 0.5) * 12)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      109,
-    ),
-
-    chestFront: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            const edge = x === 0 || x === 15 || y === 0 || y === 15 || y === 5 || y === 6
-            const latch = x >= 7 && x <= 8 && y >= 4 && y <= 8
-            const base = latch ? '#f4c430' : edge ? '#28231f' : '#9b6429'
-            ctx.fillStyle = tintHex(base, (rand() - 0.5) * 10)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      110,
-    ),
-
-    chestSide: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            const edge = x === 0 || x === 15 || y === 0 || y === 15 || y === 5 || y === 6
-            const base = edge ? '#28231f' : '#9b6429'
-            ctx.fillStyle = tintHex(base, (rand() - 0.5) * 10)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      111,
-    ),
-
-    chestTop: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            const edge = x <= 1 || x >= 14 || y <= 1 || y >= 14
-            const base = edge ? '#2c2622' : '#a86e2f'
-            ctx.fillStyle = tintHex(base, (rand() - 0.5) * 10)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      112,
-    ),
-
-    ironTrapdoor: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            const ironFrame = x <= 1 || x >= 14 || y <= 1 || y >= 14 || x === 7 || x === 8 || y === 7 || y === 8
-            const rivet = (x === 2 || x === 13) && (y === 2 || y === 13)
-            const base = rivet ? '#cbd5e1' : ironFrame ? '#4b5563' : '#3c2515'
-            ctx.fillStyle = tintHex(base, (rand() - 0.5) * 10)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      113,
-    ),
-
-    copperBlock: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            const seam = x === 0 || y === 0 || x === 8 || y === 8
-            const patina = rand() > 0.88
-            const base = seam ? '#6c3823' : patina ? '#3d8b7d' : '#b8643f'
-            ctx.fillStyle = tintHex(base, (rand() - 0.5) * 14)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      114,
-    ),
-
-    redstoneLampOn: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            const frame =
-              x === 0 ||
-              x === 15 ||
-              y === 0 ||
-              y === 15 ||
-              ((x === 3 || x === 12) && (y <= 3 || y >= 12)) ||
-              ((y === 3 || y === 12) && (x <= 3 || x >= 12))
-            if (frame) {
-              ctx.fillStyle = tintHex('#2c221e', (rand() - 0.5) * 8)
-            } else {
-              const dist = Math.hypot(x - 7.5, y - 7.5)
-              const glow = dist < 3.2 ? '#fff7c2' : dist < 5.6 ? '#fbbf24' : '#d97706'
-              ctx.fillStyle = tintHex(glow, (rand() - 0.5) * 12)
-            }
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      115,
-    ),
-
-    redstoneLampOff: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            const frame = x === 0 || x === 15 || y === 0 || y === 15 || x === 3 || x === 12 || y === 3 || y === 12
-            const base = frame ? '#221c1a' : '#573726'
-            ctx.fillStyle = tintHex(base, (rand() - 0.5) * 10)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      116,
-    ),
-
-    redstoneBus: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            const wire = x >= 6 && x <= 9
-            const core = x >= 7 && x <= 8
-            const base = core ? '#ff4d4d' : wire ? '#b91c1c' : x === 5 || x === 10 ? '#181a22' : '#262936'
-            ctx.fillStyle = tintHex(base, (rand() - 0.5) * 12)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      117,
-    ),
-
-    redstoneOre: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            const speck =
-              (x === 3 && y === 4) ||
-              (x === 4 && y === 4) ||
-              (x === 11 && y === 3) ||
-              (x === 6 && y === 10) ||
-              (x === 7 && y === 11) ||
-              (x === 12 && y === 12) ||
-              (x === 10 && y === 8)
-            const base = speck ? (rand() > 0.4 ? '#ff3b3b' : '#b91c1c') : '#343746'
-            ctx.fillStyle = tintHex(base, (rand() - 0.5) * 16)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      118,
-    ),
-
-    lanternSide: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            const iron = y <= 2 || y >= 13 || x <= 2 || x >= 13
-            const core = x >= 6 && x <= 9 && y >= 5 && y <= 10
-            const base = iron ? '#272a35' : core ? '#fffbeb' : '#f59e0b'
-            ctx.fillStyle = tintHex(base, (rand() - 0.5) * 10)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      119,
-    ),
-
-    windowGlass: createPixelCanvasTexture(
-      16,
-      (ctx) => {
-        ctx.clearRect(0, 0, 16, 16)
-        ctx.fillStyle = 'rgba(125, 195, 245, 0.24)'
-        ctx.fillRect(0, 0, 16, 16)
-        ctx.fillStyle = '#262936'
-        ctx.fillRect(0, 0, 16, 1)
-        ctx.fillRect(0, 15, 16, 1)
-        ctx.fillRect(0, 0, 1, 16)
-        ctx.fillRect(15, 0, 1, 16)
-        ctx.fillRect(7, 0, 2, 16)
-        ctx.fillRect(0, 7, 16, 2)
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.45)'
-        ctx.fillRect(2, 2, 2, 1)
-        ctx.fillRect(2, 3, 1, 2)
-        ctx.fillRect(10, 10, 2, 1)
-      },
-      120,
-    ),
-
-    grassTop: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            const moss = rand() > 0.82 ? '#3a6b35' : '#2b502a'
-            ctx.fillStyle = tintHex(moss, (rand() - 0.5) * 18)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      121,
-    ),
-
-    pineLeaves: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            const base = rand() > 0.5 ? '#1f4433' : '#173528'
-            ctx.fillStyle = tintHex(base, (rand() - 0.5) * 16)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      122,
-    ),
-
-    hazardPlanks: createPixelCanvasTexture(
-      16,
-      (ctx, rand) => {
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 16; x++) {
-            const stripe = ((x + y) >> 2) % 2 === 0
-            const base = stripe ? '#d97706' : '#292524'
-            ctx.fillStyle = tintHex(base, (rand() - 0.5) * 12)
-            ctx.fillRect(x, y, 1, 1)
-          }
-        }
-      },
-      123,
-    ),
-
-    lecternBook: createPixelCanvasTexture(
-      16,
-      (ctx) => {
-        ctx.fillStyle = '#5c1d24'
-        ctx.fillRect(0, 0, 16, 16)
-        ctx.fillStyle = '#f4ebd0'
-        ctx.fillRect(1, 2, 6, 12)
-        ctx.fillRect(9, 2, 6, 12)
-        ctx.fillStyle = '#c8a96a'
-        ctx.fillRect(7, 1, 2, 14)
-        ctx.fillStyle = '#4a3f35'
-        for (let row = 4; row <= 11; row += 2) {
-          ctx.fillRect(2, row, 4, 1)
-          ctx.fillRect(10, row, 4, 1)
-        }
-        const tabColors = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b']
-        tabColors.forEach((c, idx) => {
-          ctx.fillStyle = c
-          ctx.fillRect(15, 3 + idx * 3, 1, 2)
-        })
-      },
-      124,
-    ),
-  }
-
-  const repeatCache = new Map<string, THREE.Texture>()
-
-  const repeat = (key: BlockTextureKey, rx: number, ry: number): THREE.Texture => {
-    const cleanRx = Math.max(0.25, Math.round(rx * 4) / 4)
-    const cleanRy = Math.max(0.25, Math.round(ry * 4) / 4)
-    if (cleanRx === 1 && cleanRy === 1) return blocks[key]
-    const cacheKey = `${key}:${cleanRx}:${cleanRy}`
-    const existing = repeatCache.get(cacheKey)
-    if (existing) return existing
-    const cloned = blocks[key].clone()
-    cloned.wrapS = THREE.RepeatWrapping
-    cloned.wrapT = THREE.RepeatWrapping
-    cloned.magFilter = THREE.NearestFilter
-    cloned.minFilter = THREE.NearestFilter
-    cloned.generateMipmaps = false
-    cloned.colorSpace = THREE.SRGBColorSpace
-    cloned.repeat.set(cleanRx, cleanRy)
-    cloned.needsUpdate = true
-    repeatCache.set(cacheKey, cloned)
-    return cloned
-  }
-
-  const dispose = () => {
-    for (const cloned of repeatCache.values()) cloned.dispose()
-    repeatCache.clear()
-    for (const tex of Object.values(blocks)) tex.dispose()
-  }
-
-  return { blocks, repeat, dispose }
-}
-
-/* ───────────── Mixed EN + CJK Word Wrapping for 3D Canvas Plaques ───────────── */
-
-export function wrapMixedText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number,
-  maxLines: number,
-): string[] {
-  const clean = text.replace(/\s+/g, ' ').trim()
-  if (!clean) return ['']
-  const tokens = clean.match(
-    /[\u3400-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]|[^\s\u3400-\u9fff\uf900-\ufaff]+|\s+/g,
-  ) ?? [clean]
-  const lines: string[] = []
-  let current = ''
-
-  for (const tok of tokens) {
-    if (!current && /^\s+$/.test(tok)) continue
-    const next = current + tok
-    if (ctx.measureText(next).width <= maxWidth || !current) {
-      current = next
-    } else {
-      lines.push(current.trimEnd())
-      if (lines.length >= maxLines) {
-        const last = lines[lines.length - 1]
-        lines[lines.length - 1] = last.length > 2 ? `${last.slice(0, -1)}…` : `${last}…`
-        return lines
       }
-      current = tok.trimStart()
-    }
-  }
-  if (current.trim()) lines.push(current.trimEnd())
-  return lines.slice(0, maxLines)
-}
+    })
 
-export interface PlaqueOptions {
-  badge?: string
-  title: string
-  subtitle?: string
-  hint?: string
-  accent?: string
-  theme?: 'oak' | 'slate'
-  width?: number
-  height?: number
-}
-
-/** Crisp 3D plaque texture (bilingual EN/中文 safe, zero external font files required). */
-export function createPlaqueTexture(opts: PlaqueOptions): THREE.CanvasTexture {
-  const width = opts.width ?? 512
-  const height = opts.height ?? 192
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const ctx = canvas.getContext('2d')
-
-  if (ctx) {
-    const isOak = opts.theme === 'oak'
-    const bg = isOak ? '#5b3c20' : '#181b26'
-    const innerBg = isOak ? '#76502d' : '#222636'
-    const border = opts.accent ?? (isOak ? '#d9a441' : '#f59e0b')
-
-    ctx.fillStyle = bg
-    ctx.fillRect(0, 0, width, height)
-
-    ctx.fillStyle = innerBg
-    ctx.fillRect(8, 8, width - 16, height - 16)
-
-    ctx.strokeStyle = border
-    ctx.lineWidth = 4
-    ctx.strokeRect(10, 10, width - 20, height - 20)
-
-    ctx.fillStyle = border
-    const rivet = 8
-    ctx.fillRect(14, 14, rivet, rivet)
-    ctx.fillRect(width - 14 - rivet, 14, rivet, rivet)
-    ctx.fillRect(14, height - 14 - rivet, rivet, rivet)
-    ctx.fillRect(width - 14 - rivet, height - 14 - rivet, rivet, rivet)
-
-    let cursorY = 36
-    if (opts.badge) {
-      ctx.font = '700 18px "Silkscreen", "Press Start 2P", "Noto Sans SC", monospace'
-      const badgeW = Math.min(width - 64, ctx.measureText(opts.badge).width + 24)
-      ctx.fillStyle = border
-      ctx.fillRect((width - badgeW) / 2, 22, badgeW, 28)
-      ctx.fillStyle = '#11131a'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(opts.badge, width / 2, 36)
-      cursorY = 74
-    } else {
-      cursorY = 52
-    }
-
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillStyle = isOak ? '#fff7e0' : '#f8fafc'
-    ctx.font = '700 28px "Noto Sans SC", "Inter", "Silkscreen", sans-serif'
-    const titleLines = wrapMixedText(ctx, opts.title, width - 56, 2)
-    for (const line of titleLines) {
-      ctx.fillText(line, width / 2, cursorY)
-      cursorY += 34
-    }
-
-    if (opts.subtitle) {
-      ctx.fillStyle = isOak ? '#f3d9a4' : '#cbd5e1'
-      ctx.font = '500 20px "Noto Sans SC", "Inter", sans-serif'
-      const subLines = wrapMixedText(ctx, opts.subtitle, width - 60, 2)
-      for (const line of subLines) {
-        ctx.fillText(line, width / 2, cursorY + 4)
-        cursorY += 25
+    drawTileIntoAtlas(actx, TILE.DIRT, 2, (ctx, rand) => {
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          ctx.fillStyle = rand() > 0.93 ? '#9D9790' : pick(dirtShades, rand)
+          ctx.fillRect(x, y, 1, 1)
+        }
       }
-    }
+    })
 
-    if (opts.hint) {
-      ctx.fillStyle = border
-      ctx.font = '700 17px "Silkscreen", "Noto Sans SC", monospace'
-      ctx.fillText(opts.hint, width / 2, height - 26)
-    }
-  }
+    drawTileIntoAtlas(actx, TILE.GRASS_SIDE, 3, (ctx, rand) => {
+      const fringeHeights = [3, 4, 2, 3, 5, 3, 2, 4, 3, 2, 4, 5, 3, 2, 3, 4]
+      for (let x = 0; x < 16; x++) {
+        const fh = fringeHeights[x]
+        for (let y = 0; y < 16; y++) {
+          ctx.fillStyle =
+            y < fh ? (y === fh - 1 ? '#4F9122' : pick(grassShades, rand)) : pick(dirtShades, rand)
+          ctx.fillRect(x, y, 1, 1)
+        }
+      }
+    })
 
-  const tex = new THREE.CanvasTexture(canvas)
-  tex.colorSpace = THREE.SRGBColorSpace
-  tex.minFilter = THREE.LinearFilter
-  tex.magFilter = THREE.LinearFilter
-  tex.wrapS = THREE.ClampToEdgeWrapping
-  tex.wrapT = THREE.ClampToEdgeWrapping
-  tex.needsUpdate = true
-  return tex
-}
+    const gravelShades = ['#8B8783', '#7C7874', '#9A9691', '#6D6966', '#A7A29C'] as const
+    drawTileIntoAtlas(actx, TILE.GRAVEL, 4, (ctx, rand) => {
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          ctx.fillStyle = pick(gravelShades, rand)
+          ctx.fillRect(x, y, 1, 1)
+        }
+      }
+    })
 
-/** Wooden Guestbook Sign Card (`留言告示牌`) rendered onto a crisp oak board texture. */
-export function createGuestbookSignTexture(sign: Sign): THREE.CanvasTexture {
-  const width = 320
-  const height = 176
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const ctx = canvas.getContext('2d')
+    const sandShades = ['#DED39E', '#D5C992', '#E6DCAA', '#C9BC84'] as const
+    drawTileIntoAtlas(actx, TILE.SAND, 5, (ctx, rand) => {
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          ctx.fillStyle = pick(sandShades, rand)
+          ctx.fillRect(x, y, 1, 1)
+        }
+      }
+    })
 
-  if (ctx) {
-    ctx.fillStyle = '#8b6334'
-    ctx.fillRect(0, 0, width, height)
-    ctx.fillStyle = '#a37740'
-    ctx.fillRect(6, 6, width - 12, height - 12)
-    ctx.fillStyle = '#966c39'
-    for (let y = 28; y < height - 12; y += 36) {
-      ctx.fillRect(6, y, width - 12, 3)
-    }
-    ctx.strokeStyle = '#53381a'
-    ctx.lineWidth = 4
-    ctx.strokeRect(4, 4, width - 8, height - 8)
+    drawTileIntoAtlas(actx, TILE.COBBLESTONE, 6, (ctx) => {
+      const centers = [
+        [3, 3],
+        [10, 2],
+        [14, 6],
+        [6, 7],
+        [2, 11],
+        [9, 12],
+        [14, 13],
+      ]
+      const stoneShades = ['#848484', '#767676', '#929292', '#6B6B6B']
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          let d1 = 999
+          let d2 = 999
+          let bestIdx = 0
+          centers.forEach(([cx, cy], idx) => {
+            let dx = Math.abs(x - cx)
+            let dy = Math.abs(y - cy)
+            if (dx > 8) dx = 16 - dx
+            if (dy > 8) dy = 16 - dy
+            const d = Math.hypot(dx, dy)
+            if (d < d1) {
+              d2 = d1
+              d1 = d
+              bestIdx = idx
+            } else if (d < d2) {
+              d2 = d
+            }
+          })
+          ctx.fillStyle = d2 - d1 < 1.05 ? '#4F4F4F' : stoneShades[bestIdx % stoneShades.length]
+          ctx.fillRect(x, y, 1, 1)
+        }
+      }
+    })
 
-    ctx.fillStyle = '#e6b84c'
-    ctx.fillRect(12, 12, 6, 6)
-    ctx.fillRect(width - 18, 12, 6, 6)
+    drawTileIntoAtlas(actx, TILE.STONE_BRICKS, 7, (ctx, rand) => {
+      const body = ['#808080', '#787878', '#888888'] as const
+      for (let y = 0; y < 16; y++) {
+        const offset = y >= 8 ? 8 : 0
+        for (let x = 0; x < 16; x++) {
+          const mortar = y === 0 || y === 8 || (x + offset) % 8 === 0
+          ctx.fillStyle = mortar
+            ? '#545454'
+            : y === 1 || y === 9
+              ? '#969696'
+              : pick(body, rand)
+          ctx.fillRect(x, y, 1, 1)
+        }
+      }
+    })
 
-    ctx.fillStyle = '#1e1308'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.font = '600 19px "Noto Sans SC", "Inter", sans-serif'
-    const lines = wrapMixedText(ctx, `“${sign.message}”`, width - 38, 3)
-    let y = lines.length === 1 ? 72 : lines.length === 2 ? 58 : 46
-    for (const line of lines) {
-      ctx.fillText(line, width / 2, y)
-      y += 26
-    }
+    drawTileIntoAtlas(actx, TILE.MOSSY_BRICKS, 8, (ctx, rand) => {
+      for (let y = 0; y < 16; y++) {
+        const offset = y >= 8 ? 8 : 0
+        for (let x = 0; x < 16; x++) {
+          const mortar = y === 0 || y === 8 || (x + offset) % 8 === 0
+          ctx.fillStyle = mortar ? (rand() > 0.45 ? '#547D2E' : '#545454') : '#7B7B7B'
+          ctx.fillRect(x, y, 1, 1)
+        }
+      }
+    })
 
-    const shortDate = sign.createdAt ? sign.createdAt.slice(0, 10) : ''
-    ctx.fillStyle = '#3c240e'
-    ctx.font = '700 15px "Silkscreen", "Noto Sans SC", monospace'
-    const footer = shortDate ? `— ${sign.author} · ${shortDate}` : `— ${sign.author}`
-    ctx.fillText(footer.slice(0, 32), width / 2, height - 24)
-  }
+    drawTileIntoAtlas(actx, TILE.OAK_PLANKS, 9, (ctx, rand) => {
+      const plankBody = ['#B8945F', '#C19D67', '#AE8A55'] as const
+      const joints = [6, 13, 3, 10]
+      for (let y = 0; y < 16; y++) {
+        const row = y >> 2
+        for (let x = 0; x < 16; x++) {
+          ctx.fillStyle = y % 4 === 3 || x === joints[row] ? '#87673B' : pick(plankBody, rand)
+          ctx.fillRect(x, y, 1, 1)
+        }
+      }
+    })
 
-  const tex = new THREE.CanvasTexture(canvas)
-  tex.colorSpace = THREE.SRGBColorSpace
-  tex.wrapS = THREE.ClampToEdgeWrapping
-  tex.wrapT = THREE.ClampToEdgeWrapping
-  tex.needsUpdate = true
-  return tex
-}
+    drawTileIntoAtlas(actx, TILE.SPRUCE_PLANKS, 10, (ctx, rand) => {
+      const body = ['#755634', '#7E5E3B', '#6B4E2E'] as const
+      const joints = [4, 11, 7, 14]
+      for (let y = 0; y < 16; y++) {
+        const row = y >> 2
+        for (let x = 0; x < 16; x++) {
+          ctx.fillStyle = y % 4 === 3 || x === joints[row] ? '#4F381F' : pick(body, rand)
+          ctx.fillRect(x, y, 1, 1)
+        }
+      }
+    })
 
-/** High-contrast Redstone Engineering Terminal Screen for each Basement Project Bay. */
-export function drawBayTerminalCanvas(
-  canvas: HTMLCanvasElement,
-  project: Project,
-  locale: Locale,
-  interactHint: string,
-  coverImage?: HTMLImageElement | null,
-): void {
-  const width = 640
-  const height = 400
-  canvas.width = width
-  canvas.height = height
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return
+    drawTileIntoAtlas(actx, TILE.DARK_OAK_LOG, 11, (ctx) => {
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          ctx.fillStyle = x % 4 === 0 ? '#2B1F13' : '#3B2C1C'
+          ctx.fillRect(x, y, 1, 1)
+        }
+      }
+    })
 
-  const accent = project.tabColor || '#ef4444'
+    drawTileIntoAtlas(actx, TILE.OAK_LOG, 12, (ctx) => {
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          ctx.fillStyle = x % 4 === 1 ? '#4C3A23' : '#695133'
+          ctx.fillRect(x, y, 1, 1)
+        }
+      }
+    })
 
-  ctx.fillStyle = '#0d1018'
-  ctx.fillRect(0, 0, width, height)
+    drawTileIntoAtlas(actx, TILE.LOG_TOP, 13, (ctx) => {
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          const ring = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5))
+          ctx.fillStyle = ring > 6.4 ? '#4C3A23' : ring > 3.5 && ring < 4.6 ? '#9D7C4B' : '#C29F6B'
+          ctx.fillRect(x, y, 1, 1)
+        }
+      }
+    })
 
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)'
-  ctx.lineWidth = 1
-  for (let x = 24; x < width; x += 32) {
-    ctx.beginPath()
-    ctx.moveTo(x, 0)
-    ctx.lineTo(x, height)
-    ctx.stroke()
-  }
-  for (let y = 24; y < height; y += 32) {
-    ctx.beginPath()
-    ctx.moveTo(0, y)
-    ctx.lineTo(width, y)
-    ctx.stroke()
-  }
+    drawTileIntoAtlas(actx, TILE.BOOKSHELF, 14, (ctx) => {
+      const spines = ['#A32929', '#2E6F9E', '#3A7D34', '#C48F2B', '#6E4594', '#B8522E']
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          if (y < 2 || y === 7 || y === 8 || y >= 14 || x === 0 || x === 15) {
+            ctx.fillStyle = '#B8945F'
+          } else {
+            ctx.fillStyle = spines[(Math.floor((x - 1) / 2) + (y > 8 ? 5 : 0)) % spines.length]
+          }
+          ctx.fillRect(x, y, 1, 1)
+        }
+      }
+    })
 
-  ctx.strokeStyle = accent
-  ctx.lineWidth = 5
-  ctx.strokeRect(8, 8, width - 16, height - 16)
+    drawTileIntoAtlas(actx, TILE.CRAFTING_TOP, 15, (ctx) => {
+      ctx.fillStyle = '#B8945F'
+      ctx.fillRect(0, 0, 16, 16)
+      ctx.fillStyle = '#523A21'
+      for (const p of [2, 6, 10, 13]) {
+        ctx.fillRect(p, 2, 1, 12)
+        ctx.fillRect(2, p, 12, 1)
+      }
+    })
 
-  ctx.fillStyle = accent
-  ctx.fillRect(14, 14, width - 28, 42)
-  ctx.fillStyle = '#0b0d13'
-  ctx.font = '700 20px "Silkscreen", "Press Start 2P", "Noto Sans SC", monospace'
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'middle'
-  const headerLabel = `BAY ${project.chapter} · ${t(project.shortTitle, locale).toUpperCase()}`
-  ctx.fillText(headerLabel.slice(0, 38), 26, 35)
+    drawTileIntoAtlas(actx, TILE.CRAFTING_SIDE, 16, (ctx) => {
+      ctx.fillStyle = '#B8945F'
+      ctx.fillRect(0, 0, 16, 16)
+      ctx.fillStyle = '#6B4E2E'
+      ctx.fillRect(0, 0, 16, 3)
+    })
 
-  const hasPreview = !!(coverImage && coverImage.complete && coverImage.naturalWidth > 0)
-  const textMaxW = hasPreview ? 344 : width - 56
+    drawTileIntoAtlas(actx, TILE.DEEPSLATE_BRICKS, 17, (ctx) => {
+      for (let y = 0; y < 16; y++) {
+        const offset = y >= 8 ? 8 : 0
+        for (let x = 0; x < 16; x++) {
+          ctx.fillStyle = y === 0 || y === 8 || (x + offset) % 8 === 0 ? '#23252A' : '#3D4047'
+          ctx.fillRect(x, y, 1, 1)
+        }
+      }
+    })
 
-  ctx.fillStyle = '#f8fafc'
-  ctx.font = '700 27px "Noto Sans SC", "Inter", sans-serif'
-  const titleLines = wrapMixedText(ctx, t(project.title, locale), textMaxW, 2)
-  let y = 88
-  for (const line of titleLines) {
-    ctx.fillText(line, 26, y)
-    y += 33
-  }
+    drawTileIntoAtlas(actx, TILE.REDSTONE_ORE, 18, (ctx) => {
+      const specks = new Set(['3,4', '4,4', '11,3', '12,4', '6,10', '7,11', '12,12', '9,7'])
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          ctx.fillStyle = specks.has(`${x},${y}`) ? '#E02424' : '#787878'
+          ctx.fillRect(x, y, 1, 1)
+        }
+      }
+    })
 
-  ctx.fillStyle = '#cbd5e1'
-  ctx.font = '500 18px "Noto Sans SC", "Inter", sans-serif'
-  const tagLines = wrapMixedText(ctx, t(project.tagline, locale), textMaxW, 3)
-  y += 4
-  for (const line of tagLines) {
-    ctx.fillText(line, 26, y)
-    y += 24
-  }
+    drawTileIntoAtlas(actx, TILE.OAK_LEAVES, 19, (ctx, rand) => {
+      ctx.clearRect(0, 0, 16, 16)
+      const leafShades = ['#469B29', '#3B8620', '#53AC34', '#317319'] as const
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          if ((x + y * 3) % 7 === 0 && rand() > 0.25) continue
+          ctx.fillStyle = pick(leafShades, rand)
+          ctx.fillRect(x, y, 1, 1)
+        }
+      }
+    })
 
-  if (hasPreview && coverImage) {
-    const imgX = 392
-    const imgY = 72
-    const imgW = 224
-    const imgH = 156
-    ctx.fillStyle = '#161b28'
-    ctx.fillRect(imgX - 3, imgY - 3, imgW + 6, imgH + 6)
-    ctx.strokeStyle = accent
-    ctx.lineWidth = 2
-    ctx.strokeRect(imgX - 3, imgY - 3, imgW + 6, imgH + 6)
+    drawTileIntoAtlas(actx, TILE.GLASS_PANE, 20, (ctx) => {
+      ctx.clearRect(0, 0, 16, 16)
+      ctx.fillStyle = '#9ED0E6'
+      ctx.fillRect(0, 0, 16, 1)
+      ctx.fillRect(0, 15, 16, 1)
+      ctx.fillRect(0, 0, 1, 16)
+      ctx.fillRect(15, 0, 1, 16)
+    })
 
-    const scale = Math.min(imgW / coverImage.naturalWidth, imgH / coverImage.naturalHeight)
-    const drawW = coverImage.naturalWidth * scale
-    const drawH = coverImage.naturalHeight * scale
-    ctx.drawImage(coverImage, imgX + (imgW - drawW) / 2, imgY + (imgH - drawH) / 2, drawW, drawH)
-  }
+    drawTileIntoAtlas(actx, TILE.WATER, 21, (ctx, rand) => {
+      const waterShades = ['#3B78E7', '#4784F0', '#336CD6', '#5590F5'] as const
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          ctx.fillStyle = pick(waterShades, rand)
+          ctx.fillRect(x, y, 1, 1)
+        }
+      }
+    })
 
-  const metrics = project.metrics.slice(0, 3)
-  if (metrics.length > 0) {
-    const metricY = 250
-    const cardW = Math.floor((width - 52 - (metrics.length - 1) * 12) / metrics.length)
-    metrics.forEach((m, idx) => {
-      const mx = 26 + idx * (cardW + 12)
-      ctx.fillStyle = 'rgba(30, 41, 59, 0.85)'
-      ctx.fillRect(mx, metricY, cardW, 58)
-      ctx.strokeStyle = accent
-      ctx.lineWidth = 1.5
-      ctx.strokeRect(mx, metricY, cardW, 58)
+    drawTileIntoAtlas(actx, TILE.LAMP_OFF, 22, (ctx) => {
+      ctx.fillStyle = '#593D26'
+      ctx.fillRect(0, 0, 16, 16)
+    })
 
-      ctx.fillStyle = accent
-      ctx.font = '700 20px "Silkscreen", "Inter", monospace'
-      ctx.fillText(m.value.slice(0, 14), mx + 12, metricY + 21)
-
-      ctx.fillStyle = '#e2e8f0'
-      ctx.font = '500 14px "Noto Sans SC", "Inter", sans-serif'
-      const mLabel = wrapMixedText(ctx, t(m.label, locale), cardW - 20, 1)[0] ?? ''
-      ctx.fillText(mLabel, mx + 12, metricY + 43)
+    drawTileIntoAtlas(actx, TILE.LAMP_ON, 23, (ctx) => {
+      ctx.fillStyle = '#F6CE65'
+      ctx.fillRect(0, 0, 16, 16)
     })
   }
 
-  let chipX = 26
-  const chipY = 326
-  ctx.font = '600 14px "Inter", "Noto Sans SC", monospace'
-  for (const badge of project.stack.slice(0, 6)) {
-    const bw = ctx.measureText(badge).width + 18
-    if (chipX + bw > width - 26) break
-    ctx.fillStyle = '#1e293b'
-    ctx.fillRect(chipX, chipY, bw, 26)
-    ctx.fillStyle = '#94a3b8'
-    ctx.fillText(badge, chipX + 9, chipY + 13)
-    chipX += bw + 8
+  const atlas = new THREE.CanvasTexture(atlasCanvas)
+  atlas.magFilter = THREE.NearestFilter
+  atlas.minFilter = THREE.NearestFilter
+  atlas.generateMipmaps = false
+  atlas.colorSpace = THREE.SRGBColorSpace
+  atlas.needsUpdate = true
+
+  // 2x2 Foliage Sprite Atlas (procedural fallback)
+  const foliageCanvas = document.createElement('canvas')
+  foliageCanvas.width = 32
+  foliageCanvas.height = 32
+  const fctx = foliageCanvas.getContext('2d')
+  if (fctx) {
+    fctx.imageSmoothingEnabled = false
+    fctx.clearRect(0, 0, 32, 32)
+    fctx.fillStyle = '#4EA42E'
+    for (const bx of [3, 6, 9, 12]) fctx.fillRect(bx, 5, 1, 11)
+    fctx.fillStyle = '#FACC15'
+    fctx.fillRect(21, 5, 6, 4)
+    fctx.fillStyle = '#469928'
+    fctx.fillRect(23, 9, 2, 7)
+    fctx.fillStyle = '#DC2626'
+    fctx.fillRect(5, 20, 6, 5)
+    fctx.fillStyle = '#469928'
+    fctx.fillRect(7, 25, 2, 7)
+    fctx.fillStyle = '#3B82F6'
+    fctx.fillRect(21, 20, 6, 5)
+    fctx.fillStyle = '#469928'
+    fctx.fillRect(23, 25, 2, 7)
+  }
+  const foliageAtlas = new THREE.CanvasTexture(foliageCanvas)
+  foliageAtlas.magFilter = THREE.NearestFilter
+  foliageAtlas.minFilter = THREE.NearestFilter
+  foliageAtlas.generateMipmaps = false
+  foliageAtlas.colorSpace = THREE.SRGBColorSpace
+  foliageAtlas.needsUpdate = true
+
+  const props = {
+    chestFront: make16x16Texture(30, (ctx) => {
+      ctx.fillStyle = '#A87532'
+      ctx.fillRect(0, 0, 16, 16)
+      ctx.fillStyle = '#2D241C'
+      ctx.fillRect(0, 0, 16, 1)
+      ctx.fillRect(0, 15, 16, 1)
+      ctx.fillRect(0, 0, 1, 16)
+      ctx.fillRect(15, 0, 1, 16)
+      ctx.fillRect(0, 5, 16, 2)
+      ctx.fillStyle = '#E5E7EB'
+      ctx.fillRect(7, 4, 2, 4)
+    }),
+    chestSide: make16x16Texture(31, (ctx) => {
+      ctx.fillStyle = '#A87532'
+      ctx.fillRect(0, 0, 16, 16)
+      ctx.fillStyle = '#2D241C'
+      ctx.fillRect(0, 0, 16, 1)
+      ctx.fillRect(0, 15, 16, 1)
+      ctx.fillRect(0, 0, 1, 16)
+      ctx.fillRect(15, 0, 1, 16)
+      ctx.fillRect(0, 5, 16, 2)
+    }),
+    chestTop: make16x16Texture(32, (ctx) => {
+      ctx.fillStyle = '#B5803A'
+      ctx.fillRect(0, 0, 16, 16)
+      ctx.fillStyle = '#2D241C'
+      ctx.fillRect(0, 0, 16, 1)
+      ctx.fillRect(0, 15, 16, 1)
+      ctx.fillRect(0, 0, 1, 16)
+      ctx.fillRect(15, 0, 1, 16)
+    }),
+    trapdoor: make16x16Texture(33, (ctx) => {
+      ctx.fillStyle = '#8F683B'
+      ctx.fillRect(0, 0, 16, 16)
+    }),
+    lecternBook: make16x16Texture(34, (ctx) => {
+      ctx.fillStyle = '#732626'
+      ctx.fillRect(0, 0, 16, 16)
+      ctx.fillStyle = '#F5E9C9'
+      ctx.fillRect(1, 2, 6, 12)
+      ctx.fillRect(9, 2, 6, 12)
+      ctx.fillStyle = '#C9A45C'
+      ctx.fillRect(7, 1, 2, 14)
+      ctx.fillStyle = '#3B2F26'
+      for (let y = 4; y <= 11; y += 2) {
+        ctx.fillRect(2, y, 4, 1)
+        ctx.fillRect(10, y, 4, 1)
+      }
+    }),
+    redstoneLampOff: make16x16Texture(35, (ctx) => {
+      ctx.fillStyle = '#593D26'
+      ctx.fillRect(0, 0, 16, 16)
+    }),
+    redstoneLampOn: make16x16Texture(36, (ctx) => {
+      ctx.fillStyle = '#F7CF65'
+      ctx.fillRect(0, 0, 16, 16)
+    }),
+    redstoneDustOff: make16x16Texture(37, (ctx) => {
+      ctx.clearRect(0, 0, 16, 16)
+      ctx.fillStyle = '#6B1111'
+      ctx.fillRect(6, 0, 4, 16)
+    }),
+    redstoneDustOn: make16x16Texture(38, (ctx) => {
+      ctx.clearRect(0, 0, 16, 16)
+      ctx.fillStyle = '#FF3838'
+      ctx.fillRect(5, 0, 6, 16)
+    }),
+    railTrack: make16x16Texture(39, (ctx) => {
+      ctx.clearRect(0, 0, 16, 16)
+      ctx.fillStyle = '#9CA3AF'
+      ctx.fillRect(3, 0, 2, 16)
+      ctx.fillRect(11, 0, 2, 16)
+    }),
+    doorUpper: make16x16Texture(40, (ctx) => {
+      ctx.fillStyle = '#9E7747'
+      ctx.fillRect(0, 0, 16, 16)
+    }),
+    doorLower: make16x16Texture(41, (ctx) => {
+      ctx.fillStyle = '#9E7747'
+      ctx.fillRect(0, 0, 16, 16)
+    }),
+    foliageAtlas,
   }
 
-  ctx.fillStyle = accent
-  ctx.textAlign = 'center'
-  ctx.font = '700 16px "Silkscreen", "Noto Sans SC", monospace'
-  ctx.fillText(interactHint, width / 2, height - 24)
+  /* ── Load Real 16x16 Pixel Perfection PNGs via THREE.TextureLoader (with fallback) ── */
+  if (typeof window !== 'undefined') {
+    const loader = new THREE.TextureLoader()
+
+    const loadPng = (file: string, onImage: (img: CanvasImageSource) => void) => {
+      loader.load(
+        `/textures/blocks/${file}`,
+        (loaded) => {
+          loaded.magFilter = THREE.NearestFilter
+          loaded.minFilter = THREE.NearestFilter
+          loaded.generateMipmaps = false
+          loaded.colorSpace = THREE.SRGBColorSpace
+          if (!disposed && loaded.image) {
+            onImage(loaded.image as CanvasImageSource)
+          }
+          loaded.dispose()
+        },
+        undefined,
+        () => {
+          /* Keep procedural fallback silently if load fails */
+        },
+      )
+    }
+
+    const blitTile = (tile: TileIndex, src: CanvasImageSource) => {
+      if (!actx) return
+      const [dx, dy] = tileCoords(tile)
+      actx.clearRect(dx, dy, 16, 16)
+      actx.drawImage(src, 0, 0, 16, 16, dx, dy, 16, 16)
+      atlas.needsUpdate = true
+    }
+
+    const directTiles: ReadonlyArray<[TileIndex, string]> = [
+      [TILE.GRAVEL, 'gravel.png'],
+      [TILE.SAND, 'sand.png'],
+      [TILE.COBBLESTONE, 'cobblestone.png'],
+      [TILE.STONE_BRICKS, 'stone_bricks.png'],
+      [TILE.MOSSY_BRICKS, 'mossy_stone_bricks.png'],
+      [TILE.OAK_PLANKS, 'oak_planks.png'],
+      [TILE.SPRUCE_PLANKS, 'spruce_planks.png'],
+      [TILE.DARK_OAK_LOG, 'dark_oak_log.png'],
+      [TILE.OAK_LOG, 'oak_log.png'],
+      [TILE.LOG_TOP, 'oak_log_top.png'],
+      [TILE.BOOKSHELF, 'bookshelf.png'],
+      [TILE.CRAFTING_TOP, 'crafting_top.png'],
+      [TILE.CRAFTING_SIDE, 'crafting_front.png'],
+      [TILE.DEEPSLATE_BRICKS, 'deepslate_bricks.png'],
+      [TILE.REDSTONE_ORE, 'redstone_ore.png'],
+      [TILE.GLASS_PANE, 'glass.png'],
+      [TILE.LAMP_OFF, 'redstone_lamp_off.png'],
+      [TILE.LAMP_ON, 'redstone_lamp_on.png'],
+    ]
+
+    for (const [tile, filename] of directTiles) {
+      loadPng(filename, (img) => blitTile(tile, img))
+    }
+
+    // Biome-tinted grass top & oak leaves
+    loadPng('grass_top.png', (img) => {
+      blitTile(TILE.GRASS_TOP, renderTinted16x16(img, 122, 196, 68))
+    })
+    loadPng('oak_leaves.png', (img) => {
+      blitTile(TILE.OAK_LEAVES, renderTinted16x16(img, 96, 174, 52))
+    })
+
+    // Composite dirt.png + green-tinted grass_side_overlay.png for authentic grass block sides
+    let dirtImg: CanvasImageSource | null = null
+    let grassOverlayImg: CanvasImageSource | null = null
+    const refreshGrassSide = () => {
+      if (!actx || !dirtImg) return
+      blitTile(TILE.DIRT, dirtImg)
+      if (grassOverlayImg) {
+        const [dx, dy] = tileCoords(TILE.GRASS_SIDE)
+        actx.clearRect(dx, dy, 16, 16)
+        actx.drawImage(dirtImg, 0, 0, 16, 16, dx, dy, 16, 16)
+        const tintedFringe = renderTinted16x16(grassOverlayImg, 122, 196, 68)
+        actx.drawImage(tintedFringe, 0, 0, 16, 16, dx, dy, 16, 16)
+        atlas.needsUpdate = true
+      }
+    }
+    loadPng('dirt.png', (img) => {
+      dirtImg = img
+      refreshGrassSide()
+    })
+    loadPng('grass_side_overlay.png', (img) => {
+      grassOverlayImg = img
+      refreshGrassSide()
+    })
+
+    // Foliage 2x2 sprite sheet quadrants
+    const blitFoliage = (qx: number, qy: number, src: CanvasImageSource) => {
+      if (!fctx) return
+      fctx.clearRect(qx, qy, 16, 16)
+      fctx.drawImage(src, 0, 0, 16, 16, qx, qy, 16, 16)
+      foliageAtlas.needsUpdate = true
+    }
+    loadPng('tallgrass.png', (img) => blitFoliage(0, 0, renderTinted16x16(img, 118, 192, 66)))
+    loadPng('dandelion.png', (img) => blitFoliage(16, 0, img))
+    loadPng('poppy.png', (img) => blitFoliage(0, 16, img))
+    loadPng('cornflower.png', (img) => blitFoliage(16, 16, img))
+
+    // Prop block textures
+    loadPng('trapdoor.png', (img) => overwriteCanvas16x16(props.trapdoor, img))
+    loadPng('door_wood_upper.png', (img) => overwriteCanvas16x16(props.doorUpper, img))
+    loadPng('door_wood_lower.png', (img) => overwriteCanvas16x16(props.doorLower, img))
+    loadPng('rail.png', (img) => overwriteCanvas16x16(props.railTrack, img))
+    loadPng('redstone_lamp_off.png', (img) => overwriteCanvas16x16(props.redstoneLampOff, img))
+    loadPng('redstone_lamp_on.png', (img) => {
+      // Brighten Pixel Perfection's warm lit lamp center so approach activation glows unmistakably
+      const lit = renderTinted16x16(img, 255, 212, 118)
+      overwriteCanvas16x16(props.redstoneLampOn, lit)
+      blitTile(TILE.LAMP_ON, lit)
+    })
+    loadPng('redstone_dust_line.png', (img) => {
+      overwriteCanvas16x16(props.redstoneDustOff, renderTinted16x16(img, 120, 20, 20))
+      overwriteCanvas16x16(props.redstoneDustOn, renderTinted16x16(img, 255, 42, 42))
+    })
+  }
+
+  const dispose = () => {
+    disposed = true
+    atlas.dispose()
+    Object.values(props).forEach((tex) => tex.dispose())
+  }
+
+  return { atlas, props, dispose }
+}
+
+/* ───────────── Crisp Oak Sign Texture (Black Pixel Text on Oak Planks) ───────────── */
+
+function truncateSignLine(ctx: CanvasRenderingContext2D, text: string, maxPx: number): string {
+  const clean = text.replace(/\s+/g, ' ').trim()
+  if (ctx.measureText(clean).width <= maxPx) return clean
+  let out = clean
+  while (out.length > 1 && ctx.measureText(`${out}..`).width > maxPx) {
+    out = out.slice(0, -1)
+  }
+  return `${out}..`
+}
+
+export function createOakSignTexture(lines: readonly string[]): THREE.CanvasTexture {
+  const width = 192
+  const height = 96
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+
+  if (ctx) {
+    ctx.imageSmoothingEnabled = false
+    const plankColors = ['#9A7756', '#A4805E', '#8F6D4E', '#9D7A59']
+    for (let row = 0; row < 4; row++) {
+      ctx.fillStyle = plankColors[row]
+      ctx.fillRect(0, row * 24, width, 24)
+      ctx.fillStyle = '#6E5239'
+      ctx.fillRect(0, row * 24 + 22, width, 2)
+    }
+    ctx.strokeStyle = '#5C442E'
+    ctx.lineWidth = 2
+    ctx.strokeRect(1, 1, width - 2, height - 2)
+
+    ctx.fillStyle = '#181109'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = '700 15px "Fusion Pixel", "Silkscreen", "Press Start 2P", "Noto Sans SC", monospace'
+
+    const trimmed = lines.slice(0, 4)
+    const startY = trimmed.length <= 2 ? 34 : trimmed.length === 3 ? 24 : 15
+    const stepY = trimmed.length <= 2 ? 28 : 22
+    trimmed.forEach((line, idx) => {
+      if (!line) return
+      const safe = truncateSignLine(ctx, line, width - 18)
+      ctx.fillText(safe, width / 2, startY + idx * stepY)
+    })
+  }
+
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.magFilter = THREE.NearestFilter
+  tex.minFilter = THREE.NearestFilter
+  tex.generateMipmaps = false
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.needsUpdate = true
+  return tex
+}
+
+export function createGuestbookOakTexture(sign: Sign): THREE.CanvasTexture {
+  const raw = sign.message.replace(/\s+/g, ' ').trim()
+  const chunkLen = /[\u3400-\u9fff]/.test(raw) ? 10 : 18
+  const msgLines: string[] = []
+  for (let i = 0; i < raw.length && msgLines.length < 3; i += chunkLen) {
+    msgLines.push(raw.slice(i, i + chunkLen))
+  }
+  msgLines.push(`- ${sign.author.slice(0, 14)}`)
+  return createOakSignTexture(msgLines)
+}
+
+/* ───────────── Framed Pixelated Wall Painting / Map for Basement Bays ───────────── */
+
+export function createPixelPaintingTexture(
+  project: Project,
+  locale: Locale,
+  coverImg?: HTMLImageElement | null,
+): THREE.CanvasTexture {
+  const width = 96
+  const height = 64
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+
+  if (ctx) {
+    ctx.imageSmoothingEnabled = false
+
+    if (coverImg && coverImg.complete && coverImg.naturalWidth > 0) {
+      ctx.fillStyle = '#241B13'
+      ctx.fillRect(0, 0, width, height)
+      const scale = Math.max(width / coverImg.naturalWidth, height / coverImg.naturalHeight)
+      const dw = Math.round(coverImg.naturalWidth * scale)
+      const dh = Math.round(coverImg.naturalHeight * scale)
+      ctx.drawImage(coverImg, Math.round((width - dw) / 2), Math.round((height - dh) / 2), dw, dh)
+    } else {
+      ctx.fillStyle = '#EAE0C8'
+      ctx.fillRect(0, 0, width, height)
+      ctx.fillStyle = '#D5C7A3'
+      for (let x = 8; x < width; x += 8) ctx.fillRect(x, 0, 1, height)
+      for (let y = 8; y < height; y += 8) ctx.fillRect(0, y, width, 1)
+
+      const accent = project.tabColor || '#B91C1C'
+      ctx.fillStyle = accent
+      ctx.fillRect(8, 8, 22, 12)
+      ctx.fillStyle = '#2C2219'
+      ctx.fillRect(10, 26, 76, 6)
+      ctx.fillRect(10, 36, 56, 5)
+      ctx.fillRect(10, 46, 66, 8)
+      ctx.fillStyle = accent
+      ctx.fillRect(68, 12, 18, 18)
+
+      ctx.fillStyle = '#FFFFFF'
+      ctx.font = '700 9px monospace'
+      ctx.textBaseline = 'top'
+      ctx.fillText(project.chapter, 12, 10)
+      void locale
+    }
+
+    ctx.strokeStyle = 'rgba(30, 20, 10, 0.45)'
+    ctx.lineWidth = 2
+    ctx.strokeRect(1, 1, width - 2, height - 2)
+  }
+
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.magFilter = THREE.NearestFilter
+  tex.minFilter = THREE.NearestFilter
+  tex.generateMipmaps = false
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.needsUpdate = true
+  return tex
+}
+
+export function formatBaySignLines(project: Project, locale: Locale): string[] {
+  const shortName = t(project.shortTitle, locale) || t(project.title, locale)
+  return [`[${project.chapter}]`, shortName, locale === 'zh' ? '翻阅目录书' : 'Read in Book']
 }
