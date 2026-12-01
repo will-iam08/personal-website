@@ -252,6 +252,8 @@ export interface WorldProps {
   onTransitionEnd?: (to: 'play' | 'title') => void
   /** v4: shuttle has landed and the researcher is waiting for an answer; App sets screen 'boarding'. */
   onBoardingAsk?: () => void
+  /** v5: cinematic subtitle (pilot comms, researcher lines). null clears it. */
+  onCaption?: (c: Caption | null) => void
   /** v4: the visitor's answer while screen === 'boarding' (null until chosen). 'yes' → fly to the lab then onTransitionEnd('play'); 'no' → shuttle leaves then onTransitionEnd('title'). */
   boardingChoice?: BoardingChoice
 }
@@ -261,6 +263,15 @@ export type Screen = 'title' | 'entering' | 'boarding' | 'play' | 'leaving'
 
 /** v4: the visitor's answer to the researcher at the station. */
 export type BoardingChoice = 'yes' | 'no' | null
+
+/** v5: a line of in-scene dialogue shown as a cinematic subtitle. */
+export interface Caption {
+  speaker: string // e.g. 'PILOT // W.LI-01'
+  en: string
+  zh: string
+  /** optional: 'comms' shows a radio/comm-link style, 'voice' a plain subtitle */
+  kind?: 'comms' | 'voice'
+}
 
 /* ───────────────────────── API (Cloudflare Pages Functions + D1) ───────────────────────── */
 
