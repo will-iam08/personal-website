@@ -23,8 +23,8 @@ export const profile: Profile = {
     zh: '计算机工程（Co-op）· 寻找 2027 年冬季（Winter 2027）软件、固件或硬件 Co-op 实习'
   },
   bio: {
-    en: "Computer Engineering Co-op student at the University of Waterloo (President's Scholarship of Distinction 2026; AP Scholar with Distinction 2026). I build end-to-end systems—from ESP32 wearable firmware and e-bike VESC/OLED bring-up to offline PWAs, Supabase/PostgreSQL sync, and dependency-free Java REST APIs.",
-    zh: '滑铁卢大学计算机工程（Co-op）在读，获 2026 年滑铁卢大学校长荣誉奖学金与 AP 杰出学者奖。专注端到端软硬件工程：涵盖 ESP32 穿戴固件、电助力车 VESC/OLED 联调、离线优先 PWA、Supabase/PostgreSQL 云同步与零依赖 Java REST API。',
+    en: "Computer Engineering Co-op student at the University of Waterloo (President's Scholarship of Distinction 2026; AP Scholar with Distinction 2026; team lead, 3rd of 300+ teams at Raider Nationals 2023). I build end-to-end systems—from ESP32 wearable firmware and e-bike VESC/OLED bring-up to offline PWAs, Supabase/PostgreSQL sync, and dependency-free Java REST APIs.",
+    zh: '滑铁卢大学计算机工程（Co-op）在读，获 2026 年滑铁卢大学校长荣誉奖学金与 AP 杰出学者奖，并作为队长带队在 Raider Nationals 2023 全国赛 300+ 支队伍中获得第 3 名。专注端到端软硬件工程：涵盖 ESP32 穿戴固件、电助力车 VESC/OLED 联调、离线优先 PWA、Supabase/PostgreSQL 云同步与零依赖 Java REST API。',
   },
   location: {
     en: 'Waterloo, Ontario, Canada',
@@ -69,6 +69,10 @@ export const profile: Profile = {
     {
       value: '400+',
       label: { en: 'Math Competition Participants', zh: '组织数学竞赛参赛人数' },
+    },
+    {
+      value: '3rd / 300+',
+      label: { en: 'Raider Nationals 2023 · Team Lead', zh: 'Raider Nationals 2023 全国赛 · 队长' },
     },
   ],
 }

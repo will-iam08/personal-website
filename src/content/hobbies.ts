@@ -42,8 +42,8 @@ export const hobbies: Hobbies = {
       id: 'tennis',
       label: { en: 'Tennis', zh: '网球' },
       note: {
-        en: 'Playing tennis for the pace, focus, and back-and-forth rhythm—step up to the arcade cabinet for a quick rally against the lab AI.',
-        zh: '喜欢网球带来的速度感、专注度与回合节奏——靠近街机台，和实验室 AI 来一局像素网球对战吧。',
+        en: 'On the school varsity tennis team since Grade 9. I love the pace, focus and back-and-forth rhythm—step up to the arcade cabinet for a quick rally against the lab AI.',
+        zh: '从 9 年级起一直是学校网球校队成员。喜欢网球的速度感、专注与回合节奏——靠近街机台，和实验室 AI 来一局像素网球对战吧。',
       },
     },
   ],
