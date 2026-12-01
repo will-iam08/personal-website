@@ -245,7 +245,7 @@ canvas { image-rendering: pixelated; touch-action: none; }
   .pw-tab[aria-selected="true"] { width: 52px; }
   .pw-tabs { top: 28px; gap: 4px; }
   .pw-tab__label { display: none; }
-  .pw-book-close { right: 38px; }
+  .pw-book-close { right: 38px; top: 4px; }
 }
 
 /* ───────── Modals ───────── */

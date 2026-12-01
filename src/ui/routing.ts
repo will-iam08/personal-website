@@ -33,6 +33,7 @@ export function handleStationInteract(id: StationId) {
       return
     }
     case 'trapdoor':
+      play('trapdoor')
       return
     default: {
       if (id.startsWith('bay:')) {

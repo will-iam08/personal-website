@@ -26,7 +26,7 @@ export function CrosshairPrompt() {
   const action = focused ? actionFor(focused, s, (x) => t(x, locale)) : ''
   const text = focused
     ? isTouch
-      ? `${s('prompt.tapToInteract')}: ${action}`
+      ? s('prompt.tapToInteract', { action })
       : s('prompt.interact', { action })
     : ''
 

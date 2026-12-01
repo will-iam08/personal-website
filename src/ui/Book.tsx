@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { content } from '@/content'
-import { t, useAppStore } from '@/state'
+import { requestWorldTeleport, t, useAppStore } from '@/state'
 import type { ExternalLink, MediaAsset, Metric, Project } from '@/types/portfolio'
 import { OVERVIEW_COLOR, play, useS } from './hooks'
 
@@ -225,6 +225,7 @@ function Overview() {
 function ProjectPage({ p }: { p: Project }) {
   const s = useS()
   const locale = useAppStore((st) => st.locale)
+  const closeBook = useAppStore((st) => st.closeBook)
   const tr = (x: Parameters<typeof t>[0]) => t(x, locale)
   const [mi, setMi] = useState(Math.min(p.coverIndex || 0, Math.max(0, p.media.length - 1)))
   const media = p.media[mi]
@@ -276,7 +277,17 @@ function ProjectPage({ p }: { p: Project }) {
       </ul>
       <div style={{ margin: '12px 0 6px' }}>{p.stack.map((x) => <span className="pw-badge" key={x}>{x}</span>)}</div>
       <LinkRow links={p.links} />
-      <p className="pw-muted" style={{ fontSize: 11 }}>{s('book.visitBay')}: 🔴 {tr(p.shortTitle)}</p>
+      <button
+        className="pw-btn pw-btn--primary"
+        style={{ marginTop: 6 }}
+        onClick={() => {
+          play('trapdoor')
+          closeBook()
+          requestWorldTeleport(`bay:${p.id}`)
+        }}
+      >
+        🔴 {s('book.visitBay')} · {tr(p.shortTitle)}
+      </button>
     </>
   )
 }
