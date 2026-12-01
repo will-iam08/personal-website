@@ -4,13 +4,18 @@ import { useFrame, useThree } from '@react-three/fiber'
 import type { ChapterId, Floor, Screen, StationId, ViewMode } from '@/types/portfolio'
 import { useAppStore } from '@/state'
 import {
+  getEyeHeightForY,
   getFloorForPose,
+  LAB_ENTRY_SPAWN,
+  LAB_PLAYER_SCALE,
   PLAYER_EYE_HEIGHT,
   resolvePlayerHorizontal,
   resolveTeleportPose,
   ROOF_Y,
+  ROOFTOP_RETURN_POSE,
   ROOFTOP_SPAWN,
   type PlayerPose,
+  type StationAnchor,
   type WorldLayout,
 } from './layout'
 import type { MobileInputState } from './MobileControls'
@@ -26,12 +31,13 @@ export const WORLD_TELEPORT_EVENT = 'pw:world-teleport'
 export const WORLD_CAMERA_MODE_EVENT = 'pw:camera-mode'
 
 const TITLE_FOV = 62
-const PLAY_BASE_FOV = 68
-const PLAY_SPRINT_FOV = 74.8 // +10% sprint FOV per DESIGN.md
+const PLAY_BASE_FOV = 64
+const PLAY_SPRINT_FOV = 70.4 // +10% sprint FOV
 const FLY_IN_DURATION = 5.0
 const FLY_OUT_DURATION = 3.8
-const MAX_BODY_YAW_LAG = (50 * Math.PI) / 180 // 50° head-to-body yaw lag
-const THIRD_PERSON_DIST = 4.0 // 4 blocks behind/in-front of eye
+const FOCUS_EASE_DURATION = 0.8
+const AUTO_FOCUS_IDLE_SEC = 0.6
+const MAX_BODY_YAW_LAG = (50 * Math.PI) / 180
 const INTERACT_SWING_DURATION = 0.28
 
 function cubicEaseInOut(k: number): number {
@@ -51,16 +57,20 @@ interface PlayerControllerProps {
   mobileInputRef: React.MutableRefObject<MobileInputState>
   raycastWorldRef: React.RefObject<THREE.Group | null>
   focusedStationRef: React.MutableRefObject<StationId | null>
+  nearStationRef: React.MutableRefObject<StationId | null>
   onFocusChange: (id: StationId | null) => void
+  onNearChange: (id: StationId | null) => void
   onInteractStation: (id: StationId) => void
   onFloorChange: (floor: Floor) => void
+  onAirlockFlash?: () => void
   onTransitionEnd?: (to: 'play' | 'title') => void
   onPerspectiveChange?: (mode: CameraPerspective) => void
 }
 
-function findStationId(obj: THREE.Object3D | null): StationId | null {
+function findStationId(obj: THREE.Object3D | null): StationId | 'rooftop-door' | null {
   let cur: THREE.Object3D | null = obj
   while (cur) {
+    if (cur.userData?.rooftopDoor) return 'rooftop-door'
     const id = cur.userData?.stationId as StationId | undefined
     if (id) return id
     cur = cur.parent
@@ -88,9 +98,12 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   mobileInputRef,
   raycastWorldRef,
   focusedStationRef,
+  nearStationRef,
   onFocusChange,
+  onNearChange,
   onInteractStation,
   onFloorChange,
+  onAirlockFlash,
   onTransitionEnd,
   onPerspectiveChange,
 }) => {
@@ -119,7 +132,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     onPerspectiveChange?.(perspective)
   }, [onPerspectiveChange, perspective])
 
-  // 64x64 Skin-mapped Cyber-Jacket Humanoid Resources
   const model = useMemo(() => createPlayerModelResources(), [])
   useEffect(() => () => model.dispose(), [model])
 
@@ -132,8 +144,22 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   const moveDirZRef = useRef<number>(0)
   const limbAmpRef = useRef<number>(0)
   const stepDistAccumRef = useRef<number>(0)
-  const raycastAccumRef = useRef<number>(0)
   const swingTimerRef = useRef<number>(0)
+
+  // v3.2 Auto-Focus Camera State (matches walk() / focusOn() / unfocus() in neon-noir-mockup.html)
+  const idleTimeRef = useRef<number>(0)
+  const lastUnfocusedRef = useRef<StationId | null>(null)
+  const activeFocusRef = useRef<StationAnchor | null>(null)
+  const currentLookRef = useRef<THREE.Vector3>(new THREE.Vector3(0, ROOF_Y + 2.4, 2.8))
+  const focusAnimRef = useRef<{
+    fromEye: THREE.Vector3
+    fromLook: THREE.Vector3
+    toEye: THREE.Vector3
+    toLook: THREE.Vector3
+    elapsed: number
+    duration: number
+    returningToFree: boolean
+  } | null>(null)
 
   // Title Parallax & Fly-In / Fly-Out Curve State
   const mouseTargetRef = useRef<{ mx: number; my: number; tx: number; ty: number }>({
@@ -141,11 +167,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     my: 0,
     tx: 0,
     ty: 0,
-  })
-  const hoverNdcRef = useRef<{ x: number; y: number; active: boolean }>({
-    x: 0,
-    y: 0,
-    active: false,
   })
   const transitionRef = useRef<{
     kind: 'entering' | 'leaving' | null
@@ -165,13 +186,10 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
 
   const prevScreenRef = useRef<Screen>(screen)
   const prevSkipNonceRef = useRef<number>(skipNonce)
-
   const keysRef = useRef<Set<string>>(new Set())
 
-  // Scene Refs: 1st-Person Right Arm & 3rd-Person Full 64x64 Humanoid
   const fpRootRef = useRef<THREE.Group | null>(null)
   const fpArmPivotRef = useRef<THREE.Group | null>(null)
-
   const avatarRootRef = useRef<THREE.Group | null>(null)
   const headPivotRef = useRef<THREE.Group | null>(null)
   const torsoGroupRef = useRef<THREE.Group | null>(null)
@@ -183,32 +201,204 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   const raycasterRef = useRef<THREE.Raycaster>(new THREE.Raycaster())
   const camRayOriginRef = useRef<THREE.Vector3>(new THREE.Vector3())
   const camRayDirRef = useRef<THREE.Vector3>(new THREE.Vector3())
-  const centerNdcRef = useRef<THREE.Vector2>(new THREE.Vector2(0, 0))
   const pointerNdcRef = useRef<THREE.Vector2>(new THREE.Vector2(0, 0))
+  const lerpEyeRef = useRef<THREE.Vector3>(new THREE.Vector3())
+  const lerpLookRef = useRef<THREE.Vector3>(new THREE.Vector3())
 
-  const applyTeleport = (next: PlayerPose) => {
+  const frozen = paused || screen !== 'play'
+  const frozenRef = useRef(frozen)
+  frozenRef.current = frozen
+  const layoutRef = useRef(layout)
+  layoutRef.current = layout
+  const onFocusRef = useRef(onFocusChange)
+  onFocusRef.current = onFocusChange
+  const onNearRef = useRef(onNearChange)
+  onNearRef.current = onNearChange
+  const onFloorChangeRef = useRef(onFloorChange)
+  onFloorChangeRef.current = onFloorChange
+  const onInteractRef = useRef(onInteractStation)
+  onInteractRef.current = onInteractStation
+  const onFlashRef = useRef(onAirlockFlash)
+  onFlashRef.current = onAirlockFlash
+  const onTransitionEndRef = useRef(onTransitionEnd)
+  onTransitionEndRef.current = onTransitionEnd
+
+  const computeFreeEyeAndLook = (p: PlayerPose): { eye: THREE.Vector3; look: THREE.Vector3 } => {
+    const eh = getEyeHeightForY(p.y)
+    const eye = new THREE.Vector3(p.x, p.y + eh, p.z)
+    const lx = -Math.sin(p.yaw) * Math.cos(p.pitch)
+    const ly = Math.sin(p.pitch)
+    const lz = -Math.cos(p.yaw) * Math.cos(p.pitch)
+    const look = new THREE.Vector3(eye.x + lx * 8, eye.y + ly * 8, eye.z + lz * 8)
+    return { eye, look }
+  }
+
+  const clearFocusImmediate = () => {
+    activeFocusRef.current = null
+    focusAnimRef.current = null
+    idleTimeRef.current = 0
+    if (focusedStationRef.current !== null) {
+      focusedStationRef.current = null
+      onFocusRef.current(null)
+    }
+  }
+
+  const focusOnStation = (st: StationAnchor) => {
+    const startEye = camera.position.clone()
+    const startLook = currentLookRef.current.clone()
+    activeFocusRef.current = st
+    idleTimeRef.current = 0
+    poseRef.current.x = st.anchor[0]
+    poseRef.current.y = st.anchor[1]
+    poseRef.current.z = st.anchor[2]
+    poseRef.current.yaw = st.standPose.yaw
+    poseRef.current.pitch = -0.06
+    bodyYawRef.current = st.standPose.yaw
+
+    focusAnimRef.current = {
+      fromEye: startEye,
+      fromLook: startLook,
+      toEye: new THREE.Vector3(...st.eye),
+      toLook: new THREE.Vector3(...st.look),
+      elapsed: 0,
+      duration: reducedMotion ? 0.01 : FOCUS_EASE_DURATION,
+      returningToFree: false,
+    }
+
+    try {
+      if (document.pointerLockElement) {
+        void Promise.resolve(document.exitPointerLock?.()).catch(() => {})
+      }
+    } catch {
+      /* ignore */
+    }
+
+    if (focusedStationRef.current !== st.id) {
+      focusedStationRef.current = st.id
+      onFocusRef.current(st.id)
+    }
+  }
+
+  const unfocusStation = () => {
+    const cur = activeFocusRef.current
+    if (!cur) return
+    lastUnfocusedRef.current = cur.id
+    activeFocusRef.current = null
+    idleTimeRef.current = 0
+    const free = computeFreeEyeAndLook(poseRef.current)
+    focusAnimRef.current = {
+      fromEye: camera.position.clone(),
+      fromLook: currentLookRef.current.clone(),
+      toEye: free.eye,
+      toLook: free.look,
+      elapsed: 0,
+      duration: reducedMotion ? 0.01 : FOCUS_EASE_DURATION,
+      returningToFree: true,
+    }
+    if (focusedStationRef.current !== null) {
+      focusedStationRef.current = null
+      onFocusRef.current(null)
+    }
+  }
+
+  const applyTeleport = (next: PlayerPose, autoFocusAnchor?: StationAnchor | null) => {
+    clearFocusImmediate()
+    lastUnfocusedRef.current = null
     poseRef.current = { ...next }
     bodyYawRef.current = next.yaw
     velYRef.current = 0
     groundedRef.current = true
     limbAmpRef.current = 0
+    const free = computeFreeEyeAndLook(next)
+    camera.position.copy(free.eye)
+    currentLookRef.current.copy(free.look)
+    camera.lookAt(free.look)
+
     const nextFloor = getFloorForPose(next.x, next.y, next.z)
     if (nextFloor !== floorRef.current) {
       floorRef.current = nextFloor
-      onFloorChange(nextFloor)
+      onFloorChangeRef.current(nextFloor)
+    }
+    if (nearStationRef.current !== null) {
+      nearStationRef.current = null
+      onNearRef.current(null)
+    }
+    if (autoFocusAnchor && autoFocusAnchor.autoFocus) {
+      focusOnStation(autoFocusAnchor)
     }
   }
 
-  const triggerStation = (id: StationId) => {
+  const enterLabFromRooftop = () => {
+    onFlashRef.current?.()
+    applyTeleport(LAB_ENTRY_SPAWN)
+  }
+
+  const exitLabToRooftop = () => {
+    onFlashRef.current?.()
+    applyTeleport(ROOFTOP_RETURN_POSE)
+  }
+
+  const executeStationTrigger = (id: StationId | 'rooftop-door') => {
     swingTimerRef.current = INTERACT_SWING_DURATION
-    onInteractStation(id)
+    if (id === 'rooftop-door') {
+      enterLabFromRooftop()
+      return
+    }
+    if (id === 'exit') {
+      exitLabToRooftop()
+      return
+    }
     if (id === 'trapdoor') {
-      const targetPose = resolveTeleportPose(layout, 'trapdoor', floorRef.current)
-      if (targetPose) applyTeleport(targetPose)
+      onInteractRef.current('trapdoor')
+      const targetPose = resolveTeleportPose(layoutRef.current, 'trapdoor', floorRef.current)
+      if (targetPose) {
+        onFlashRef.current?.()
+        applyTeleport(targetPose)
+      }
+      return
+    }
+    const anchor = layoutRef.current.stationMap[id]
+    if (anchor && anchor.autoFocus) {
+      if (activeFocusRef.current?.id === id) {
+        // Already focused: secondary click action matching mockup line 518!
+        if (id === 'hobbies') {
+          useAppStore.getState().openModal('movie')
+        } else if (id === 'project-screen') {
+          onInteractRef.current('project-screen')
+        } else if (id === 'sign-wall') {
+          useAppStore.getState().openModal('guestbook')
+        } else {
+          unfocusStation()
+        }
+      } else {
+        focusOnStation(anchor)
+      }
+      return
+    }
+    onInteractRef.current(id)
+  }
+
+  const handlePrimaryInteractKeyOrTap = () => {
+    if (activeFocusRef.current) {
+      unfocusStation()
+      return
+    }
+    if (floorRef.current === 'rooftop') {
+      if (poseRef.current.z < 7.2 && Math.abs(poseRef.current.x) < 3.6) {
+        enterLabFromRooftop()
+        return
+      }
+    }
+    const near = nearStationRef.current
+    if (near) {
+      executeStationTrigger(near)
+    } else {
+      swingTimerRef.current = INTERACT_SWING_DURATION
     }
   }
 
   const cycleF5Perspective = () => {
+    if (activeFocusRef.current) unfocusStation()
     const store = useAppStore.getState()
     const cur = perspectiveRef.current
     if (cur === 'first') {
@@ -223,19 +413,14 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     }
   }
 
-  const frozen = paused || screen !== 'play'
-  const frozenRef = useRef(frozen)
-  frozenRef.current = frozen
-  const layoutRef = useRef(layout)
-  layoutRef.current = layout
-  const triggerRef = useRef(triggerStation)
-  triggerRef.current = triggerStation
-  const onFocusRef = useRef(onFocusChange)
-  onFocusRef.current = onFocusChange
-  const onFloorChangeRef = useRef(onFloorChange)
-  onFloorChangeRef.current = onFloorChange
-  const onTransitionEndRef = useRef(onTransitionEnd)
-  onTransitionEndRef.current = onTransitionEnd
+  const focusOnRef = useRef(focusOnStation)
+  focusOnRef.current = focusOnStation
+  const unfocusRef = useRef(unfocusStation)
+  unfocusRef.current = unfocusStation
+  const execTriggerRef = useRef(executeStationTrigger)
+  execTriggerRef.current = executeStationTrigger
+  const primaryInteractRef = useRef(handlePrimaryInteractKeyOrTap)
+  primaryInteractRef.current = handlePrimaryInteractKeyOrTap
   const cycleF5Ref = useRef(cycleF5Perspective)
   cycleF5Ref.current = cycleF5Perspective
 
@@ -245,10 +430,10 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     prevScreenRef.current = screen
 
     if (screen === 'entering') {
-      // Snap to street title pose first (supports both 'title' -> 'entering' AND 'play' -> 'entering' REPLAY INTRO!)
+      clearFocusImmediate()
       camZRef.current = 170
       camera.position.set(0, 8, 170)
-      camera.lookAt(0, 12, 125)
+      camera.lookAt(0, 12, 120)
       const persp = camera as THREE.PerspectiveCamera
       if (persp.isPerspectiveCamera) {
         persp.fov = TITLE_FOV
@@ -279,14 +464,9 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         ]),
       }
     } else if (screen === 'leaving') {
-      const p0 =
-        prev === 'play'
-          ? new THREE.Vector3(
-              poseRef.current.x,
-              Math.max(ROOF_Y + PLAYER_EYE_HEIGHT, poseRef.current.y + PLAYER_EYE_HEIGHT),
-              Math.max(4.5, poseRef.current.z),
-            )
-          : camera.position.clone()
+      clearFocusImmediate()
+      // Always lift off cleanly from the Lab Tower rooftop (even if leaving from inside the Lab!)
+      const p0 = new THREE.Vector3(0, ROOF_Y + PLAYER_EYE_HEIGHT + 1.5, 11.5)
       transitionRef.current = {
         kind: 'leaving',
         elapsed: reducedMotion ? FLY_OUT_DURATION : 0,
@@ -300,7 +480,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
           new THREE.Vector3(0, 8, 210),
         ]),
         lookCurve: new THREE.CatmullRomCurve3([
-          new THREE.Vector3(0, ROOF_Y + 2.0, -2.0),
+          new THREE.Vector3(0, ROOF_Y + 2.0, 0),
           new THREE.Vector3(0, 50, 0),
           new THREE.Vector3(0, 34, 0),
           new THREE.Vector3(0, 16, 0),
@@ -323,13 +503,12 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         onFloorChangeRef.current(curFloor)
       }
     } else {
-      // 'title'
+      clearFocusImmediate()
       transitionRef.current.kind = null
       rainStretchRef.current = 1
     }
   }, [camera, camZRef, poseRef, rainStretchRef, reducedMotion, screen])
 
-  // Handle Skip (Esc / Space / SKIP button increments `skipNonce`)
   useEffect(() => {
     if (skipNonce === prevSkipNonceRef.current) return
     prevSkipNonceRef.current = skipNonce
@@ -347,28 +526,26 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     mobileInputRef.current.lookDeltaX = 0
     mobileInputRef.current.lookDeltaY = 0
     mobileInputRef.current.jumpQueued = false
-    if (focusedStationRef.current !== null) {
-      focusedStationRef.current = null
-      onFocusRef.current(null)
-    }
     try {
       if (document.pointerLockElement) {
         void Promise.resolve(document.exitPointerLock?.()).catch(() => {})
       }
     } catch {
-      /* ignore headless lock restrictions */
+      /* ignore */
     }
-  }, [focusedStationRef, frozen, mobileInputRef])
+  }, [frozen, mobileInputRef])
 
   useEffect(() => {
     const onTeleport = (ev: Event) => {
       const detail = (ev as CustomEvent<TeleportDetail>).detail
       if (!detail?.target) return
       const pose = resolveTeleportPose(layoutRef.current, detail.target, floorRef.current)
-      if (pose) applyTeleport(pose)
+      const stationAnchor = layoutRef.current.stationMap[detail.target] ?? null
+      if (pose) applyTeleport(pose, stationAnchor)
     }
     const onCamMode = (ev: Event) => {
       const mode = (ev as CustomEvent<CameraPerspective>).detail
+      if (activeFocusRef.current) unfocusRef.current()
       const store = useAppStore.getState()
       if (mode === 'first') {
         setFrontSubMode(false)
@@ -381,21 +558,28 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         store.setViewMode('third')
       }
     }
+    const onPrimaryInteractEvent = () => {
+      primaryInteractRef.current()
+    }
     window.addEventListener(WORLD_TELEPORT_EVENT, onTeleport)
     window.addEventListener(WORLD_CAMERA_MODE_EVENT, onCamMode)
+    window.addEventListener('pw:world-primary-interact', onPrimaryInteractEvent)
     return () => {
       window.removeEventListener(WORLD_TELEPORT_EVENT, onTeleport)
       window.removeEventListener(WORLD_CAMERA_MODE_EVENT, onCamMode)
+      window.removeEventListener('pw:world-primary-interact', onPrimaryInteractEvent)
     }
   }, [])
 
-  // Keyboard (including F5 camera cycle!) + Mouse Parallax + PointerLock / Drag-Look / Click-on-Station
+  // Keyboard + Drag-Look / Pointer-Lock / Click-on-Station
   useEffect(() => {
     const dom = gl.domElement
 
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      const el = e.target as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
+        return
+      }
 
       if (e.code === 'F5' && !frozenRef.current) {
         e.preventDefault()
@@ -405,16 +589,19 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
 
       if (frozenRef.current) return
 
-      if (e.code === 'KeyE' || e.code === 'Enter') {
-        const focused = focusedStationRef.current
-        if (focused) {
-          e.preventDefault()
-          triggerRef.current(focused)
-        } else {
-          swingTimerRef.current = INTERACT_SWING_DURATION
-        }
+      // Esc unfocuses an active station (UIRoot checks focusClearedAt so it won't leave to title!)
+      if (e.key === 'Escape' && activeFocusRef.current) {
+        e.preventDefault()
+        unfocusRef.current()
         return
       }
+
+      if (e.code === 'KeyE' || e.code === 'Enter') {
+        e.preventDefault()
+        primaryInteractRef.current()
+        return
+      }
+
       keysRef.current.add(e.code)
     }
 
@@ -424,7 +611,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
 
     const onWindowBlur = () => {
       keysRef.current.clear()
-      hoverNdcRef.current.active = false
     }
 
     let dragPointerId: number | null = null
@@ -433,12 +619,12 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     let travelPx = 0
 
     const onMouseMoveLocked = (e: MouseEvent) => {
-      if (frozenRef.current) return
+      if (frozenRef.current || activeFocusRef.current) return
       if (document.pointerLockElement !== dom) return
       poseRef.current.yaw -= e.movementX * 0.0022
       poseRef.current.pitch = Math.max(
-        -1.42,
-        Math.min(1.42, poseRef.current.pitch - e.movementY * 0.0022),
+        -1.15,
+        Math.min(1.15, poseRef.current.pitch - e.movementY * 0.0022),
       )
     }
 
@@ -447,9 +633,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       if (e.button !== 0 && e.pointerType === 'mouse') return
 
       if (document.pointerLockElement === dom) {
-        swingTimerRef.current = INTERACT_SWING_DURATION
-        const focused = focusedStationRef.current
-        if (focused) triggerRef.current(focused)
+        primaryInteractRef.current()
         return
       }
 
@@ -464,14 +648,9 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       if (rect.width > 0 && rect.height > 0) {
         mouseTargetRef.current.mx = (e.clientX - rect.left) / rect.width - 0.5
         mouseTargetRef.current.my = (e.clientY - rect.top) / rect.height - 0.5
-        if (e.pointerType === 'mouse' && document.pointerLockElement !== dom) {
-          hoverNdcRef.current.x = ((e.clientX - rect.left) / rect.width) * 2 - 1
-          hoverNdcRef.current.y = -((e.clientY - rect.top) / rect.height) * 2 + 1
-          hoverNdcRef.current.active = true
-        }
       }
 
-      if (frozenRef.current) return
+      if (frozenRef.current || activeFocusRef.current) return
       if (dragPointerId !== e.pointerId) return
       if (document.pointerLockElement === dom) return
 
@@ -481,11 +660,11 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       lastClientY = e.clientY
       travelPx += Math.hypot(dx, dy)
 
-      const sensitivity = e.pointerType === 'touch' ? 0.0042 : 0.0032
+      const sensitivity = e.pointerType === 'touch' ? 0.0046 : 0.0042
       poseRef.current.yaw -= dx * sensitivity
       poseRef.current.pitch = Math.max(
-        -1.42,
-        Math.min(1.42, poseRef.current.pitch - dy * sensitivity),
+        -0.85,
+        Math.min(0.75, poseRef.current.pitch - dy * sensitivity),
       )
     }
 
@@ -495,7 +674,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       if (frozenRef.current) return
 
       if (travelPx < 8 && document.pointerLockElement !== dom) {
-        swingTimerRef.current = INTERACT_SWING_DURATION
         const rect = dom.getBoundingClientRect()
         if (rect.width > 0 && rect.height > 0 && raycastWorldRef.current) {
           pointerNdcRef.current.set(
@@ -503,29 +681,22 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
             -((e.clientY - rect.top) / rect.height) * 2 + 1,
           )
           const rc = raycasterRef.current
-          rc.far = 14
+          rc.far = 36
           rc.setFromCamera(pointerNdcRef.current, camera)
           const hits = rc.intersectObjects(raycastWorldRef.current.children, true)
           for (const hit of hits) {
-            const stationId = findStationId(hit.object)
-            if (stationId) {
-              if (focusedStationRef.current !== stationId) {
-                focusedStationRef.current = stationId
-                onFocusRef.current(stationId)
-              }
-              triggerRef.current(stationId)
+            const targetId = findStationId(hit.object)
+            if (targetId) {
+              execTriggerRef.current(targetId)
               return
             }
             if (isOpaqueBlocker(hit.object)) break
           }
         }
-
-        if (e.pointerType === 'mouse') {
-          try {
-            void Promise.resolve(dom.requestPointerLock?.()).catch(() => {})
-          } catch {
-            /* ignore unsupported pointer lock */
-          }
+        if (activeFocusRef.current) {
+          unfocusRef.current()
+        } else {
+          swingTimerRef.current = INTERACT_SWING_DURATION
         }
       }
     }
@@ -534,7 +705,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       dragPointerId = null
     }
 
-    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('keyup', onKeyUp)
     window.addEventListener('blur', onWindowBlur)
     document.addEventListener('mousemove', onMouseMoveLocked)
@@ -544,7 +715,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     window.addEventListener('pointercancel', onPointerCancel)
 
     return () => {
-      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onWindowBlur)
       document.removeEventListener('mousemove', onMouseMoveLocked)
@@ -553,7 +724,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       window.removeEventListener('pointerup', onPointerUp)
       window.removeEventListener('pointercancel', onPointerCancel)
     }
-  }, [camera, focusedStationRef, gl, poseRef, raycastWorldRef])
+  }, [camera, gl, poseRef, raycastWorldRef])
 
   useFrame(({ clock }, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05)
@@ -586,7 +757,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       return
     }
 
-    // ── 2. Fly-In (`entering`, ~5s) & Fly-Out (`leaving`, ~4s) Transitions ──
+    // ── 2. Fly-In (`entering`, ~5s) & Fly-Out (`leaving`, ~3.8s) Transitions ──
     if (screen === 'entering' || screen === 'leaving') {
       const tr = transitionRef.current
       if (fpRootRef.current) fpRootRef.current.visible = false
@@ -598,7 +769,9 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         const e = cubicEaseInOut(k)
 
         camera.position.copy(tr.posCurve.getPoint(e))
-        camera.lookAt(tr.lookCurve.getPoint(e))
+        const lk = tr.lookCurve.getPoint(e)
+        currentLookRef.current.copy(lk)
+        camera.lookAt(lk)
         camZRef.current = camera.position.z
 
         const kickFov = screen === 'entering' ? 20 : 14
@@ -630,27 +803,76 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       return
     }
 
-    // ── 3. Walkable Play Mode (`screen === 'play'`) ──
+    // ── 3. Walkable Play Mode + v3.2 Auto-Focus Camera (`screen === 'play'`) ──
     const mobile = mobileInputRef.current
+    const keys = keysRef.current
+
+    let forwardInput = mobile.forward
+    let strafeInput = mobile.strafe
+    if (keys.has('KeyW') || keys.has('ArrowUp')) forwardInput += 1
+    if (keys.has('KeyS') || keys.has('ArrowDown')) forwardInput -= 1
+    if (keys.has('KeyD') || keys.has('ArrowRight')) strafeInput += 1
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) strafeInput -= 1
+
+    const hasMoveInput = !paused && Math.hypot(forwardInput, strafeInput) > 0.08
+
+    // Moving while focused flies back to free control (DESIGN.md v3.2)
+    if (activeFocusRef.current && hasMoveInput) {
+      unfocusStation()
+    }
+
+    // Handle active station focus OR 0.8s smooth return-to-free ease
+    const anim = focusAnimRef.current
+    if (activeFocusRef.current && anim) {
+      anim.elapsed = Math.min(anim.duration, anim.elapsed + dt)
+      const k = anim.duration > 0 ? Math.min(1, anim.elapsed / anim.duration) : 1
+      const e = cubicEaseInOut(k)
+      lerpEyeRef.current.lerpVectors(anim.fromEye, anim.toEye, e)
+      lerpLookRef.current.lerpVectors(anim.fromLook, anim.toLook, e)
+      camera.position.copy(lerpEyeRef.current)
+      currentLookRef.current.copy(lerpLookRef.current)
+      camera.lookAt(lerpLookRef.current)
+      if (perspCamera.isPerspectiveCamera && Math.abs(perspCamera.fov - PLAY_BASE_FOV) > 0.05) {
+        perspCamera.fov = PLAY_BASE_FOV
+        perspCamera.updateProjectionMatrix()
+      }
+      if (fpRootRef.current) fpRootRef.current.visible = false
+      if (avatarRootRef.current) avatarRootRef.current.visible = false
+      return
+    }
+
+    if (!activeFocusRef.current && anim && anim.returningToFree) {
+      anim.elapsed += dt
+      if (anim.elapsed < anim.duration) {
+        const k = cubicEaseInOut(anim.elapsed / anim.duration)
+        const free = computeFreeEyeAndLook(pose)
+        lerpEyeRef.current.lerpVectors(anim.fromEye, free.eye, k)
+        lerpLookRef.current.lerpVectors(anim.fromLook, free.look, k)
+        camera.position.copy(lerpEyeRef.current)
+        currentLookRef.current.copy(lerpLookRef.current)
+        camera.lookAt(lerpLookRef.current)
+        if (fpRootRef.current) fpRootRef.current.visible = false
+        if (avatarRootRef.current) avatarRootRef.current.visible = false
+        return
+      }
+      focusAnimRef.current = null
+    }
+
+    const inLab = pose.y < 0 && pose.y >= -110.0
+    const worldScale = inLab ? LAB_PLAYER_SCALE : 1.0
     let realHorizSpeed = 0
     let isSprintingNow = false
 
     if (!paused) {
       if (mobile.lookDeltaX !== 0 || mobile.lookDeltaY !== 0) {
         pose.yaw -= mobile.lookDeltaX
-        pose.pitch = Math.max(-1.42, Math.min(1.42, pose.pitch - mobile.lookDeltaY))
+        pose.pitch = Math.max(-0.85, Math.min(0.75, pose.pitch - mobile.lookDeltaY))
         mobile.lookDeltaX = 0
         mobile.lookDeltaY = 0
       }
 
-      const keys = keysRef.current
-      let forwardInput = mobile.forward
-      let strafeInput = mobile.strafe
-
-      if (keys.has('KeyW') || keys.has('ArrowUp')) forwardInput += 1
-      if (keys.has('KeyS') || keys.has('ArrowDown')) forwardInput -= 1
-      if (keys.has('KeyD') || keys.has('ArrowRight')) strafeInput += 1
-      if (keys.has('KeyA') || keys.has('ArrowLeft')) strafeInput -= 1
+      if (keys.has('KeyQ')) pose.yaw += 1.9 * dt
+      if (keys.has('KeyR')) pose.yaw -= 1.9 * dt
 
       const mag = Math.hypot(forwardInput, strafeInput)
       if (mag > 1) {
@@ -659,7 +881,9 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       }
 
       const sprinting = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && forwardInput > 0.1
-      const targetMaxSpeed = sprinting ? 6.8 : 4.6
+      const baseSpeed = inLab ? 8.0 : 4.8
+      const sprintSpeed = inLab ? 14.4 : 7.0
+      const targetMaxSpeed = sprinting ? sprintSpeed : baseSpeed
 
       const fwdX = -Math.sin(pose.yaw)
       const fwdZ = -Math.cos(pose.yaw)
@@ -674,7 +898,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       const jumpPressed = keys.has('Space') || mobile.jumpQueued
       mobile.jumpQueued = false
       if (jumpPressed && groundedRef.current) {
-        velYRef.current = 5.8
+        velYRef.current = 5.8 * (inLab ? 1.4 : 1.0)
         groundedRef.current = false
       }
 
@@ -690,16 +914,19 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       pose.z = nextZ
 
       const movedDist = Math.hypot(nextX - prevX, nextZ - prevZ)
-      realHorizSpeed = dt > 1e-4 ? movedDist / dt : 0
+      realHorizSpeed = dt > 1e-4 ? movedDist / dt / worldScale : 0
       if (movedDist > 1e-5) {
         moveDirXRef.current = (nextX - prevX) / movedDist
         moveDirZRef.current = (nextZ - prevZ) / movedDist
+        idleTimeRef.current = 0
+      } else {
+        idleTimeRef.current += dt
       }
-      isSprintingNow = sprinting && realHorizSpeed > 5.0
+      isSprintingNow = sprinting && realHorizSpeed > 4.6
 
       const groundY = layout.sampleFloorY(pose.x, pose.z, pose.y)
       if (!groundedRef.current) {
-        velYRef.current -= 18.0 * dt
+        velYRef.current -= 18.0 * (inLab ? 1.5 : 1.0) * dt
         pose.y += velYRef.current * dt
         if (pose.y <= groundY) {
           pose.y = groundY
@@ -707,12 +934,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
           groundedRef.current = true
         }
       } else {
-        const diff = groundY - pose.y
-        if (Math.abs(diff) < 1.05) {
-          pose.y += diff * Math.min(1, dt * 18)
-        } else {
-          groundedRef.current = false
-        }
+        pose.y = groundY
       }
 
       const detectedFloor = getFloorForPose(pose.x, pose.y, pose.z)
@@ -721,8 +943,53 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         onFloorChange(detectedFloor)
       }
 
+      // Doorway walk-through triggers:
+      // 1) Rooftop Hexagonal Door -> Enter Grand Two-Hall Lab!
+      if (floorRef.current === 'rooftop' && pose.z < 3.35 && Math.abs(pose.x) < 2.0) {
+        enterLabFromRooftop()
+        return
+      }
+      // 2) Lab Front Hall Exit Door -> Flash & Return to Rooftop!
+      if (floorRef.current === 'main' && pose.z > 24.85 && Math.abs(pose.x) < 3.2) {
+        exitLabToRooftop()
+        return
+      }
+
+      // Nearest station anchor check (`< 3.4` units) + `0.6s` idle auto-focus
+      let nearestAnchor: StationAnchor | null = null
+      let bestDist = Infinity
+      if (floorRef.current === 'main' || floorRef.current === 'basement') {
+        for (const st of layout.stations) {
+          if (st.floor !== floorRef.current) continue
+          const d = Math.hypot(pose.x - st.anchor[0], pose.z - st.anchor[2])
+          if (d < st.radius && d < bestDist) {
+            bestDist = d
+            nearestAnchor = st
+          }
+        }
+      }
+
+      const nextNearId = nearestAnchor?.id ?? null
+      if (nextNearId !== nearStationRef.current) {
+        nearStationRef.current = nextNearId
+        onNearChange(nextNearId)
+      }
+
+      if (!nearestAnchor || nearestAnchor.id !== lastUnfocusedRef.current) {
+        lastUnfocusedRef.current = null
+      }
+      if (
+        nearestAnchor &&
+        nearestAnchor.autoFocus &&
+        idleTimeRef.current >= AUTO_FOCUS_IDLE_SEC &&
+        nearestAnchor.id !== lastUnfocusedRef.current
+      ) {
+        focusOnStation(nearestAnchor)
+        return
+      }
+
       if (groundedRef.current && movedDist > 0.001) {
-        stepDistAccumRef.current += movedDist
+        stepDistAccumRef.current += movedDist / worldScale
         if (stepDistAccumRef.current >= 1.95) {
           stepDistAccumRef.current = 0
           window.dispatchEvent(new CustomEvent('pw:sfx', { detail: 'footstep' }))
@@ -755,7 +1022,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       swingTimerRef.current > 0 ? 1 - swingTimerRef.current / INTERACT_SWING_DURATION : 0
     const swingPulse = swingTimerRef.current > 0 ? Math.sin(swingProgress * Math.PI) : 0
 
-    // ── Body yaw lags head by <= 50°, snaps toward movement direction while walking ──
     if (realHorizSpeed > 0.25) {
       let heading = Math.atan2(-moveDirXRef.current, -moveDirZRef.current)
       if (Math.cos(wrapAnglePi(heading - pose.yaw)) < 0) heading += Math.PI
@@ -769,75 +1035,42 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     }
     const clampedHeadYaw = wrapAnglePi(pose.yaw - bodyYawRef.current)
 
-    // ── F5 3-Mode Camera Placement (`first` -> `behind` 4 blocks -> `front` 4 blocks) ──
+    // ── F5 3-Mode Camera Placement (`first` -> `behind` -> `front`) ──
+    const eyeHeight = getEyeHeightForY(pose.y)
     const eyeX = pose.x
-    const eyeY = pose.y + PLAYER_EYE_HEIGHT
+    const eyeY = pose.y + eyeHeight
     const eyeZ = pose.z
 
     const lookX = -Math.sin(pose.yaw) * Math.cos(pose.pitch)
     const lookY = Math.sin(pose.pitch)
     const lookZ = -Math.cos(pose.yaw) * Math.cos(pose.pitch)
+    const thirdDist = 4.0 * worldScale
 
     const raycastWallDistance = (dx: number, dy: number, dz: number, maxDist: number): number => {
       let best = maxDist
-
-      // 1. Three.js mesh raycast against opaque world geometry
       if (raycastWorldRef.current) {
         camRayOriginRef.current.set(eyeX, eyeY, eyeZ)
         camRayDirRef.current.set(dx, dy, dz).normalize()
         const rc = raycasterRef.current
-        rc.far = maxDist + 0.3
+        rc.far = maxDist + 0.4
         rc.set(camRayOriginRef.current, camRayDirRef.current)
         const hits = rc.intersectObjects(raycastWorldRef.current.children, true)
         for (const h of hits) {
           if (findStationId(h.object)) continue
           if (isOpaqueBlocker(h.object)) {
-            best = Math.min(best, Math.max(0.45, h.distance - 0.22))
+            best = Math.min(best, Math.max(0.6, h.distance - 0.3))
             break
           }
         }
       }
-
-      // 2. AABB step guard against layout colliders & ceiling
-      const steps = 28
-      for (let i = 1; i <= steps; i++) {
-        const d = (maxDist * i) / steps
-        if (d >= best) break
-        const tx = eyeX + dx * d
-        const ty = eyeY + dy * d
-        const tz = eyeZ + dz * d
-        if (pose.y >= 41.0 && tz < 2.75 && ty > ROOF_Y + 5.7) {
-          best = Math.min(best, Math.max(0.45, d - 0.2))
-          break
-        }
-        let hitBox = false
-        for (const box of layout.colliders) {
-          if (
-            tx >= box.minX &&
-            tx <= box.maxX &&
-            ty >= box.minY &&
-            ty <= box.maxY &&
-            tz >= box.minZ &&
-            tz <= box.maxZ
-          ) {
-            hitBox = true
-            break
-          }
-        }
-        if (hitBox) {
-          best = Math.min(best, Math.max(0.45, d - 0.2))
-          break
-        }
-      }
-
       return best
     }
 
     camera.rotation.order = 'YXZ'
     if (perspective === 'first') {
       const bobScale = reducedMotion ? 0 : Math.min(1, limbAmpRef.current)
-      const bobY = Math.abs(Math.cos(limbPhaseRef.current * 0.6662)) * 0.042 * bobScale
-      const bobX = Math.sin(limbPhaseRef.current * 0.6662) * 0.028 * bobScale
+      const bobY = Math.abs(Math.cos(limbPhaseRef.current * 0.6662)) * 0.042 * worldScale * bobScale
+      const bobX = Math.sin(limbPhaseRef.current * 0.6662) * 0.028 * worldScale * bobScale
       camera.position.set(
         eyeX + Math.cos(pose.yaw) * bobX,
         eyeY + bobY,
@@ -848,8 +1081,9 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       camera.rotation.z = reducedMotion
         ? 0
         : Math.sin(limbPhaseRef.current * 0.6662) * 0.004 * bobScale
+      currentLookRef.current.set(eyeX + lookX * 8, eyeY + lookY * 8, eyeZ + lookZ * 8)
     } else if (perspective === 'behind') {
-      const safeDist = raycastWallDistance(-lookX, -lookY, -lookZ, THIRD_PERSON_DIST)
+      const safeDist = raycastWallDistance(-lookX, -lookY, -lookZ, thirdDist)
       camera.position.set(
         eyeX - lookX * safeDist,
         eyeY - lookY * safeDist,
@@ -858,16 +1092,20 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       camera.rotation.y = pose.yaw
       camera.rotation.x = pose.pitch
       camera.rotation.z = 0
+      currentLookRef.current.set(eyeX, eyeY, eyeZ)
     } else {
-      const safeDist = raycastWallDistance(lookX, lookY, lookZ, THIRD_PERSON_DIST)
+      const safeDist = raycastWallDistance(lookX, lookY, lookZ, thirdDist)
       camera.position.set(
         eyeX + lookX * safeDist,
         eyeY + lookY * safeDist,
         eyeZ + lookZ * safeDist,
       )
-      camera.lookAt(eyeX, eyeY - 0.1, eyeZ)
+      currentLookRef.current.set(eyeX, eyeY - 0.1 * worldScale, eyeZ)
+      camera.lookAt(currentLookRef.current)
     }
-    camZRef.current = camera.position.z
+    if (pose.y >= 0) {
+      camZRef.current = camera.position.z
+    }
 
     // ── Animate 3rd-Person 64x64 Cyber-Jacket Humanoid ──
     if (avatarRootRef.current) {
@@ -875,6 +1113,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       avatarRootRef.current.visible = showAvatar
       if (showAvatar) {
         avatarRootRef.current.position.set(pose.x, pose.y, pose.z)
+        avatarRootRef.current.scale.setScalar(worldScale)
         avatarRootRef.current.rotation.y = bodyYawRef.current
 
         if (headPivotRef.current) {
@@ -938,87 +1177,10 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         )
       }
     }
-
-    // ── 20 Hz Station Focus Raycast (View Ray + Unlocked Pointer Hover + Proximity Fallback) ──
-    raycastAccumRef.current += dt
-    if (raycastAccumRef.current >= 0.05) {
-      raycastAccumRef.current = 0
-      let nextFocused: StationId | null = null
-
-      if (!paused && raycastWorldRef.current) {
-        const rc = raycasterRef.current
-
-        // 1. Unlocked mouse hover raycast (highlights neon station outline on hover!)
-        if (hoverNdcRef.current.active && document.pointerLockElement !== gl.domElement) {
-          pointerNdcRef.current.set(hoverNdcRef.current.x, hoverNdcRef.current.y)
-          rc.far = 9.5
-          rc.setFromCamera(pointerNdcRef.current, camera)
-          const hoverHits = rc.intersectObjects(raycastWorldRef.current.children, true)
-          for (const hit of hoverHits) {
-            const sid = findStationId(hit.object)
-            if (sid) {
-              nextFocused = sid
-              break
-            }
-            if (isOpaqueBlocker(hit.object)) break
-          }
-        }
-
-        // 2. Forward eye raycast
-        if (!nextFocused) {
-          rc.far = 6.2
-          if (perspective === 'first') {
-            rc.setFromCamera(centerNdcRef.current, camera)
-          } else {
-            camRayOriginRef.current.set(eyeX, eyeY, eyeZ)
-            camRayDirRef.current.set(lookX, lookY, lookZ).normalize()
-            rc.set(camRayOriginRef.current, camRayDirRef.current)
-          }
-          const hits = rc.intersectObjects(raycastWorldRef.current.children, true)
-          for (const hit of hits) {
-            const sid = findStationId(hit.object)
-            if (sid) {
-              nextFocused = sid
-              break
-            }
-            if (isOpaqueBlocker(hit.object)) break
-          }
-        }
-      }
-
-      // 3. Proximity + facing cone fallback
-      if (!paused && !nextFocused) {
-        const flatLookX = -Math.sin(pose.yaw)
-        const flatLookZ = -Math.cos(pose.yaw)
-        let bestScore = -Infinity
-        const activeFloorCheck = floorRef.current === 'basement' ? 'basement' : 'main'
-        for (const st of layout.stations) {
-          if (st.floor !== activeFloorCheck) continue
-          const dx = st.focusPos[0] - pose.x
-          const dz = st.focusPos[2] - pose.z
-          const dist = Math.hypot(dx, dz)
-          if (dist > st.maxDistance || dist < 0.05) continue
-          const dot = (dx / dist) * flatLookX + (dz / dist) * flatLookZ
-          if (dot > 0.52) {
-            const score = dot - dist * 0.16
-            if (score > bestScore) {
-              bestScore = score
-              nextFocused = st.id
-            }
-          }
-        }
-      }
-
-      if (nextFocused !== focusedStationRef.current) {
-        focusedStationRef.current = nextFocused
-        onFocusChange(nextFocused)
-      }
-    }
   })
 
   return (
     <>
-      {/* ── First-Person Lower-Right Cyber-Jacket Right Arm + Sleeve Overlay ── */}
       <group ref={fpRootRef} renderOrder={20}>
         <group ref={fpArmPivotRef}>
           <mesh geometry={model.geos.rightArm} material={model.fpInnerMat} renderOrder={20} />
@@ -1026,7 +1188,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         </group>
       </group>
 
-      {/* ── Standard 64x64 Skin-Layout Blocky Humanoid (8x8x8 head, 8x12x4 body, 4x12x4 limbs + 2nd layers) ── */}
       <group ref={avatarRootRef} visible={perspective !== 'first' && screen === 'play'}>
         <group ref={headPivotRef} position={[0, 24 * SKIN_PX, 0]}>
           <mesh position={[0, 4 * SKIN_PX, 0]} geometry={model.geos.head} material={model.innerMat} />

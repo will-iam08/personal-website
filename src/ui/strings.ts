@@ -56,7 +56,6 @@ export const X = {
   pongYou: { en: 'YOU', zh: '你' },
   pongLab: { en: 'LAB', zh: '实验室' },
   pongHint: { en: 'move the pointer over the court · rally the lab AI', zh: '在球场上移动指针 · 和实验室 AI 对打' },
-  walkHint: { en: 'move · drag to look', zh: '移动 · 拖动环顾' },
   walkHintTouch: { en: 'joystick to move · drag to look', zh: '摇杆移动 · 拖动环顾' },
   viewVerb: { en: 'view', zh: '查看' },
   backVerb: { en: 'back · walk away', zh: '返回 · 移动离开' },

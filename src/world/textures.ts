@@ -176,13 +176,16 @@ export function buildMergedBufferGeometry(g: MergedGeoBuffers): THREE.BufferGeom
 export interface ProjectShowcaseController {
   texture: THREE.CanvasTexture
   material: THREE.MeshBasicMaterial
-  update: (tick: number) => void
-  advance: () => void
+  update: (tick: number, pauseAutoCycle?: boolean) => void
+  setIndex: (index: number) => void
+  getIndex: () => number
+  advance: (delta?: number) => void
   dispose: () => void
 }
 
 export function createProjectShowcaseController(
   content: PortfolioContent,
+  onIndexChange?: (index: number) => void,
 ): ProjectShowcaseController {
   const canvas = document.createElement('canvas')
   canvas.width = 128
@@ -191,11 +194,9 @@ export function createProjectShowcaseController(
   const texture = makePixelCanvasTexture(canvas)
   const material = new THREE.MeshBasicMaterial({ map: texture })
 
-  const activeProjects = content.projects.filter(
-    (p) => p.chapter !== '00' && p.status !== 'under-excavation',
-  )
+  const allProjects = content.projects.length > 0 ? content.projects : []
 
-  const items = activeProjects.map((p) => {
+  const items = allProjects.map((p) => {
     const cover = p.media[p.coverIndex] ?? p.media[0]
     const src =
       cover?.kind === 'image' || cover?.kind === 'gif' ? cover.src : cover?.poster ?? ''
@@ -221,10 +222,10 @@ export function createProjectShowcaseController(
   let scrT0 = 0
   let lastTick = 0
 
-  const draw = (tick: number) => {
+  const draw = (tick: number, pauseAutoCycle = false) => {
     lastTick = tick
     if (!ctx || items.length === 0) return
-    const p = items[scrIdx % items.length]
+    const p = items[((scrIdx % items.length) + items.length) % items.length]
     const k = Math.min(1, Math.max(0, (tick - scrT0) / 20))
 
     ctx.imageSmoothingEnabled = false
@@ -285,9 +286,10 @@ export function createProjectShowcaseController(
     }
     texture.needsUpdate = true
 
-    if (tick - scrT0 >= 240 && items.length > 0) {
+    if (!pauseAutoCycle && tick - scrT0 >= 240 && items.length > 0) {
       scrT0 = tick
       scrIdx = (scrIdx + 1) % items.length
+      onIndexChange?.(scrIdx)
     }
   }
 
@@ -297,11 +299,21 @@ export function createProjectShowcaseController(
     texture,
     material,
     update: draw,
-    advance: () => {
+    setIndex: (index: number) => {
       if (items.length === 0) return
-      scrIdx = (scrIdx + 1) % items.length
+      const normalized = ((index % items.length) + items.length) % items.length
+      if (normalized === scrIdx) return
+      scrIdx = normalized
       scrT0 = lastTick
-      draw(lastTick)
+      draw(lastTick, true)
+    },
+    getIndex: () => scrIdx,
+    advance: (delta = 1) => {
+      if (items.length === 0) return
+      scrIdx = (((scrIdx + delta) % items.length) + items.length) % items.length
+      scrT0 = lastTick
+      draw(lastTick, true)
+      onIndexChange?.(scrIdx)
     },
     dispose: () => {
       material.dispose()
@@ -392,18 +404,47 @@ export function drawProjectHailMaryPixelPoster(canvas: HTMLCanvasElement): void 
   g.fillText('2026', 26, 88)
 }
 
-export function createProjectHailMaryPosterTexture(): {
+export function createProjectHailMaryPosterTexture(posterUrl?: string): {
   texture: THREE.CanvasTexture
   redraw: () => void
 } {
   const canvas = document.createElement('canvas')
   drawProjectHailMaryPixelPoster(canvas)
   const texture = makePixelCanvasTexture(canvas)
+  let loadedImg: HTMLImageElement | null = null
+
+  const paintImg = (img: HTMLImageElement) => {
+    canvas.width = img.naturalWidth || 64
+    canvas.height = img.naturalHeight || 96
+    const g = canvas.getContext('2d')
+    if (!g) return
+    g.imageSmoothingEnabled = false
+    g.clearRect(0, 0, canvas.width, canvas.height)
+    g.drawImage(img, 0, 0, canvas.width, canvas.height)
+    texture.needsUpdate = true
+  }
+
+  if (posterUrl) {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      if (img.naturalWidth > 0) {
+        loadedImg = img
+        paintImg(img)
+      }
+    }
+    img.src = posterUrl
+  }
+
   return {
     texture,
     redraw: () => {
-      drawProjectHailMaryPixelPoster(canvas)
-      texture.needsUpdate = true
+      if (loadedImg) {
+        paintImg(loadedImg)
+      } else {
+        drawProjectHailMaryPixelPoster(canvas)
+        texture.needsUpdate = true
+      }
     },
   }
 }

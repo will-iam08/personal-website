@@ -63,8 +63,8 @@ export const uiStrings: UIStrings = {
     zh: '[点击] {action}',
   },
   'prompt.clickToLook': {
-    en: 'Click viewport to look · ESC for cursor',
-    zh: '点击画面环顾四周 · 按 ESC 释放鼠标',
+    en: '←↑↓→ or drag to look · WASD to move',
+    zh: '←↑↓→ 或拖动画面环顾 · WASD 移动',
   },
   'station.lectern': {
     en: 'Lab Terminal',
@@ -155,8 +155,8 @@ export const uiStrings: UIStrings = {
     zh: '正在加载实验室地图...',
   },
   'controls.desktop': {
-    en: 'WASD Move · Mouse Look · 1–9 Hotbar · E Interact',
-    zh: 'WASD 移动 · 鼠标视角 · 1–9 快捷栏 · E 交互',
+    en: 'WASD move · Shift sprint · ←↑↓→ / drag look · E inspect',
+    zh: 'WASD 移动 · Shift 冲刺 · ←↑↓→ / 拖动视角 · E 查看',
   },
   'controls.mobile': {
     en: 'Joystick Move · Drag Look · Tap Hotbar or Terminals',

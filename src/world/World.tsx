@@ -6,7 +6,6 @@ import { t, useAppStore } from '@/state'
 import { createProjectShowcaseController } from './textures'
 import {
   computeWorldLayout,
-  resolveTeleportPose,
   ROOFTOP_SPAWN,
   type PlayerPose,
 } from './layout'
@@ -18,6 +17,7 @@ import {
 } from './PlayerController'
 import { NeonCityBackdrop } from './NeonCityBackdrop'
 import { LabTowerAndStations } from './LabTowerAndStations'
+import { LabNpcs } from './LabNpcs'
 
 /** Imperative helper matching `src/state/world-events.ts` (`pw:world-teleport`). */
 export function requestWorldTeleport(target: StationId | ChapterId): void {
@@ -75,11 +75,17 @@ const AccessibleStationFallback: React.FC<
   )
 
   const mainButtons: Array<{ id: StationId; label: string }> = [
-    { id: 'lectern', label: t(content.ui['station.lectern'], locale) || 'Lab Terminal' },
     { id: 'project-screen', label: locale === 'zh' ? '项目大屏' : 'Project Screen' },
+    { id: 'skills', label: locale === 'zh' ? '技能全息图' : 'Skills Hologram' },
     { id: 'hobbies', label: locale === 'zh' ? '兴趣 · 电影' : 'Hobbies · Film' },
-    { id: 'resume-chest', label: t(content.ui['station.resumeChest'], locale) || 'Resume Locker' },
+    { id: 'gym', label: locale === 'zh' ? '健身' : 'Gym' },
+    { id: 'hiking', label: locale === 'zh' ? '爬山' : 'Hiking' },
+    { id: 'tennis', label: locale === 'zh' ? '网球街机' : 'Tennis Arcade' },
+    { id: 'bench', label: locale === 'zh' ? '电子工作台' : 'Electronics Bench' },
+    { id: 'awards', label: locale === 'zh' ? '奖项休息区' : 'Awards Lounge' },
     { id: 'sign-wall', label: t(content.ui['station.signWall'], locale) || 'Signal Wall' },
+    { id: 'lectern', label: t(content.ui['station.lectern'], locale) || 'Lab Terminal' },
+    { id: 'resume-chest', label: t(content.ui['station.resumeChest'], locale) || 'Resume Locker' },
     { id: 'contact-desk', label: t(content.ui['station.contactDesk'], locale) || 'Comms Terminal' },
     { id: 'trapdoor', label: t(content.ui['station.trapdoor'], locale) || 'Lab Elevator' },
   ]
@@ -110,7 +116,7 @@ const AccessibleStationFallback: React.FC<
       {screen === 'play' && (
         <div
           style={{
-            maxWidth: 660,
+            maxWidth: 680,
             width: '100%',
             padding: 18,
             background: 'rgba(10, 15, 30, 0.9)',
@@ -162,6 +168,8 @@ export const World: React.FC<WorldProps> = ({
   paused,
   signs,
   onFocusStation,
+  onNearStation,
+  onNearNpc,
   onInteract,
   onFloorChange,
   onReady,
@@ -172,9 +180,12 @@ export const World: React.FC<WorldProps> = ({
 }) => {
   const screen: Screen = screenProp ?? (cinematic ? 'title' : 'play')
   const storeIsTouch = useAppStore((s) => s.isTouch)
+  const storeProjectIndex = useAppStore((s) => s.projectIndex)
   const [touchDetected, setTouchDetected] = useState<boolean>(storeIsTouch)
   const [focusedStation, setFocusedStation] = useState<StationId | null>(null)
+  const [nearStation, setNearStation] = useState<StationId | null>(null)
   const [currentFloor, setCurrentFloor] = useState<Floor>('rooftop')
+  const [flashOpacity, setFlashOpacity] = useState<number>(0)
   const [webglAvailable] = useState<boolean>(() => detectWebGLSupport())
 
   const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
@@ -191,8 +202,21 @@ export const World: React.FC<WorldProps> = ({
   }, [])
 
   const layout = useMemo(() => computeWorldLayout(content), [content])
-  const projectShowcase = useMemo(() => createProjectShowcaseController(content), [content])
+  const projectShowcase = useMemo(
+    () =>
+      createProjectShowcaseController(content, (nextIdx) => {
+        if (useAppStore.getState().projectIndex !== nextIdx) {
+          useAppStore.getState().setProjectIndex(nextIdx)
+        }
+      }),
+    [content],
+  )
   useEffect(() => () => projectShowcase.dispose(), [projectShowcase])
+
+  // Sync store projectIndex -> 3D project screen canvas (when InfoPanel PREV/NEXT is clicked)
+  useEffect(() => {
+    projectShowcase.setIndex(storeProjectIndex)
+  }, [projectShowcase, storeProjectIndex])
 
   const playerPoseRef = useRef<PlayerPose>({ ...ROOFTOP_SPAWN })
   const camZRef = useRef<number>(170)
@@ -200,7 +224,9 @@ export const World: React.FC<WorldProps> = ({
   const mobileInputRef = useRef(createInitialMobileInput())
   const raycastWorldRef = useRef<THREE.Group | null>(null)
   const focusedStationRef = useRef<StationId | null>(null)
+  const nearStationRef = useRef<StationId | null>(null)
   const readyFiredRef = useRef<boolean>(false)
+  const flashTimerRef = useRef<number | null>(null)
 
   const fireReadyOnce = useCallback(() => {
     if (readyFiredRef.current) return
@@ -217,12 +243,30 @@ export const World: React.FC<WorldProps> = ({
     return () => window.clearTimeout(timer)
   }, [fireReadyOnce, webglAvailable])
 
-  // If WebGL is unavailable, finish 'entering' / 'leaving' transitions immediately
   useEffect(() => {
     if (webglAvailable) return
     if (screen === 'entering') onTransitionEnd?.('play')
     else if (screen === 'leaving') onTransitionEnd?.('title')
   }, [onTransitionEnd, screen, webglAvailable])
+
+  const triggerAirlockFlash = useCallback(() => {
+    if (reducedMotion) return
+    setFlashOpacity(0.75)
+    if (flashTimerRef.current !== null) {
+      window.clearTimeout(flashTimerRef.current)
+    }
+    flashTimerRef.current = window.setTimeout(() => {
+      setFlashOpacity(0)
+      flashTimerRef.current = null
+    }, 180)
+  }, [reducedMotion])
+
+  useEffect(
+    () => () => {
+      if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current)
+    },
+    [],
+  )
 
   const handleFocusChange = useCallback(
     (id: StationId | null) => {
@@ -230,6 +274,14 @@ export const World: React.FC<WorldProps> = ({
       onFocusStation(id)
     },
     [onFocusStation],
+  )
+
+  const handleNearChange = useCallback(
+    (id: StationId | null) => {
+      setNearStation(id)
+      onNearStation?.(id)
+    },
+    [onNearStation],
   )
 
   const handleFloorChange = useCallback(
@@ -243,7 +295,7 @@ export const World: React.FC<WorldProps> = ({
   const handleInteractStation = useCallback(
     (id: StationId) => {
       if (id === 'project-screen') {
-        projectShowcase.advance()
+        projectShowcase.advance(1)
       }
       onInteract(id)
     },
@@ -251,17 +303,8 @@ export const World: React.FC<WorldProps> = ({
   )
 
   const handleMobileInteract = useCallback(() => {
-    const active = focusedStationRef.current
-    if (!active) return
-    if (active === 'project-screen') {
-      projectShowcase.advance()
-    }
-    onInteract(active)
-    if (active === 'trapdoor') {
-      const nextPose = resolveTeleportPose(layout, 'trapdoor', currentFloor)
-      if (nextPose) requestWorldTeleport('trapdoor')
-    }
-  }, [currentFloor, layout, onInteract, projectShowcase])
+    window.dispatchEvent(new CustomEvent('pw:world-primary-interact'))
+  }, [])
 
   const fallbackNode = (
     <AccessibleStationFallback
@@ -284,6 +327,7 @@ export const World: React.FC<WorldProps> = ({
       data-paused={String(paused)}
       data-cinematic={String(screen !== 'play')}
       data-focused-station={focusedStation ?? ''}
+      data-near-station={nearStation ?? ''}
       onTouchStart={() => {
         if (!touchDetected) setTouchDetected(true)
       }}
@@ -330,9 +374,19 @@ export const World: React.FC<WorldProps> = ({
                 screen={screen}
                 signs={signs}
                 focusedStation={focusedStation}
+                nearStation={nearStation}
                 reducedMotion={reducedMotion}
               />
             </group>
+
+            <LabNpcs
+              content={content}
+              locale={locale}
+              active={screen === 'play'}
+              reducedMotion={reducedMotion}
+              poseRef={playerPoseRef}
+              onNearNpc={onNearNpc}
+            />
 
             <PlayerController
               layout={layout}
@@ -347,9 +401,12 @@ export const World: React.FC<WorldProps> = ({
               mobileInputRef={mobileInputRef}
               raycastWorldRef={raycastWorldRef}
               focusedStationRef={focusedStationRef}
+              nearStationRef={nearStationRef}
               onFocusChange={handleFocusChange}
+              onNearChange={handleNearChange}
               onInteractStation={handleInteractStation}
               onFloorChange={handleFloorChange}
+              onAirlockFlash={triggerAirlockFlash}
               onTransitionEnd={onTransitionEnd}
             />
           </Canvas>
@@ -365,6 +422,19 @@ export const World: React.FC<WorldProps> = ({
                 'repeating-linear-gradient(0deg, transparent 0 3px, rgba(0, 0, 0, 0.18) 3px 4px), radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.68) 100%)',
             }}
           />
+
+          {/* Airlock Doorway Flash Overlay */}
+          <div
+            aria-hidden
+            style={{
+              position: 'absolute',
+              inset: 0,
+              pointerEvents: 'none',
+              background: '#bff6ff',
+              opacity: flashOpacity,
+              transition: 'opacity 0.22s ease-out',
+            }}
+          />
         </WorldErrorBoundary>
       ) : (
         fallbackNode
@@ -378,6 +448,7 @@ export const World: React.FC<WorldProps> = ({
         locale={locale}
         uiStrings={content.ui}
         focusedStation={focusedStation}
+        nearStation={nearStation}
         onInteractFocused={handleMobileInteract}
       />
     </div>

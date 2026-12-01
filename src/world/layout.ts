@@ -1,4 +1,5 @@
 import type { ChapterId, Floor, PortfolioContent, Project, StationId } from '@/types/portfolio'
+import { content as defaultContent } from '@/content'
 
 export interface AABB {
   minX: number
@@ -31,9 +32,19 @@ export interface BayPlacement {
 export interface StationAnchor {
   id: StationId
   floor: Floor
+  /** Stand position `[x, y, z]` where the player stands when inspecting this station. */
+  anchor: [number, number, number]
+  /** Framing camera position `[x, y, z]` for auto-focus / station view. */
+  eye: [number, number, number]
+  /** Framing camera lookAt target `[x, y, z]`. */
+  look: [number, number, number]
+  /** Legacy alias equal to `look`. */
   focusPos: [number, number, number]
   standPose: PlayerPose
-  maxDistance: number
+  /** Radius in floor-local XZ units within which `[E] 查看` triggers (`3.4` in lab). */
+  radius: number
+  /** True for v3.2/v3.3 camera-framing info-panel stations (`0.6s` idle auto-focus + `0.8s` ease). */
+  autoFocus: boolean
 }
 
 export interface WorldLayout {
@@ -43,6 +54,7 @@ export interface WorldLayout {
   tunnelZ: number
   colliders: AABB[]
   stations: StationAnchor[]
+  stationMap: Record<string, StationAnchor>
   sampleFloorY: (x: number, z: number, currentY: number) => number
 }
 
@@ -50,11 +62,17 @@ export const PLAYER_RADIUS = 0.36
 export const PLAYER_HEIGHT = 1.78
 export const PLAYER_EYE_HEIGHT = 1.62
 
-/** Rooftop & Starship-Bridge Lab Main Floor Y height on the Lab Tower (centered at X=0, Z=0). */
+/** Eye height inside the 34x42x11.6 two-hall starship lab (matches mockup's 5.2 camera & 4.05m NPCs). */
+export const LAB_EYE_HEIGHT = 4.9
+export const LAB_PLAYER_SCALE = 2.28
+
+/** Rooftop deck Y height on the exterior Lab Tower (centered at X=0, Z=0). */
 export const ROOF_Y = 48.5
-/** Server-room lab basement floor Y height inside the Lab Tower shaft. */
-export const BASEMENT_Y = 34.0
-/** Z plane of the hexagonal amber doorway separating the rooftop forecourt (+Z) from the starship bridge (-Z). */
+/** Enclosed Grand Two-Hall Starship Lab Y height (`34 x 42 x 11.6` interior). */
+export const LAB_Y = -80.0
+/** Server-room lab basement floor Y height. */
+export const BASEMENT_Y = -140.0
+/** Z plane of the exterior hexagonal amber doorway on the Lab Tower rooftop. */
 export const LAB_DOOR_Z = 2.8
 
 /** Player pose where the fly-in lands on the rooftop forecourt facing the hexagonal Lab Pavilion door. */
@@ -64,6 +82,24 @@ export const ROOFTOP_SPAWN: PlayerPose = {
   z: 10.2,
   yaw: 0,
   pitch: 0.08,
+}
+
+/** Pose on the rooftop when stepping back outside through the Lab Exit Door. */
+export const ROOFTOP_RETURN_POSE: PlayerPose = {
+  x: 0,
+  y: ROOF_Y,
+  z: 7.4,
+  yaw: 0,
+  pitch: 0.06,
+}
+
+/** Spawn pose just inside the Lab Front Hall Exit Door facing inward (`Z = 22.5`, facing `-Z`). */
+export const LAB_ENTRY_SPAWN: PlayerPose = {
+  x: 0,
+  y: LAB_Y,
+  z: 22.5,
+  yaw: 0,
+  pitch: -0.06,
 }
 
 /** Alias kept for shared imports. */
@@ -78,21 +114,40 @@ export const BASEMENT_LANDING_POSE: PlayerPose = {
 }
 
 export const UPSTAIRS_RETURN_POSE: PlayerPose = {
-  x: 7.2,
-  y: ROOF_Y,
-  z: -10.2,
+  x: 10.2,
+  y: LAB_Y,
+  z: 7.6,
   yaw: Math.PI / 2,
-  pitch: 0,
+  pitch: -0.04,
 }
 
 export function getFloorForY(y: number): Floor {
-  return y < 41.0 ? 'basement' : 'main'
+  if (y < -110.0) return 'basement'
+  if (y < 0) return 'main'
+  return 'rooftop'
 }
 
-export function getFloorForPose(x: number, y: number, z: number): Floor {
-  if (y < 41.0) return 'basement'
-  if (z > LAB_DOOR_Z - 0.15 || Math.abs(x) > 10.4) return 'rooftop'
-  return 'main'
+export function getFloorForPose(_x: number, y: number, _z: number): Floor {
+  return getFloorForY(y)
+}
+
+export function getEyeHeightForY(y: number): number {
+  return y < 0 && y >= -110.0 ? LAB_EYE_HEIGHT : PLAYER_EYE_HEIGHT
+}
+
+function makePoseFacing(
+  ax: number,
+  ay: number,
+  az: number,
+  lx: number,
+  lz: number,
+  pitch = -0.06,
+): PlayerPose {
+  // Forward vector in PlayerController is (-sin(yaw), -cos(yaw))
+  const dx = lx - ax
+  const dz = lz - az
+  const yaw = Math.atan2(-dx, -dz)
+  return { x: ax, y: ay, z: az, yaw, pitch }
 }
 
 export function computeWorldLayout(content: PortfolioContent): WorldLayout {
@@ -129,45 +184,50 @@ export function computeWorldLayout(content: PortfolioContent): WorldLayout {
   const basementEndZ = tunnelZ - 1.6
 
   const colliders: AABB[] = [
-    /* ── Rooftop Deck Perimeter Railings (X ∈ [-11.5, +11.5], Z ∈ [-14.4, +11.8], Y = 48.5) ── */
-    { minX: -12.1, maxX: 12.1, minY: ROOF_Y - 0.5, maxY: ROOF_Y + 3.8, minZ: 11.75, maxZ: 12.4 },
-    { minX: -12.1, maxX: 12.1, minY: ROOF_Y - 0.5, maxY: ROOF_Y + 3.8, minZ: -14.8, maxZ: -14.1 },
-    { minX: -12.1, maxX: -11.45, minY: ROOF_Y - 0.5, maxY: ROOF_Y + 3.8, minZ: -14.6, maxZ: 12.2 },
-    { minX: 11.45, maxX: 12.1, minY: ROOF_Y - 0.5, maxY: ROOF_Y + 3.8, minZ: -14.6, maxZ: 12.2 },
-
-    /* ── Rooftop Machinery Props (West & East Forecourt) ── */
+    /* ── 1. Rooftop Forecourt Colliders (ROOF_Y = 48.5, X ∈ [-11.4, +11.4], Z ∈ [+2.9, +11.8]) ── */
+    { minX: -12.1, maxX: 12.1, minY: ROOF_Y - 0.5, maxY: ROOF_Y + 4.0, minZ: 11.75, maxZ: 12.4 },
+    { minX: -12.1, maxX: -11.45, minY: ROOF_Y - 0.5, maxY: ROOF_Y + 4.0, minZ: 2.5, maxZ: 12.2 },
+    { minX: 11.45, maxX: 12.1, minY: ROOF_Y - 0.5, maxY: ROOF_Y + 4.0, minZ: 2.5, maxZ: 12.2 },
+    // South Pavilion Exterior Wall West & East of Hexagonal Doorway (X ∈ [-2.1, +2.1] triggers lab entry!)
+    { minX: -12.0, maxX: -2.05, minY: ROOF_Y - 0.2, maxY: ROOF_Y + 6.2, minZ: 2.4, maxZ: 3.15 },
+    { minX: 2.05, maxX: 12.0, minY: ROOF_Y - 0.2, maxY: ROOF_Y + 6.2, minZ: 2.4, maxZ: 3.15 },
+    // Rooftop Machinery Props
     { minX: -10.8, maxX: -8.4, minY: ROOF_Y, maxY: ROOF_Y + 2.8, minZ: 6.4, maxZ: 9.0 },
     { minX: 8.4, maxX: 10.8, minY: ROOF_Y, maxY: ROOF_Y + 2.2, minZ: 6.4, maxZ: 9.0 },
 
-    /* ── Starship-Bridge Lab Pavilion Walls (X ∈ [-10.2, +10.2], Z ∈ [-13.8, +2.8], Hex Doorway X ∈ [-1.95, +1.95]) ── */
-    // South front wall West & East of Hexagonal Amber Doorway
-    { minX: -10.55, maxX: -1.95, minY: ROOF_Y, maxY: ROOF_Y + 6.2, minZ: 2.6, maxZ: 3.05 },
-    { minX: 1.95, maxX: 10.55, minY: ROOF_Y, maxY: ROOF_Y + 6.2, minZ: 2.6, maxZ: 3.05 },
-    // West, East, and North Bridge Bulkhead Walls
-    { minX: -10.55, maxX: -10.05, minY: ROOF_Y, maxY: ROOF_Y + 6.2, minZ: -14.0, maxZ: 3.0 },
-    { minX: 10.05, maxX: 10.55, minY: ROOF_Y, maxY: ROOF_Y + 6.2, minZ: -14.0, maxZ: 3.0 },
-    { minX: -10.55, maxX: 10.55, minY: ROOF_Y, maxY: ROOF_Y + 6.2, minZ: -14.1, maxZ: -13.6 },
+    /* ── 2. Grand Two-Hall Starship Lab Colliders (LAB_Y = -80.0, X ∈ [-13.6, +13.6], Z ∈ [-11.5, +25.4]) ── */
+    // Central Holo Table (`skills`, 7.6 x 7.6 around (0, -3))
+    { minX: -4.25, maxX: 4.25, minY: LAB_Y, maxY: LAB_Y + 5.5, minZ: -7.25, maxZ: 1.25 },
+    // Left & Right Forward Bridge Consoles (X = ±12.3, Z ∈ [-11.8, -3.0])
+    { minX: -14.5, maxX: -10.8, minY: LAB_Y, maxY: LAB_Y + 5.0, minZ: -12.2, maxZ: -2.6 },
+    { minX: 10.8, maxX: 14.5, minY: LAB_Y, maxY: LAB_Y + 5.0, minZ: -12.2, maxZ: -2.6 },
+    // West Movie Counter & Gym Bench/Rack & Hiking Mountain Pedestal
+    { minX: -16.0, maxX: -13.2, minY: LAB_Y, maxY: LAB_Y + 5.0, minZ: -8.6, maxZ: -4.4 },
+    { minX: -16.0, maxX: -11.8, minY: LAB_Y, maxY: LAB_Y + 5.0, minZ: -1.5, maxZ: 3.4 },
+    { minX: -16.0, maxX: -11.1, minY: LAB_Y, maxY: LAB_Y + 5.0, minZ: 5.1, maxZ: 8.1 },
+    // East Tennis Arcade Cabinet
+    { minX: 13.6, maxX: 16.0, minY: LAB_Y, maxY: LAB_Y + 7.0, minZ: 0.3, maxZ: 3.3 },
+    // East Elevator Airlock Housing
+    { minX: 12.6, maxX: 16.0, minY: LAB_Y, maxY: LAB_Y + 9.5, minZ: 5.6, maxZ: 9.6 },
+    // Twin Pillared Archway between Bridge Hall and Front Hall (X = ±9, Z = 10)
+    { minX: -9.95, maxX: -8.05, minY: LAB_Y, maxY: LAB_Y + 11.6, minZ: 9.05, maxZ: 10.95 },
+    { minX: 8.05, maxX: 9.95, minY: LAB_Y, maxY: LAB_Y + 11.6, minZ: 9.05, maxZ: 10.95 },
+    // Front Hall Right: Electronics Bench (`bench`, X = 11.5, Z = 18)
+    { minX: 9.8, maxX: 16.0, minY: LAB_Y, maxY: LAB_Y + 6.0, minZ: 15.0, maxZ: 21.0 },
+    // Front Hall Left: Awards Lounge Couch & Coffee Table (`awards`, Z = 20)
+    { minX: -16.0, maxX: -11.0, minY: LAB_Y, maxY: LAB_Y + 4.5, minZ: 17.6, maxZ: 22.4 },
+    { minX: -10.4, maxX: -8.4, minY: LAB_Y, maxY: LAB_Y + 3.0, minZ: 18.9, maxZ: 21.1 },
+    // Front Hall Center-Left: Reception Desk (X = -5, Z = 21)
+    { minX: -7.5, maxX: -2.5, minY: LAB_Y, maxY: LAB_Y + 4.0, minZ: 19.9, maxZ: 22.1 },
+    // Front Hall Corner Plants & Resume / Comms Terminals
+    { minX: -15.2, maxX: -12.8, minY: LAB_Y, maxY: LAB_Y + 5.0, minZ: 11.6, maxZ: 13.4 },
+    { minX: -16.0, maxX: -12.8, minY: LAB_Y, maxY: LAB_Y + 6.0, minZ: 22.8, maxZ: 25.8 },
+    { minX: 12.8, maxX: 16.0, minY: LAB_Y, maxY: LAB_Y + 6.0, minZ: 22.8, maxZ: 25.8 },
 
-    /* ── Starship-Bridge Interior Pedestals & Consoles ── */
-    // Central Holo Table (`lectern`) at (0, 48.5, -3.4)
-    { minX: -1.45, maxX: 1.45, minY: ROOF_Y, maxY: ROOF_Y + 1.4, minZ: -4.85, maxZ: -1.95 },
-    // Bridge Consoles (West & East forward banks near viewports)
-    { minX: -7.4, maxX: -5.2, minY: ROOF_Y, maxY: ROOF_Y + 1.5, minZ: -11.4, maxZ: -9.8 },
-    { minX: 5.2, maxX: 7.4, minY: ROOF_Y, maxY: ROOF_Y + 1.5, minZ: -11.4, maxZ: -9.8 },
-    // Resume Locker (`resume-chest`) on Front-West wall (-9.4, 48.5, -1.0)
-    { minX: -10.1, maxX: -8.65, minY: ROOF_Y, maxY: ROOF_Y + 2.6, minZ: -2.0, maxZ: 0.0 },
-    // Hobbies Counter & Popcorn Stand (`hobbies`) on Mid-West wall (-9.4, 48.5, -5.6)
-    { minX: -10.1, maxX: -8.75, minY: ROOF_Y, maxY: ROOF_Y + 1.5, minZ: -7.4, maxZ: -3.8 },
-    // Comms Terminal (`contact-desk`) on Front-East wall (+9.4, 48.5, -1.0)
-    { minX: 8.65, maxX: 10.1, minY: ROOF_Y, maxY: ROOF_Y + 1.8, minZ: -2.0, maxZ: 0.0 },
-    // Lab Elevator Airlock (`trapdoor`) on Rear-East wall (+9.4, 48.5, -10.2)
-    { minX: 8.85, maxX: 10.15, minY: ROOF_Y, maxY: ROOF_Y + 3.4, minZ: -11.6, maxZ: -8.8 },
-
-    /* ── Server-Room Lab Basement Walls (X ∈ [-7.0, +7.0], Z ∈ [tunnelZ - 0.5, +4.2], Y = 34.0) ── */
+    /* ── 3. Server-Room Lab Basement Walls (BASEMENT_Y = -140.0, X ∈ [-7.0, +7.0]) ── */
     { minX: -7.6, maxX: 7.6, minY: BASEMENT_Y - 0.5, maxY: BASEMENT_Y + 4.8, minZ: 4.1, maxZ: 4.7 },
     { minX: -7.5, maxX: -6.85, minY: BASEMENT_Y - 0.5, maxY: BASEMENT_Y + 4.8, minZ: basementEndZ, maxZ: 4.6 },
     { minX: 6.85, maxX: 7.5, minY: BASEMENT_Y - 0.5, maxY: BASEMENT_Y + 4.8, minZ: basementEndZ, maxZ: 4.6 },
-    // Sealed Sector 05 Corridor Bulkhead
     { minX: -7.6, maxX: 7.6, minY: BASEMENT_Y - 0.5, maxY: BASEMENT_Y + 4.8, minZ: tunnelZ - 1.2, maxZ: tunnelZ - 0.35 },
   ]
 
@@ -193,76 +253,69 @@ export function computeWorldLayout(content: PortfolioContent): WorldLayout {
     }
   }
 
+  const mkLabStation = (
+    id: StationId,
+    ax: number,
+    az: number,
+    eye: [number, number, number],
+    look: [number, number, number],
+    autoFocus: boolean,
+    radius = 3.4,
+  ): StationAnchor => ({
+    id,
+    floor: 'main',
+    anchor: [ax, LAB_Y, az],
+    eye: [eye[0], LAB_Y + eye[1], eye[2]],
+    look: [look[0], LAB_Y + look[1], look[2]],
+    focusPos: [look[0], LAB_Y + look[1], look[2]],
+    standPose: makePoseFacing(ax, LAB_Y, az, look[0], look[2], -0.05),
+    radius,
+    autoFocus,
+  })
+
   const stations: StationAnchor[] = [
-    {
-      id: 'lectern',
-      floor: 'main',
-      focusPos: [0, ROOF_Y + 1.35, -3.4],
-      standPose: { x: 0, y: ROOF_Y, z: 0.2, yaw: 0, pitch: 0.02 },
-      maxDistance: 4.6,
-    },
-    {
-      id: 'project-screen',
-      floor: 'main',
-      focusPos: [0, ROOF_Y + 3.2, -13.5],
-      standPose: { x: 0, y: ROOF_Y, z: -8.2, yaw: 0, pitch: 0.08 },
-      maxDistance: 6.5,
-    },
-    {
-      id: 'hobbies',
-      floor: 'main',
-      focusPos: [-9.65, ROOF_Y + 2.2, -5.6],
-      standPose: { x: -4.9, y: ROOF_Y, z: -5.6, yaw: Math.PI / 2, pitch: 0.05 },
-      maxDistance: 5.4,
-    },
-    {
-      id: 'resume-chest',
-      floor: 'main',
-      focusPos: [-9.35, ROOF_Y + 1.45, -1.0],
-      standPose: { x: -6.4, y: ROOF_Y, z: -1.0, yaw: Math.PI / 2, pitch: -0.03 },
-      maxDistance: 4.2,
-    },
-    {
-      id: 'contact-desk',
-      floor: 'main',
-      focusPos: [9.35, ROOF_Y + 1.35, -1.0],
-      standPose: { x: 6.4, y: ROOF_Y, z: -1.0, yaw: -Math.PI / 2, pitch: -0.03 },
-      maxDistance: 4.2,
-    },
-    {
-      id: 'sign-wall',
-      floor: 'main',
-      focusPos: [9.75, ROOF_Y + 2.1, -5.6],
-      standPose: { x: 5.8, y: ROOF_Y, z: -5.6, yaw: -Math.PI / 2, pitch: 0.03 },
-      maxDistance: 4.8,
-    },
-    {
-      id: 'trapdoor',
-      floor: 'main',
-      focusPos: [9.35, ROOF_Y + 1.5, -10.2],
-      standPose: { x: 6.4, y: ROOF_Y, z: -10.2, yaw: -Math.PI / 2, pitch: 0 },
-      maxDistance: 4.2,
-    },
-    ...bayPlacements.map((bay): StationAnchor => ({
-      id: bay.stationId,
-      floor: 'basement',
-      focusPos: [
-        bay.side === 'west' ? -5.1 : 5.1,
-        BASEMENT_Y + 1.6,
-        bay.centerZ,
-      ],
-      standPose: {
-        x: bay.side === 'west' ? -1.65 : 1.65,
-        y: BASEMENT_Y,
-        z: bay.centerZ + 0.55,
-        yaw: bay.side === 'west' ? Math.PI / 2 - 0.14 : -Math.PI / 2 + 0.14,
-        pitch: -0.02,
-      },
-      maxDistance: 4.6,
-    })),
+    /* ── 9 Camera-Framing Info-Panel Stations (exact coordinates from neon-noir-mockup.html) ── */
+    mkLabStation('project-screen', 0, -6.5, [0, 5.4, -5.6], [0, 6.9, -13.7], true, 3.5),
+    mkLabStation('skills', 0, 2.4, [0, 6.8, 2.2], [0, 4.0, -3.0], true, 3.5),
+    mkLabStation('hobbies', -10.5, -6.5, [-10.2, 5.4, -6.5], [-15.1, 5.4, -6.5], true, 3.4),
+    mkLabStation('gym', -10.5, 0.6, [-10.2, 5.0, 0.6], [-15.1, 5.0, 0.6], true, 3.4),
+    mkLabStation('hiking', -10.0, 6.6, [-9.4, 4.6, 6.6], [-15.1, 4.4, 6.6], true, 3.4),
+    mkLabStation('tennis', 11.0, 1.8, [11.6, 4.2, 1.8], [14.3, 3.9, 1.8], true, 3.4),
+    mkLabStation('sign-wall', 10.5, -5.0, [10.3, 5.2, -5.0], [15.3, 5.2, -5.0], true, 3.4),
+    mkLabStation('bench', 8.6, 18.0, [7.4, 4.8, 18.0], [12.6, 2.6, 18.0], true, 3.5),
+    mkLabStation('awards', -9.8, 15.0, [-9.6, 5.4, 16.0], [-15.0, 5.2, 16.0], true, 3.5),
+
+    /* ── Direct Action / Modal / Doorway Stations in the Lab ── */
+    mkLabStation('lectern', -5.0, 18.2, [-5.0, 4.8, 17.6], [-5.0, 2.4, 21.0], false, 3.2),
+    mkLabStation('resume-chest', -10.8, 23.6, [-10.2, 4.8, 23.6], [-14.2, 3.8, 23.6], false, 3.2),
+    mkLabStation('contact-desk', 10.8, 23.6, [10.2, 4.8, 23.6], [14.2, 3.8, 23.6], false, 3.2),
+    mkLabStation('trapdoor', 10.4, 7.6, [9.8, 4.8, 7.6], [13.2, 4.2, 7.6], false, 3.3),
+    mkLabStation('exit', 0, 23.6, [0, 4.8, 22.0], [0, 4.5, 26.0], false, 2.8),
+
+    /* ── Server-Room Basement Stations (`BASEMENT_Y = -140.0`) ── */
+    ...bayPlacements.map((bay): StationAnchor => {
+      const ax = bay.side === 'west' ? -1.8 : 1.8
+      const az = bay.centerZ + 0.45
+      const lx = bay.side === 'west' ? -5.1 : 5.1
+      const lz = bay.centerZ
+      return {
+        id: bay.stationId,
+        floor: 'basement',
+        anchor: [ax, BASEMENT_Y, az],
+        eye: [ax, BASEMENT_Y + PLAYER_EYE_HEIGHT, az],
+        look: [lx, BASEMENT_Y + 1.6, lz],
+        focusPos: [lx, BASEMENT_Y + 1.6, lz],
+        standPose: makePoseFacing(ax, BASEMENT_Y, az, lx, lz, -0.02),
+        radius: 3.4,
+        autoFocus: false,
+      }
+    }),
     {
       id: 'tunnel',
       floor: 'basement',
+      anchor: [0, BASEMENT_Y, tunnelZ + 2.8],
+      eye: [0, BASEMENT_Y + PLAYER_EYE_HEIGHT, tunnelZ + 2.8],
+      look: [0, BASEMENT_Y + 1.5, tunnelZ],
       focusPos: [0, BASEMENT_Y + 1.5, tunnelZ],
       standPose: {
         x: 0,
@@ -271,12 +324,20 @@ export function computeWorldLayout(content: PortfolioContent): WorldLayout {
         yaw: 0,
         pitch: -0.03,
       },
-      maxDistance: 4.4,
+      radius: 3.4,
+      autoFocus: false,
     },
   ]
 
+  const stationMap: Record<string, StationAnchor> = {}
+  for (const s of stations) {
+    stationMap[s.id] = s
+  }
+
   const sampleFloorY = (_x: number, _z: number, currentY: number): number => {
-    return currentY < 41.0 ? BASEMENT_Y : ROOF_Y
+    if (currentY < -110.0) return BASEMENT_Y
+    if (currentY < 0) return LAB_Y
+    return ROOF_Y
   }
 
   return {
@@ -286,9 +347,34 @@ export function computeWorldLayout(content: PortfolioContent): WorldLayout {
     tunnelZ,
     colliders,
     stations,
+    stationMap,
     sampleFloorY,
   }
 }
+
+/** Exported per-StationId `anchor`, `eye`, and `look` table (DESIGN.md v3.2). */
+export function getStationAnchors(
+  portfolioContent: PortfolioContent = defaultContent,
+): Record<string, Pick<StationAnchor, 'id' | 'floor' | 'anchor' | 'eye' | 'look' | 'autoFocus'>> {
+  const layout = computeWorldLayout(portfolioContent)
+  const out: Record<
+    string,
+    Pick<StationAnchor, 'id' | 'floor' | 'anchor' | 'eye' | 'look' | 'autoFocus'>
+  > = {}
+  for (const st of layout.stations) {
+    out[st.id] = {
+      id: st.id,
+      floor: st.floor,
+      anchor: st.anchor,
+      eye: st.eye,
+      look: st.look,
+      autoFocus: st.autoFocus,
+    }
+  }
+  return out
+}
+
+export const STATION_ANCHORS = getStationAnchors(defaultContent)
 
 export function resolvePlayerHorizontal(
   layout: WorldLayout,
@@ -298,13 +384,22 @@ export function resolvePlayerHorizontal(
   nextZ: number,
   playerY: number,
 ): [number, number] {
+  const inLab = playerY < 0 && playerY >= -110.0
+  const radius = inLab ? 0.55 : PLAYER_RADIUS
+  const height = inLab ? 4.2 : PLAYER_HEIGHT
   const minY = playerY + 0.15
-  const maxY = playerY + PLAYER_HEIGHT
+  const maxY = playerY + height
 
   const collides = (cx: number, cz: number): boolean => {
-    if (playerY >= 41.0) {
-      if (cx < -11.4 || cx > 11.4 || cz < -14.1 || cz > 11.75) return true
+    if (playerY >= 0) {
+      // Rooftop Forecourt bounds (doorway X ∈ [-2.05, +2.05] lets player walk up to Z = 2.6!)
+      if (cx < -11.4 || cx > 11.4 || cz > 11.75) return true
+      if (cz < 2.55) return true
+    } else if (inLab) {
+      // Grand Two-Hall Starship Lab bounds (X ∈ [-13.6, +13.6], Z ∈ [-11.5, +25.5])
+      if (cx < -13.6 || cx > 13.6 || cz < -11.5 || cz > 25.55) return true
     } else {
+      // Server-Room Basement bounds
       if (cx < -6.85 || cx > 6.85 || cz < layout.basementEndZ + 0.4 || cz > 4.05) return true
     }
 
@@ -314,7 +409,7 @@ export function resolvePlayerHorizontal(
       const closestZ = Math.max(box.minZ, Math.min(cz, box.maxZ))
       const dx = cx - closestX
       const dz = cz - closestZ
-      if (dx * dx + dz * dz < PLAYER_RADIUS * PLAYER_RADIUS) {
+      if (dx * dx + dz * dz < radius * radius) {
         return true
       }
     }
@@ -338,30 +433,33 @@ export function resolveTeleportPose(
   currentFloor: Floor,
 ): PlayerPose | null {
   if (target === '00') {
-    return layout.stations.find((s) => s.id === 'lectern')?.standPose ?? ROOFTOP_SPAWN
+    return LAB_ENTRY_SPAWN
   }
   if (target === '05') {
-    return layout.stations.find((s) => s.id === 'tunnel')?.standPose ?? null
+    return layout.stationMap.tunnel?.standPose ?? null
   }
   if (target === 'trapdoor') {
     return currentFloor === 'basement' ? UPSTAIRS_RETURN_POSE : BASEMENT_LANDING_POSE
   }
-  if (target === ('rooftop' as string)) {
-    return ROOFTOP_SPAWN
+  if (target === 'exit' || target === ('rooftop' as string)) {
+    return ROOFTOP_RETURN_POSE
+  }
+  if (target === ('lab' as string) || target === ('main' as string)) {
+    return LAB_ENTRY_SPAWN
   }
 
-  const byStation = layout.stations.find((s) => s.id === target)
+  const byStation = layout.stationMap[target]
   if (byStation) return byStation.standPose
 
   const byChapter = layout.bayPlacements.find((b) => b.project.chapter === target)
   if (byChapter) {
-    const anchor = layout.stations.find((s) => s.id === byChapter.stationId)
+    const anchor = layout.stationMap[byChapter.stationId]
     if (anchor) return anchor.standPose
   }
 
   const bySlug = layout.bayPlacements.find((b) => b.project.id === target)
   if (bySlug) {
-    const anchor = layout.stations.find((s) => s.id === bySlug.stationId)
+    const anchor = layout.stationMap[bySlug.stationId]
     if (anchor) return anchor.standPose
   }
 

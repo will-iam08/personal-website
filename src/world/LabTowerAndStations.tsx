@@ -11,7 +11,6 @@ import {
   createHazardBannerTexture,
   createHoloLabelTexture,
   createProjectHailMaryPosterTexture,
-  createSignalShardTexture,
   createWindowGridTexture,
   hexToUnitRgb,
   makePixelCanvasTexture,
@@ -20,30 +19,37 @@ import {
   type ProjectShowcaseController,
   type RGB,
 } from './textures'
-import { BASEMENT_Y, LAB_DOOR_Z, ROOF_Y, type BayPlacement, type WorldLayout } from './layout'
+import {
+  BASEMENT_Y,
+  LAB_DOOR_Z,
+  LAB_Y,
+  ROOF_Y,
+  type BayPlacement,
+  type WorldLayout,
+} from './layout'
 
 const SEED_SIGNS: Sign[] = [
   {
     id: 'seed-1',
-    author: 'will.li',
-    message: 'SIGNAL LINK LIVE // inspect racks in B1.',
+    author: 'anon',
+    message: 'sick starship lab!',
     createdAt: '2026-12-01',
   },
   {
     id: 'seed-2',
-    author: 'uwaterloo.ece',
-    message: 'Firmware + full-stack telemetry online.',
+    author: 'recruiter',
+    message: 'love the live telemetry & scope',
     createdAt: '2026-12-01',
   },
   {
     id: 'seed-3',
-    author: 'recruiter',
-    message: 'Clean starship lab & live telemetry!',
+    author: 'ece26',
+    message: 'good luck on Summer co-op!',
     createdAt: '2026-12-01',
   },
 ]
 
-/** Glowing Neon Wireframe Outline Box + Floor Pad when a station is focused/hovered. */
+/** Glowing Neon Wireframe Outline Box + Floor Pad when a station is focused or near. */
 const StationFocusOutline: React.FC<{
   active: boolean
   size: [number, number, number]
@@ -68,16 +74,6 @@ const StationFocusOutline: React.FC<{
           blending={THREE.AdditiveBlending}
         />
       </lineSegments>
-      <mesh position={[0, -size[1] / 2 + 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[size[0] + 0.25, size[2] + 0.25]} />
-        <meshBasicMaterial
-          color={color}
-          transparent
-          opacity={0.22}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-        />
-      </mesh>
     </group>
   )
 }
@@ -88,7 +84,7 @@ const HoloSignPlaque: React.FC<{
   position: [number, number, number]
   rotation?: [number, number, number]
   scale?: [number, number]
-}> = ({ lines, accent = '#00e5ff', position, rotation = [0, 0, 0], scale = [1.5, 0.68] }) => {
+}> = ({ lines, accent = '#00e5ff', position, rotation = [0, 0, 0], scale = [1.8, 0.82] }) => {
   const key = `${accent}|${lines.join('|')}`
   const tex = useMemo(() => createHoloLabelTexture(lines, accent), [key])
   useEffect(() => () => tex.dispose(), [tex])
@@ -104,8 +100,8 @@ const HoloSignPlaque: React.FC<{
 const ServerProjectBay: React.FC<{
   bay: BayPlacement
   locale: Locale
-  focused: boolean
-}> = ({ bay, locale, focused }) => {
+  highlighted: boolean
+}> = ({ bay, locale, highlighted }) => {
   const { project, stationId, centerX, centerY, centerZ, rotationY } = bay
   const accent = project.tabColor || '#00e5ff'
   const [coverImg, setCoverImg] = useState<HTMLImageElement | null>(null)
@@ -150,20 +146,18 @@ const ServerProjectBay: React.FC<{
       rotation={[0, rotationY, 0]}
       userData={{ stationId }}
     >
-      {/* Invisible generous hit-volume for raycast & hover */}
       <mesh position={[0, 1.55, 0.4]}>
         <boxGeometry args={[3.4, 3.1, 1.8]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
 
       <StationFocusOutline
-        active={focused}
+        active={highlighted}
         size={[3.35, 3.15, 1.45]}
         offset={[0, 1.58, 0.2]}
         color={accent}
       />
 
-      {/* Left & Right Blinking Server Rack Columns */}
       {[-1.25, 1.25].map((rx) => (
         <group key={rx} position={[rx, 1.55, 0]}>
           <mesh>
@@ -183,7 +177,6 @@ const ServerProjectBay: React.FC<{
         </group>
       ))}
 
-      {/* Central Project Cover Screen */}
       <mesh position={[0, 1.55, 0.08]}>
         <boxGeometry args={[1.92, 1.28, 0.16]} />
         <meshBasicMaterial color="#0d1528" />
@@ -193,7 +186,6 @@ const ServerProjectBay: React.FC<{
         <meshBasicMaterial map={screenTex} />
       </mesh>
 
-      {/* Top Bay Sign */}
       <HoloSignPlaque
         lines={labelLines}
         accent={accent}
@@ -201,10 +193,9 @@ const ServerProjectBay: React.FC<{
         scale={[1.7, 0.68]}
       />
 
-      {/* Glowing Floor Power Conduit Connecting to Central Bus */}
       <mesh position={[0, 0.015, 2.6]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.16, 4.4]} />
-        <meshBasicMaterial color={focused ? '#ffffff' : accent} />
+        <meshBasicMaterial color={highlighted ? '#ffffff' : accent} />
       </mesh>
     </group>
   )
@@ -218,16 +209,19 @@ interface LabTowerAndStationsProps {
   screen: Screen
   signs: Sign[]
   focusedStation: StationId | null
+  nearStation: StationId | null
   reducedMotion: boolean
 }
 
 export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
   layout,
+  content,
   projectShowcase,
   locale,
   screen,
   signs,
   focusedStation,
+  nearStation,
   reducedMotion,
 }) => {
   const dishRef = useRef<THREE.Group | null>(null)
@@ -237,16 +231,43 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
   const scanBarRef = useRef<THREE.Mesh | null>(null)
   const holoTableProjRef = useRef<THREE.Group | null>(null)
   const holoTableRingRef = useRef<THREE.LineSegments | null>(null)
+  const skillOrbitGroupRef = useRef<THREE.Group | null>(null)
   const beamLeftRef = useRef<THREE.Mesh | null>(null)
   const beamRightRef = useRef<THREE.Mesh | null>(null)
   const tunnelFlickerRef = useRef<THREE.Mesh | null>(null)
+  const mtnGroupRef = useRef<THREE.Group | null>(null)
   const tickRef = useRef<number>(0)
 
-  // Build Static Lab Tower (with v3.1 Greebles, Fins, Visor) + Starship-Bridge Interior + Server-Room Shell
-  const towerStatic = useMemo(() => {
+  const highlighted = focusedStation ?? nearStation
+
+  const staticResources = useMemo(() => {
     let s = 91
     const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647)
     const pick = <T,>(arr: readonly T[]): T => arr[Math.floor(rnd() * arr.length) % arr.length]
+    const disposables: Array<{ dispose: () => void }> = []
+    const fontRedraws: Array<() => void> = []
+
+    const mkCanvasTex = (
+      w: number,
+      h: number,
+      draw: (g: CanvasRenderingContext2D, c: HTMLCanvasElement) => void,
+    ) => {
+      const c = document.createElement('canvas')
+      c.width = w
+      c.height = h
+      const g = c.getContext('2d')
+      const tex = makePixelCanvasTexture(c)
+      disposables.push(tex)
+      const paint = () => {
+        if (!g) return
+        g.imageSmoothingEnabled = false
+        draw(g, c)
+        tex.needsUpdate = true
+      }
+      paint()
+      fontRedraws.push(paint)
+      return { c, g, tex, paint }
+    }
 
     const TB = createGeoBuffers()
     const TD = createGeoBuffers()
@@ -256,12 +277,13 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
     const VL: RGB = hexToUnitRgb('#8f6bff')
     const DK: RGB = [0.07, 0.08, 0.12]
     const DK2: RGB = [0.045, 0.055, 0.09]
-    const PNL: RGB = [0.18, 0.2, 0.27]
-    const PNL2: RGB = [0.11, 0.12, 0.18]
-    const GR: RGB = [0.28, 0.31, 0.39]
-    const GR2: RGB = [0.17, 0.19, 0.25]
+    const PNL: RGB = [0.22, 0.24, 0.3]
+    const PNL2: RGB = [0.14, 0.15, 0.2]
+    const FL: RGB = [0.06, 0.065, 0.09]
+    const GR: RGB = [0.3, 0.33, 0.4]
+    const GR2: RGB = [0.19, 0.21, 0.27]
 
-    // 1. Podium + Curtain-Wall Tower Shaft (Y = 0..48.5, Z ∈ [-14.8, +12.0])
+    /* ═══════════════ 1. EXTERIOR LAB TOWER & ROOFTOP (ROOF_Y = 48.5) ═══════════════ */
     pushBox(TB, 0, 0, -0.5, 30, 12, 28, [0.9, 0.92, 1], true, rnd)
     pushBox(TB, 0, 12, -1.4, 24, 36.2, 26.8, [1, 1, 1], true, rnd)
     pushBox(TD, 0, 12, 13.55, 30, 0.25, 0.25, CY, false)
@@ -278,7 +300,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
     pushBox(TD, -12.05, 12, 12.05, 0.3, 36.4, 0.3, CY, false)
     pushBox(TD, 12.05, 12, 12.05, 0.3, 36.4, 0.3, CY, false)
 
-    // v3.1 Exterior Giant Project Screen Backing + Greebled Hull Rows
+    // Giant Exterior Project Screen Frame + Greebled Facade Rows
     pushBox(TD, 0, 22.4, 12.06, 19.6, 11.6, 0.3, [0.05, 0.06, 0.09], false)
     pushBox(TD, 0, 34.1, 12.14, 19.8, 0.25, 0.3, CY, false)
     pushBox(TD, 0, 22.2, 12.14, 19.8, 0.25, 0.3, CY, false)
@@ -315,7 +337,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       )
     }
 
-    // 2. Rooftop Forecourt Deck, Magenta Railings & Cyan Grid (ROOF_Y = 48.5, Z ∈ [+2.8, +11.8])
+    // Rooftop Deck, Railings & Grid
     pushBox(TD, 0, 48.2, -1.4, 24.4, 0.3, 27.0, DK2, false)
     pushBox(TD, 0, ROOF_Y, 11.85, 23.6, 0.12, 0.12, scaleRgb(MG, 0.8), false)
     pushBox(TD, 0, ROOF_Y + 1.0, 11.85, 23.6, 0.1, 0.1, scaleRgb(MG, 0.55), false)
@@ -330,33 +352,24 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
     for (let x = -10; x <= 10; x += 2.5) {
       pushBox(TD, x, ROOF_Y + 0.01, 7.3, 0.05, 0.01, 9.0, scaleRgb(CY, 0.2), false)
     }
-    // Amber landing threshold mat outside hexagonal doorway
-    pushBox(TD, 0, ROOF_Y + 0.015, 6.2, 4.0, 0.01, 6.2, scaleRgb(AM, 0.2), false)
+    pushBox(TD, 0, ROOF_Y + 0.015, 6.2, 4.0, 0.01, 6.2, scaleRgb(AM, 0.22), false)
 
-    // Rooftop Machinery & Antenna Mast + Blade Sign Brackets
-    pushBox(TD, -9.6, ROOF_Y, 7.6, 2.2, 1.5, 2.2, [0.09, 0.1, 0.15], false)
-    pushBox(TD, -9.6, ROOF_Y + 1.52, 7.6, 1.8, 0.08, 1.6, scaleRgb(CY, 0.45), false)
-    pushBox(TD, 9.6, ROOF_Y, 7.6, 2.1, 1.25, 2.1, [0.09, 0.1, 0.15], false)
-    pushBox(TD, 10.2, ROOF_Y, -12.0, 0.35, 14.0, 0.35, [0.12, 0.13, 0.2], false)
-    pushBox(TD, 12.3, 40.6, 10.5, 2.2, 0.18, 0.18, DK, false)
-    pushBox(TD, 12.3, 31.4, 10.5, 2.2, 0.18, 0.18, DK, false)
-
-    // 3. Starship-Bridge Lab Pavilion Exterior + Stepped Side Fins (X ∈ [-10.4, +10.4], Z ∈ [-14.0, +2.8])
-    const pavMidZ = -5.6
-    const pavDepth = 16.8
-    // Exterior side armor cheeks & roof cap
-    pushBox(TD, -10.55, ROOF_Y, pavMidZ, 0.5, 6.0, pavDepth, GR, false)
-    pushBox(TD, 10.55, ROOF_Y, pavMidZ, 0.5, 6.0, pavDepth, GR, false)
-    pushBox(TD, 0, ROOF_Y + 6.0, pavMidZ, 21.8, 0.45, pavDepth + 0.4, GR, false)
+    // Exterior Pavilion Shell + Stepped Starship Fins on Roof
+    const extMidZ = -5.6
+    const extDepth = 16.8
+    pushBox(TD, 0, ROOF_Y, extMidZ, 21.0, 5.8, extDepth, PNL2, false)
+    pushBox(TD, -10.55, ROOF_Y, extMidZ, 0.5, 6.0, extDepth, GR, false)
+    pushBox(TD, 10.55, ROOF_Y, extMidZ, 0.5, 6.0, extDepth, GR, false)
+    pushBox(TD, 0, ROOF_Y + 6.0, extMidZ, 21.8, 0.45, extDepth + 0.4, GR, false)
     pushBox(TD, 0, ROOF_Y + 6.46, 2.95, 21.8, 0.14, 0.14, CY, false)
     pushBox(TD, 0, ROOF_Y + 6.46, -14.15, 21.8, 0.14, 0.14, CY, false)
-    pushBox(TD, 10.85, ROOF_Y + 6.46, pavMidZ, 0.14, 0.14, pavDepth + 0.4, CY, false)
-    pushBox(TD, -10.85, ROOF_Y + 6.46, pavMidZ, 0.14, 0.14, pavDepth + 0.4, CY, false)
+    pushBox(TD, 10.85, ROOF_Y + 6.46, extMidZ, 0.14, 0.14, extDepth + 0.4, CY, false)
+    pushBox(TD, -10.85, ROOF_Y + 6.46, extMidZ, 0.14, 0.14, extDepth + 0.4, CY, false)
+    pushBox(TD, -6.2, ROOF_Y + 1.2, LAB_DOOR_Z + 0.19, 6.8, 0.1, 0.06, scaleRgb(CY, 0.7), false)
+    pushBox(TD, 6.2, ROOF_Y + 1.2, LAB_DOOR_Z + 0.19, 6.8, 0.1, 0.06, scaleRgb(CY, 0.7), false)
 
-    // v3.1 Stepped Starship Fins (both visible flanking the front facade AND along the sides!)
     for (const sx of [-1, 1] as const) {
       for (let k = 0; k < 3; k++) {
-        // Front-flanking buttress fins clearly visible from Rooftop Forecourt
         pushBox(
           TD,
           sx * (5.2 + k * 1.45),
@@ -379,7 +392,6 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
           scaleRgb(CY, 0.85),
           false,
         )
-        // Outer hull side fins
         pushBox(
           TD,
           sx * (10.95 + k * 0.32),
@@ -394,96 +406,201 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       }
     }
 
-    // Front South Pavilion Bulkhead flanking the open Hexagonal Doorway (X ∈ [-2.0, +2.0] open!)
-    pushBox(TD, -6.2, ROOF_Y, LAB_DOOR_Z, 8.2, 6.0, 0.35, PNL, false)
-    pushBox(TD, 6.2, ROOF_Y, LAB_DOOR_Z, 8.2, 6.0, 0.35, PNL, false)
-    pushBox(TD, 0, ROOF_Y + 4.3, LAB_DOOR_Z, 4.2, 1.7, 0.35, PNL, false)
-    // Cyan exterior accent slits on South pavilion front
-    pushBox(TD, -6.2, ROOF_Y + 1.2, LAB_DOOR_Z + 0.19, 6.8, 0.1, 0.06, scaleRgb(CY, 0.7), false)
-    pushBox(TD, 6.2, ROOF_Y + 1.2, LAB_DOOR_Z + 0.19, 6.8, 0.1, 0.06, scaleRgb(CY, 0.7), false)
+    pushBox(TD, -9.6, ROOF_Y, 7.6, 2.2, 1.5, 2.2, [0.09, 0.1, 0.15], false)
+    pushBox(TD, -9.6, ROOF_Y + 1.52, 7.6, 1.8, 0.08, 1.6, scaleRgb(CY, 0.45), false)
+    pushBox(TD, 9.6, ROOF_Y, 7.6, 2.1, 1.25, 2.1, [0.09, 0.1, 0.15], false)
+    pushBox(TD, 10.2, ROOF_Y, -12.0, 0.35, 14.0, 0.35, [0.12, 0.13, 0.2], false)
+    pushBox(TD, 12.3, 40.6, 10.5, 2.2, 0.18, 0.18, DK, false)
+    pushBox(TD, 12.3, 31.4, 10.5, 2.2, 0.18, 0.18, DK, false)
 
-    // 4. Starship-Bridge Lab Main Floor Interior (X ∈ [-10.2, +10.2], Z ∈ [-13.8, +2.6], Y = 48.5..54.5)
-    pushBox(TD, 0, ROOF_Y + 0.005, pavMidZ, 20.6, 0.02, 16.5, [0.05, 0.055, 0.085], false)
-    for (let z = -13; z <= 2; z += 2) {
-      pushBox(TD, 0, ROOF_Y + 0.018, z, 20.0, 0.01, 0.05, scaleRgb(CY, 0.18), false)
+    /* ═══════════════ 2. GRAND TWO-HALL STARSHIP LAB (LAB_Y = -80.0, 34x42x11.6) ═══════════════ */
+    const Y = LAB_Y
+    // Floor, Grid & Ceiling Light Bars (Z ∈ [-14.3, +26.2], X ∈ [-16, +16])
+    pushBox(TD, 0, Y - 0.2, 6, 34, 0.2, 42, FL, false)
+    for (let z = -14; z <= 26; z += 2) {
+      pushBox(TD, 0, Y + 0.012, z, 32, 0.01, 0.05, scaleRgb(CY, 0.2), false)
     }
-    for (let x = -10; x <= 10; x += 2) {
-      pushBox(TD, x, ROOF_Y + 0.018, pavMidZ, 0.05, 0.01, 16.2, scaleRgb(CY, 0.18), false)
+    for (let x = -16; x <= 16; x += 2) {
+      pushBox(TD, x, Y + 0.012, 6, 0.05, 0.01, 40, scaleRgb(CY, 0.2), false)
+    }
+    pushBox(TD, 0, Y + 11.6, 6, 34, 0.3, 42, [0.05, 0.055, 0.08], false)
+    for (const lx of [-8, 0, 8]) {
+      pushBox(TD, lx, Y + 11.45, 6, 0.6, 0.12, 40, [0.82, 0.96, 1.0], false)
     }
 
-    // Bridge Ceiling + 3 Bright Starship Light Bars
-    pushBox(TD, 0, ROOF_Y + 5.85, pavMidZ, 20.8, 0.2, 16.8, [0.045, 0.05, 0.08], false)
-    for (const lx of [-6.0, 0, 6.0]) {
-      pushBox(TD, lx, ROOF_Y + 5.76, pavMidZ, 0.45, 0.1, 15.2, [0.82, 0.96, 1.0], false)
-    }
-
-    // Ribbed Side Bulkhead Panels + Cyan Light Slits + Magenta Base Trim
+    // Ribbed Side Bulkheads + Cyan Light Slits + Magenta Trim
     for (const sd of [-1, 1] as const) {
-      for (let z = -12.8; z <= 1.8; z += 2.1) {
-        pushBox(TD, sd * 10.2, ROOF_Y, z, 0.35, 5.85, 1.85, PNL, false)
-        pushBox(TD, sd * 9.98, ROOF_Y, z + 0.95, 0.18, 5.85, 0.12, PNL2, false)
+      for (let z = -13; z <= 25; z += 2.2) {
+        pushBox(TD, sd * 16, Y, z, 0.6, 11.6, 2.0, PNL, false)
+        pushBox(TD, sd * 15.65, Y, z + 1.05, 0.2, 11.6, 0.12, PNL2, false)
       }
-      for (const sy of [1.85, 4.95]) {
-        pushBox(TD, sd * 9.96, ROOF_Y + sy, pavMidZ, 0.12, 0.1, 16.0, scaleRgb(CY, 0.72), false)
+      for (const sy of [2.2, 8.6]) {
+        pushBox(TD, sd * 15.6, Y + sy, 6, 0.15, 0.12, 40, scaleRgb(CY, 0.7), false)
       }
-      pushBox(TD, sd * 9.75, ROOF_Y, pavMidZ, 0.55, 0.75, 16.0, PNL2, false)
-      pushBox(TD, sd * 9.46, ROOF_Y + 0.76, pavMidZ, 0.1, 0.07, 16.0, scaleRgb(MG, 0.8), false)
+      pushBox(TD, sd * 15.2, Y, 6, 1.4, 1.1, 40, PNL2, false)
+      pushBox(TD, sd * 14.5, Y + 1.1, 6, 0.12, 0.08, 40, scaleRgb(MG, 0.8), false)
     }
 
-    // North Back Bridge Bulkhead + Main Screen Frame + Viewport Mullions
-    pushBox(TD, 0, ROOF_Y, -13.85, 20.8, 5.9, 0.4, PNL, false)
-    pushBox(TD, 0, ROOF_Y + 1.15, -13.6, 7.5, 4.35, 0.16, [0.03, 0.035, 0.05], false)
-    pushBox(TD, 0, ROOF_Y + 5.52, -13.56, 7.6, 0.14, 0.18, CY, false)
-    pushBox(TD, 0, ROOF_Y + 1.12, -13.56, 7.6, 0.14, 0.18, CY, false)
-
-    // Left & Right Viewport Frames & Vertical Ribs (X = ±6.8)
+    // North Bridge Back Wall, Main Project Screen Frame & Viewport Mullions
+    pushBox(TD, 0, Y, -14.3, 34, 11.6, 0.6, PNL, false)
+    pushBox(TD, 0, Y + 3.1, -13.9, 13.4, 7.6, 0.2, [0.03, 0.035, 0.05], false)
+    pushBox(TD, 0, Y + 10.8, -13.85, 13.6, 0.2, 0.2, CY, false)
+    pushBox(TD, 0, Y + 2.9, -13.85, 13.6, 0.2, 0.2, CY, false)
     for (const sx of [-1, 1] as const) {
-      pushBox(TD, sx * 6.8, ROOF_Y + 1.65, -13.62, 4.0, 3.2, 0.12, [0.02, 0.025, 0.04], false)
-      for (let k = -1; k <= 1; k++) {
-        pushBox(TD, sx * 6.8 + k * 1.3, ROOF_Y + 1.65, -13.54, 0.16, 3.25, 0.18, PNL2, false)
+      pushBox(TD, sx * 11.5, Y + 3.5, -13.95, 7.0, 5.6, 0.15, [0.02, 0.02, 0.03], false)
+      for (let k = 0; k < 3; k++) {
+        pushBox(TD, sx * (8.6 + k * 2.9), Y + 3.4, -13.8, 0.3, 5.8, 0.3, PNL2, false)
       }
-      pushBox(TD, sx * 6.8, ROOF_Y + 4.88, -13.54, 4.15, 0.16, 0.2, PNL2, false)
-      pushBox(TD, sx * 6.8, ROOF_Y + 1.6, -13.54, 4.15, 0.16, 0.2, PNL2, false)
+      pushBox(TD, sx * 11.5, Y + 9.2, -13.8, 7.4, 0.25, 0.3, PNL2, false)
     }
 
-    // Forward Bridge Consoles with Blinking Indicator Buttons (X = ±6.3, Z = -10.6)
+    // Bridge Consoles with Blinking Indicator Buttons
     for (const sx of [-1, 1] as const) {
-      pushBox(TD, sx * 6.3, ROOF_Y, -10.6, 2.0, 1.05, 1.35, PNL2, false)
-      for (let i = 0; i < 8; i++) {
-        pushBox(
-          TD,
-          sx * (5.65 + (i % 4) * 0.42),
-          ROOF_Y + 1.06,
-          -10.9 + Math.floor(i / 4) * 0.55,
-          0.22,
-          0.06,
-          0.22,
-          pick([CY, MG, AM, [0.22, 1.0, 0.6]]),
-          false,
-        )
+      for (let k = 0; k < 4; k++) {
+        const cz = -11 + k * 2.4
+        pushBox(TD, sx * 12.3, Y, cz, 2.4, 1.6, 1.8, PNL2, false)
+        for (let i = 0; i < 8; i++) {
+          pushBox(
+            TD,
+            sx * (11.3 + (i % 4) * 0.55),
+            Y + 1.62,
+            cz - 0.5 + Math.floor(i / 4) * 0.7,
+            0.3,
+            0.08,
+            0.3,
+            pick([CY, MG, AM, [0.2, 1.0, 0.55]]),
+            false,
+          )
+        }
       }
     }
 
-    // Central Holo Table Pedestal (`lectern` at (0, ROOF_Y, -3.4), compact height so Main Screen stays unobstructed)
-    pushBox(TD, 0, ROOF_Y, -3.4, 2.6, 0.78, 2.6, [0.11, 0.12, 0.17], false)
-    pushBox(TD, 0, ROOF_Y + 0.78, -3.4, 2.74, 0.09, 2.74, CY, false)
-    pushBox(TD, 0, ROOF_Y + 0.02, -3.4, 4.2, 0.01, 4.2, scaleRgb(CY, 0.15), false)
+    // Central Holo Table (`skills` at (0, Y, -3))
+    pushBox(TD, 0, Y, -3, 7.4, 1.1, 7.4, [0.12, 0.13, 0.18], false)
+    pushBox(TD, 0, Y + 1.1, -3, 7.6, 0.12, 7.6, CY, false)
+    pushBox(TD, 0, Y + 0.02, -3, 11.0, 0.01, 11.0, scaleRgb(CY, 0.15), false)
 
-    // Hobbies Corner Magenta Frame, Counter & Popcorn Bucket Prop (`hobbies` at (-9.85, ROOF_Y, -5.6))
-    pushBox(TD, -9.88, ROOF_Y + 0.82, -5.6, 0.14, 3.04, 2.08, [0.05, 0.05, 0.08], false)
-    pushBox(TD, -9.8, ROOF_Y + 3.84, -5.6, 0.16, 0.1, 2.16, MG, false)
-    pushBox(TD, -9.8, ROOF_Y + 0.82, -5.6, 0.16, 0.1, 2.16, MG, false)
-    pushBox(TD, -9.8, ROOF_Y + 0.82, -4.56, 0.16, 3.1, 0.1, MG, false)
-    pushBox(TD, -9.8, ROOF_Y + 0.82, -6.64, 0.16, 3.1, 0.1, MG, false)
-    // Hobbies counter + prominent striped pixel popcorn tub on right side of frame
-    pushBox(TD, -9.32, ROOF_Y, -5.6, 0.9, 0.78, 2.8, [0.11, 0.12, 0.18], false)
-    pushBox(TD, -9.32, ROOF_Y + 0.78, -5.6, 0.94, 0.06, 2.84, scaleRgb(MG, 0.65), false)
-    pushBox(TD, -9.18, ROOF_Y + 0.84, -6.75, 0.44, 0.56, 0.44, [0.92, 0.15, 0.18], false)
-    pushBox(TD, -9.18, ROOF_Y + 0.84, -6.75, 0.46, 0.54, 0.14, [0.98, 0.96, 0.92], false)
-    pushBox(TD, -9.18, ROOF_Y + 1.4, -6.75, 0.5, 0.22, 0.5, [1.0, 0.92, 0.55], false)
-    pushBox(TD, -9.15, ROOF_Y + 1.6, -6.72, 0.32, 0.14, 0.32, [1.0, 0.97, 0.75], false)
+    // East Lab Elevator Airlock (`trapdoor` at (13.2, Y, 7.6))
+    pushBox(TD, 14.0, Y, 7.6, 1.6, 9.0, 3.6, PNL, false)
+    pushBox(TD, 13.15, Y, 7.6, 0.15, 7.2, 2.6, [0.03, 0.04, 0.06], false)
+    pushBox(TD, 13.1, Y + 7.25, 7.6, 0.2, 0.2, 2.8, AM, false)
+    pushBox(TD, 13.1, Y + 3.6, 6.2, 0.2, 7.2, 0.14, VL, false)
+    pushBox(TD, 13.1, Y + 3.6, 9.0, 0.2, 7.2, 0.14, VL, false)
 
-    // 5. Server-Room Basement Vault Inside Tower (Y = BASEMENT_Y = 34.0 .. 38.6)
+    // West Movie Corner Frame, Counter & Popcorn Tub (`hobbies` at (-15.14, Y + 5.4, -6.5))
+    pushBox(TD, -15.35, Y + 2.2, -6.5, 0.2, 6.5, 4.5, [0.05, 0.05, 0.08], false)
+    pushBox(TD, -15.2, Y + 8.45, -6.5, 0.2, 0.15, 4.6, MG, false)
+    pushBox(TD, -15.2, Y + 2.3, -6.5, 0.2, 0.15, 4.6, MG, false)
+    pushBox(TD, -15.2, Y + 2.3, -4.25, 0.2, 6.3, 0.15, MG, false)
+    pushBox(TD, -15.2, Y + 2.3, -8.75, 0.2, 6.3, 0.15, MG, false)
+    pushBox(TD, -14.2, Y, -6.5, 1.4, 1.1, 3.4, [0.1, 0.1, 0.14], false)
+    pushBox(TD, -14.1, Y + 1.1, -7.4, 0.5, 0.7, 0.5, [0.9, 0.15, 0.15], false)
+    pushBox(TD, -14.1, Y + 1.1, -7.4, 0.52, 0.68, 0.16, [0.98, 0.96, 0.92], false)
+    pushBox(TD, -14.1, Y + 1.8, -7.4, 0.55, 0.25, 0.55, [1.0, 0.95, 0.72], false)
+
+    // West Gym Corner (`gym` at (-15.14, Y + 5.0, +0.6)): Amber Frame + Barbell Rack + Bench
+    pushBox(TD, -15.35, Y + 2.2, 0.6, 0.2, 6.0, 4.4, [0.05, 0.05, 0.08], false)
+    pushBox(TD, -15.2, Y + 8.2, 0.6, 0.2, 0.15, 4.5, AM, false)
+    pushBox(TD, -15.2, Y + 2.2, 0.6, 0.2, 0.15, 4.5, AM, false)
+    pushBox(TD, -13.6, Y, 2.2, 1.4, 0.5, 0.5, [0.15, 0.16, 0.2], false)
+    for (const rz of [1.8, 2.6]) {
+      pushBox(TD, -13.6, Y + 0.5, rz, 0.3, 0.9, 0.3, [0.12, 0.13, 0.18], false)
+    }
+    pushBox(TD, -13.6, Y + 1.4, 2.2, 0.12, 0.12, 1.8, [0.6, 0.62, 0.7], false)
+    for (const pz of [1.3, 3.1]) {
+      pushBox(TD, -13.6, Y + 1.2, pz, 0.5, 0.5, 0.5, [0.9, 0.15, 0.6], false)
+    }
+    pushBox(TD, -13.2, Y, -0.8, 2.6, 0.6, 1.0, [0.12, 0.13, 0.18], false)
+
+    // West Hiking Corner (`hiking` at (-15.14, Y + 4.8, +6.6)): Cyan Frame + Diorama Pedestal
+    pushBox(TD, -15.35, Y + 2.2, 6.6, 0.2, 5.0, 6.0, [0.05, 0.05, 0.08], false)
+    pushBox(TD, -15.2, Y + 7.2, 6.6, 0.2, 0.15, 6.1, CY, false)
+    pushBox(TD, -13.2, Y, 6.6, 3.6, 1.0, 2.4, [0.09, 0.11, 0.18], false)
+
+    // East Tennis Arcade Cabinet (`tennis` at (15.1, Y, 1.8))
+    pushBox(TD, 15.1, Y, 1.8, 1.6, 6.2, 2.6, [0.12, 0.13, 0.2], false)
+    pushBox(TD, 14.25, Y + 1.6, 1.8, 0.1, 0.15, 2.2, MG, false)
+    pushBox(TD, 14.3, Y + 5.8, 1.8, 0.2, 0.4, 2.6, MG, false)
+    pushBox(TD, 14.5, Y + 2.4, 1.8, 0.8, 0.25, 2.2, [0.08, 0.09, 0.13], false)
+
+    /* ── v3.3 Expansion: Pillared Archway (Z = 10) + Front Hall (Z ∈ [10, 26.2]) ── */
+    for (const sx of [-1, 1] as const) {
+      pushBox(TD, sx * 9, Y, 10, 1.2, 11.6, 1.2, PNL, false)
+      pushBox(TD, sx * 9, Y, 10.65, 1.25, 11.6, 0.1, scaleRgb(CY, 0.5), false)
+    }
+    pushBox(TD, 0, Y + 10.2, 10, 19.0, 1.4, 1.4, PNL2, false)
+    pushBox(TD, 0, Y + 10.15, 10.75, 19.0, 0.12, 0.12, MG, false)
+
+    // Front South Bulkhead Wall + Amber Exit Door Frame (`exit` at (0, Y, 26))
+    pushBox(TD, -10, Y, 26.2, 13.0, 11.6, 0.6, PNL, false)
+    pushBox(TD, 10, Y, 26.2, 13.0, 11.6, 0.6, PNL, false)
+    pushBox(TD, 0, Y + 8.2, 26.2, 7.0, 3.4, 0.6, PNL, false)
+    for (const sx of [-1, 1] as const) {
+      pushBox(TD, sx * 3.55, Y, 25.85, 0.25, 8.2, 0.25, AM, false)
+    }
+    pushBox(TD, 0, Y + 8.05, 25.85, 7.35, 0.25, 0.25, AM, false)
+    pushBox(TD, 0, Y + 0.02, 24.6, 6.0, 0.01, 2.4, scaleRgb(AM, 0.22), false)
+
+    // Front Hall Right: Electronics Bench (`bench` at (11.5, Y, 18))
+    pushBox(TD, 11.5, Y, 18, 3.0, 1.8, 5.4, PNL2, false)
+    pushBox(TD, 11.5, Y + 1.8, 18, 3.2, 0.12, 5.6, scaleRgb(CY, 0.6), false)
+    pushBox(TD, 13.4, Y + 1.92, 18, 0.8, 3.0, 5.0, [0.1, 0.11, 0.16], false)
+    // ESP32 PCB + chip + module
+    pushBox(TD, 10.9, Y + 1.92, 16.4, 1.2, 0.12, 0.8, [0.08, 0.45, 0.25], false)
+    pushBox(TD, 10.7, Y + 2.04, 16.4, 0.5, 0.06, 0.4, [0.75, 0.78, 0.82], false)
+    pushBox(TD, 11.2, Y + 2.04, 16.2, 0.18, 0.08, 0.18, [0.1, 0.25, 0.8], false)
+    // White Solderless Breadboard + Jumper Rails
+    pushBox(TD, 10.9, Y + 1.92, 17.6, 1.6, 0.1, 0.9, [0.92, 0.92, 0.95], false)
+    for (let i = 0; i < 6; i++) {
+      pushBox(TD, 10.4 + i * 0.25, Y + 2.02, 17.6, 0.05, 0.03, 0.7, [0.2, 0.2, 0.25], false)
+    }
+    // Soldering Stand + Glowing Orange Tip + Scope Housing
+    pushBox(TD, 11.8, Y + 1.92, 20.1, 0.5, 0.3, 0.5, [0.15, 0.15, 0.2], false)
+    pushBox(TD, 11.8, Y + 2.2, 20.1, 0.06, 0.9, 0.06, [0.6, 0.6, 0.65], false)
+    pushBox(TD, 11.8, Y + 3.1, 20.1, 0.12, 0.12, 0.12, [1.0, 0.45, 0.1], false)
+    pushBox(TD, 13.1, Y + 1.92, 18.6, 0.5, 1.6, 2.2, [0.09, 0.11, 0.18], false)
+
+    // Front Hall Left: Awards Lounge (`awards` at (-15.0, Y, 16..20))
+    pushBox(TD, -15.35, Y + 2.4, 16, 0.2, 5.8, 6.4, [0.05, 0.05, 0.08], false)
+    for (const sy of [3.4, 5.2, 7.0]) {
+      pushBox(TD, -14.9, Y + sy, 16, 0.9, 0.12, 6.0, PNL2, false)
+    }
+    pushBox(TD, -15.2, Y + 8.3, 16, 0.2, 0.15, 6.5, AM, false)
+    for (const [py, pz, pc] of [
+      [3.52, 14.4, AM],
+      [3.52, 16.0, CY],
+      [5.32, 15.0, MG],
+      [5.32, 17.2, AM],
+      [7.12, 16.0, CY],
+    ] as Array<[number, number, RGB]>) {
+      pushBox(TD, -14.8, Y + py, pz, 0.4, 0.9, 0.7, scaleRgb(pc, 0.9), false)
+      pushBox(TD, -14.8, Y + py, pz, 0.45, 0.15, 0.75, [0.15, 0.15, 0.2], false)
+    }
+    // Lounge Couch + Coffee Table + Potted Cyber-Plants
+    pushBox(TD, -12.6, Y, 20, 2.4, 1.0, 4.2, [0.2, 0.06, 0.22], false)
+    pushBox(TD, -13.6, Y + 1.0, 20, 0.6, 1.6, 4.2, [0.2, 0.06, 0.22], false)
+    pushBox(TD, -12.6, Y + 1.0, 20, 2.6, 0.1, 4.4, MG, false)
+    pushBox(TD, -9.4, Y, 20, 1.6, 0.7, 1.6, PNL2, false)
+    for (const [px, pz] of [
+      [-14, 12.4],
+      [13.4, 24.8],
+      [-13.4, 24.8],
+    ] as const) {
+      pushBox(TD, px, Y, pz, 1.2, 1.2, 1.2, [0.12, 0.13, 0.18], false)
+      pushBox(TD, px, Y + 1.2, pz, 0.9, 1.6, 0.9, [0.1, 0.45, 0.3], false)
+      pushBox(TD, px, Y + 2.8, pz, 0.6, 0.8, 0.6, [0.15, 0.6, 0.4], false)
+    }
+
+    // Reception Desk & Lab Data Terminal (`lectern` at (-5, Y, 21)) + Resume & Comms Stations
+    pushBox(TD, -5, Y, 21, 4.4, 1.3, 1.6, PNL2, false)
+    pushBox(TD, -5, Y + 1.3, 21, 4.6, 0.12, 1.8, CY, false)
+    pushBox(TD, -5, Y + 0.02, 21, 6.0, 0.01, 3.2, scaleRgb(CY, 0.14), false)
+    pushBox(TD, -14.2, Y, 23.6, 1.4, 4.2, 2.2, PNL2, false)
+    pushBox(TD, -14.2, Y + 4.2, 23.6, 1.5, 0.14, 2.3, AM, false)
+    pushBox(TD, 14.2, Y, 23.6, 1.4, 3.6, 2.2, PNL2, false)
+    pushBox(TD, 14.2, Y + 3.6, 23.6, 1.5, 0.14, 2.3, CY, false)
+
+    /* ═══════════════ 3. SERVER-ROOM LAB BASEMENT (BASEMENT_Y = -140.0) ═══════════════ */
     const bLen = Math.abs(layout.basementEndZ - 4.5) + 1.0
     const bMidZ = (4.5 + layout.basementEndZ) / 2
     pushBox(TD, 0, BASEMENT_Y - 0.3, bMidZ, 14.8, 0.3, bLen, [0.06, 0.07, 0.12], false)
@@ -510,112 +627,270 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
     const dMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })
     const tbGeo = buildMergedBufferGeometry(TB)
     const tdGeo = buildMergedBufferGeometry(TD)
+    disposables.push(winTex, bMat, dMat, tbGeo, tdGeo)
 
-    // Signs & Viewport Textures
-    const stCanvas = document.createElement('canvas')
-    stCanvas.width = 48
-    stCanvas.height = 24
-    const stCtx = stCanvas.getContext('2d')
-    if (stCtx) {
-      stCtx.imageSmoothingEnabled = false
-      stCtx.fillStyle = '#021a10'
-      stCtx.fillRect(0, 0, 48, 24)
-      stCtx.strokeStyle = '#38ff9c'
-      stCtx.strokeRect(0.5, 0.5, 47, 23)
-      stCtx.fillStyle = '#38ff9c'
-      stCtx.font = '8px "Silkscreen", monospace'
-      stCtx.textBaseline = 'top'
-      stCtx.fillText('LAB-01', 4, 3)
-      stCtx.fillText('ONLINE', 4, 13)
+    /* ═══════════════ 4. PIXEL POSTERS, SIGNS, LIVE SCOPE & SKILL SPRITES ═══════════════ */
+    const statusC = mkCanvasTex(48, 24, (g) => {
+      g.fillStyle = '#021a10'
+      g.fillRect(0, 0, 48, 24)
+      g.strokeStyle = '#38ff9c'
+      g.strokeRect(0.5, 0.5, 47, 23)
+      g.fillStyle = '#38ff9c'
+      g.font = '8px "Silkscreen", monospace'
+      g.textBaseline = 'top'
+      g.fillText('LAB-01', 4, 3)
+      g.fillText('ONLINE', 4, 13)
+    })
+
+    const bladeC = mkCanvasTex(20, 52, (g) => {
+      g.fillStyle = '#05060d'
+      g.fillRect(0, 0, 20, 52)
+      g.strokeStyle = '#ffffff'
+      g.strokeRect(0.5, 0.5, 19, 51)
+      g.fillStyle = '#ffffff'
+      g.font = '13px "Fusion Pixel", monospace'
+      g.textBaseline = 'top'
+      ;['实', '验', '室'].forEach((ch, idx) => g.fillText(ch, 3, 5 + idx * 15))
+    })
+
+    const podiumC = mkCanvasTex(80, 16, (g) => {
+      g.fillStyle = '#05060d'
+      g.fillRect(0, 0, 80, 16)
+      g.fillStyle = '#ffffff'
+      g.font = '10px "Silkscreen", monospace'
+      g.textBaseline = 'top'
+      g.fillText('W.LI  LAB', 6, 3)
+    })
+
+    const headerC = mkCanvasTex(128, 24, (g) => {
+      g.fillStyle = '#05060d'
+      g.fillRect(0, 0, 128, 24)
+      g.strokeStyle = '#ffb000'
+      g.strokeRect(1, 1, 126, 22)
+      g.fillStyle = '#ffb000'
+      g.font = '700 12px "Silkscreen", "Fusion Pixel", monospace'
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      g.fillText('LAB 实验室', 64, 12)
+    })
+
+    const hobbiesHeaderC = mkCanvasTex(64, 20, (g) => {
+      g.fillStyle = '#05060d'
+      g.fillRect(0, 0, 64, 20)
+      g.fillStyle = '#ff2bd6'
+      g.font = '7px "Silkscreen", monospace'
+      g.textBaseline = 'top'
+      g.fillText('HOBBIES', 2, 1)
+      g.fillStyle = '#00e5ff'
+      g.font = '8px "Fusion Pixel", monospace'
+      g.fillText('兴趣 · 电影', 2, 10)
+    })
+
+    // v3.2 Gym Pixel Lifter Poster (48x64)
+    const gymC = mkCanvasTex(48, 64, (g) => {
+      g.fillStyle = '#05060d'
+      g.fillRect(0, 0, 48, 64)
+      g.strokeStyle = '#ffb000'
+      g.strokeRect(0.5, 0.5, 47, 63)
+      g.fillStyle = '#ffb000'
+      g.font = '7px "Silkscreen", monospace'
+      g.textBaseline = 'top'
+      g.fillText('GYM', 15, 3)
+      g.fillStyle = '#00e5ff'
+      g.font = '8px "Fusion Pixel", monospace'
+      g.fillText('健身', 16, 12)
+      g.fillStyle = '#d8f6ff'
+      g.fillRect(21, 30, 6, 10)
+      g.fillRect(22, 25, 4, 4)
+      g.fillRect(16, 28, 4, 2)
+      g.fillRect(28, 28, 4, 2)
+      g.fillRect(21, 40, 2, 8)
+      g.fillRect(25, 40, 2, 8)
+      g.fillStyle = '#8094aa'
+      g.fillRect(8, 26, 32, 2)
+      g.fillStyle = '#ff2bd6'
+      g.fillRect(6, 23, 4, 8)
+      g.fillRect(38, 23, 4, 8)
+      g.fillStyle = '#8094aa'
+      g.font = '5px "Silkscreen", monospace'
+      g.fillText('LIFT · RUN', 8, 52)
+    })
+
+    // v3.2 Hiking Pixel Mountain Trail Poster (64x48)
+    const hikeC = mkCanvasTex(64, 48, (g) => {
+      const gr = g.createLinearGradient(0, 0, 0, 48)
+      gr.addColorStop(0, '#0b0a24')
+      gr.addColorStop(1, '#2c1048')
+      g.fillStyle = gr
+      g.fillRect(0, 0, 64, 48)
+      g.fillStyle = '#1d2b4a'
+      g.beginPath()
+      g.moveTo(0, 48)
+      g.lineTo(14, 22)
+      g.lineTo(26, 34)
+      g.lineTo(40, 12)
+      g.lineTo(64, 40)
+      g.lineTo(64, 48)
+      g.fill()
+      g.fillStyle = '#d8f6ff'
+      g.beginPath()
+      g.moveTo(36, 18)
+      g.lineTo(40, 12)
+      g.lineTo(44, 18)
+      g.fill()
+      g.fillStyle = '#ffb000'
+      for (let i = 0; i < 9; i++) g.fillRect(6 + i * 4, Math.floor(44 - i * 3.4), 1, 1)
+      g.fillStyle = '#ff2bd6'
+      g.fillRect(40, 6, 1, 6)
+      g.fillRect(41, 6, 4, 2)
+      g.fillStyle = '#00e5ff'
+      g.font = '6px "Silkscreen", monospace'
+      g.textBaseline = 'top'
+      g.fillText('HIKING', 2, 2)
+      g.font = '7px "Fusion Pixel", monospace'
+      g.fillText('爬山', 2, 9)
+    })
+
+    // v3.2 Tennis Arcade Court Screen (48x36)
+    const tennisC = mkCanvasTex(48, 36, (g) => {
+      g.fillStyle = '#04210f'
+      g.fillRect(0, 0, 48, 36)
+      g.strokeStyle = '#38ff9c'
+      g.strokeRect(2.5, 2.5, 43, 31)
+      g.fillStyle = '#38ff9c'
+      for (let y = 4; y < 33; y += 3) g.fillRect(23, y, 1, 2)
+      g.fillRect(5, 12, 2, 8)
+      g.fillRect(41, 16, 2, 8)
+      g.fillStyle = '#ffe14a'
+      g.fillRect(30, 15, 2, 2)
+      g.font = '5px "Silkscreen", monospace'
+      g.textBaseline = 'top'
+      g.fillStyle = '#38ff9c'
+      g.fillText('TENNIS', 14, 27)
+    })
+
+    // v3.3 Electronics Bench Live MPU6050 Scope (48x32)
+    const scopeCanvas = document.createElement('canvas')
+    scopeCanvas.width = 48
+    scopeCanvas.height = 32
+    const scopeCtx = scopeCanvas.getContext('2d')
+    const scopeTex = makePixelCanvasTexture(scopeCanvas)
+    disposables.push(scopeTex)
+    const drawScope = (tt: number) => {
+      if (!scopeCtx) return
+      scopeCtx.imageSmoothingEnabled = false
+      scopeCtx.fillStyle = '#02140f'
+      scopeCtx.fillRect(0, 0, 48, 32)
+      scopeCtx.fillStyle = '#0a3a2c'
+      for (let x = 0; x < 48; x += 6) scopeCtx.fillRect(x, 0, 1, 32)
+      for (let y = 0; y < 32; y += 6) scopeCtx.fillRect(0, y, 48, 1)
+      scopeCtx.fillStyle = '#38ff9c'
+      for (let x = 0; x < 48; x++) {
+        const y = 16 + Math.round(Math.sin(x * 0.35 + tt * 0.12) * 6 + Math.sin(x * 0.9 + tt * 0.3) * 2)
+        scopeCtx.fillRect(x, y, 1, 1)
+      }
+      scopeCtx.fillStyle = '#ffe14a'
+      scopeCtx.font = '5px "Silkscreen", monospace'
+      scopeCtx.textBaseline = 'top'
+      scopeCtx.fillText('MPU6050 AX', 1, 1)
+      scopeTex.needsUpdate = true
     }
-    const statusTex = makePixelCanvasTexture(stCanvas)
+    drawScope(0)
 
-    const bladeCanvas = document.createElement('canvas')
-    bladeCanvas.width = 20
-    bladeCanvas.height = 52
-    const bladeCtx = bladeCanvas.getContext('2d')
-    const drawBlade = () => {
-      if (!bladeCtx) return
-      bladeCtx.imageSmoothingEnabled = false
-      bladeCtx.fillStyle = '#05060d'
-      bladeCtx.fillRect(0, 0, 20, 52)
-      bladeCtx.strokeStyle = '#ffffff'
-      bladeCtx.strokeRect(0.5, 0.5, 19, 51)
-      bladeCtx.fillStyle = '#ffffff'
-      bladeCtx.font = '13px "Fusion Pixel", monospace'
-      bladeCtx.textBaseline = 'top'
-      ;['实', '验', '室'].forEach((ch, idx) => bladeCtx.fillText(ch, 3, 5 + idx * 15))
+    // v3.3 Exit Sign ("EXIT // 出口 ▸ 屋顶") & Awards Header Sign
+    const exitSignC = mkCanvasTex(72, 16, (g) => {
+      g.fillStyle = '#05060d'
+      g.fillRect(0, 0, 72, 16)
+      g.strokeStyle = '#ffb000'
+      g.strokeRect(0.5, 0.5, 71, 15)
+      g.fillStyle = '#ffb000'
+      g.font = '7px "Silkscreen", monospace'
+      g.textBaseline = 'top'
+      g.fillText('EXIT', 4, 4)
+      g.fillStyle = '#d8f6ff'
+      g.font = '8px "Fusion Pixel", monospace'
+      g.fillText('出口 ▸ 屋顶', 26, 3)
+    })
+
+    const awardsHeaderC = mkCanvasTex(56, 14, (g) => {
+      g.fillStyle = '#05060d'
+      g.fillRect(0, 0, 56, 14)
+      g.fillStyle = '#ffb000'
+      g.font = '7px "Silkscreen", monospace'
+      g.textBaseline = 'top'
+      g.fillText('AWARDS', 4, 3)
+    })
+
+    // 3-Peak Wireframe Mountain Diorama (for `hiking` pedestal)
+    const mtnGroup = new THREE.Group()
+    const mtnFillMat = new THREE.MeshBasicMaterial({ color: 0x26345a })
+    const mtnEdgeMat = new THREE.LineBasicMaterial({ color: 0x00e5ff })
+    disposables.push(mtnFillMat, mtnEdgeMat)
+    for (const [mx, mz, mr, mh] of [
+      [0, 0, 1.6, 3.0],
+      [1.4, 0.4, 1.1, 2.0],
+      [-1.2, 0.3, 1.0, 1.6],
+    ] as const) {
+      const cGeo = new THREE.ConeGeometry(mr, mh, 5)
+      const eGeo = new THREE.EdgesGeometry(cGeo)
+      disposables.push(cGeo, eGeo)
+      const m = new THREE.Mesh(cGeo, mtnFillMat)
+      m.position.set(mx, mh / 2, mz)
+      mtnGroup.add(m)
+      const e = new THREE.LineSegments(eGeo, mtnEdgeMat)
+      e.position.copy(m.position)
+      mtnGroup.add(e)
     }
-    drawBlade()
-    const bladeTex = makePixelCanvasTexture(bladeCanvas)
 
-    const podiumCanvas = document.createElement('canvas')
-    podiumCanvas.width = 80
-    podiumCanvas.height = 16
-    const podCtx = podiumCanvas.getContext('2d')
-    if (podCtx) {
-      podCtx.imageSmoothingEnabled = false
-      podCtx.fillStyle = '#05060d'
-      podCtx.fillRect(0, 0, 80, 16)
-      podCtx.fillStyle = '#ffffff'
-      podCtx.font = '10px "Silkscreen", monospace'
-      podCtx.textBaseline = 'top'
-      podCtx.fillText('W.LI  LAB', 6, 3)
-    }
-    const podiumTex = makePixelCanvasTexture(podiumCanvas)
+    // Orbiting Skill Sprites around Central Holo Table (fed from content.profile.skills)
+    const rawSkillWords = content.profile.skills.flatMap((grp) => grp.items)
+    const fallbackSkills = [
+      'ESP32',
+      'C++',
+      'REACT',
+      'JAVA',
+      'PYTHON',
+      'SUPABASE',
+      'POSTGRES',
+      'PLAYWRIGHT',
+      'MPU6050',
+      'I2C',
+    ]
+    const skillLabels = (rawSkillWords.length >= 6 ? rawSkillWords : fallbackSkills)
+      .slice(0, 10)
+      .map((w) => w.toUpperCase().slice(0, 10))
 
-    const headerCanvas = document.createElement('canvas')
-    headerCanvas.width = 128
-    headerCanvas.height = 24
-    const hdrCtx = headerCanvas.getContext('2d')
-    const drawHeader = () => {
-      if (!hdrCtx) return
-      hdrCtx.imageSmoothingEnabled = false
-      hdrCtx.fillStyle = '#05060d'
-      hdrCtx.fillRect(0, 0, 128, 24)
-      hdrCtx.strokeStyle = '#ffb000'
-      hdrCtx.strokeRect(1, 1, 126, 22)
-      hdrCtx.fillStyle = '#ffb000'
-      hdrCtx.font = '700 12px "Silkscreen", "Fusion Pixel", monospace'
-      hdrCtx.textAlign = 'center'
-      hdrCtx.textBaseline = 'middle'
-      hdrCtx.fillText('LAB 实验室', 64, 12)
-    }
-    drawHeader()
-    const headerTex = makePixelCanvasTexture(headerCanvas)
+    const skillOrbitGroup = new THREE.Group()
+    skillLabels.forEach((word, i) => {
+      const sc = mkCanvasTex(56, 12, (g) => {
+        g.clearRect(0, 0, 56, 12)
+        g.fillStyle = i % 3 ? '#4fc8ff' : '#ff6ad5'
+        g.font = '700 7px "Silkscreen", monospace'
+        g.textBaseline = 'top'
+        g.fillText(word, 1, 2)
+      })
+      const spMat = new THREE.SpriteMaterial({
+        map: sc.tex,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+      disposables.push(spMat)
+      const sp = new THREE.Sprite(spMat)
+      sp.scale.set(2.5, 0.54, 1)
+      const angle = (i / skillLabels.length) * Math.PI * 2
+      sp.position.set(Math.cos(angle) * 3.3, ((i % 3) - 1) * 0.7, Math.sin(angle) * 3.3)
+      skillOrbitGroup.add(sp)
+    })
 
-    const hobbiesHeaderCanvas = document.createElement('canvas')
-    hobbiesHeaderCanvas.width = 96
-    hobbiesHeaderCanvas.height = 24
-    const hobCtx = hobbiesHeaderCanvas.getContext('2d')
-    const drawHobbiesHeader = () => {
-      if (!hobCtx) return
-      hobCtx.imageSmoothingEnabled = false
-      hobCtx.fillStyle = '#05060d'
-      hobCtx.fillRect(0, 0, 96, 24)
-      hobCtx.fillStyle = '#ff2bd6'
-      hobCtx.font = '700 8px "Silkscreen", monospace'
-      hobCtx.textBaseline = 'top'
-      hobCtx.fillText('HOBBIES //', 4, 2)
-      hobCtx.fillStyle = '#00e5ff'
-      hobCtx.font = '10px "Fusion Pixel", monospace'
-      hobCtx.fillText('兴趣 · 电影', 4, 12)
-    }
-    drawHobbiesHeader()
-    const hobbiesHeaderTex = makePixelCanvasTexture(hobbiesHeaderCanvas)
-
-    const posterBundle = createProjectHailMaryPosterTexture()
+    const posterBundle = createProjectHailMaryPosterTexture(content.hobbies?.movies[0]?.poster)
     const viewportTex = createCityViewportTexture()
+    disposables.push(posterBundle.texture, viewportTex)
 
     if (typeof document !== 'undefined' && document.fonts) {
       void document.fonts.ready.then(() => {
-        drawBlade()
-        drawHeader()
-        drawHobbiesHeader()
+        fontRedraws.forEach((fn) => fn())
         posterBundle.redraw()
-        bladeTex.needsUpdate = true
-        headerTex.needsUpdate = true
-        hobbiesHeaderTex.needsUpdate = true
       })
     }
 
@@ -624,19 +899,29 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
     const ringGeo1 = new THREE.EdgesGeometry(new THREE.TorusGeometry(4, 0.35, 4, 6))
     const ringGeo2 = new THREE.EdgesGeometry(new THREE.TorusGeometry(2.6, 0.25, 4, 6))
     const dishEdgesGeo = new THREE.EdgesGeometry(new THREE.CylinderGeometry(1.8, 0.4, 0.7, 8, 1, true))
-    const holoIcoEdges = new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(0.72, 1))
-    const holoOrbitEdges = new THREE.EdgesGeometry(new THREE.TorusGeometry(1.18, 0.035, 3, 24))
+    const holoIcoEdges = new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.8, 1))
+    const holoOrbitEdges = new THREE.EdgesGeometry(new THREE.TorusGeometry(2.8, 0.05, 3, 24))
+    disposables.push(coneGeo, ringGeo1, ringGeo2, dishEdgesGeo, holoIcoEdges, holoOrbitEdges)
 
     return {
       tbGeo,
       tdGeo,
       bMat,
       dMat,
-      statusTex,
-      bladeTex,
-      podiumTex,
-      headerTex,
-      hobbiesHeaderTex,
+      statusTex: statusC.tex,
+      bladeTex: bladeC.tex,
+      podiumTex: podiumC.tex,
+      headerTex: headerC.tex,
+      hobbiesHeaderTex: hobbiesHeaderC.tex,
+      gymTex: gymC.tex,
+      hikeTex: hikeC.tex,
+      tennisTex: tennisC.tex,
+      scopeTex,
+      drawScope,
+      exitSignTex: exitSignC.tex,
+      awardsHeaderTex: awardsHeaderC.tex,
+      mtnGroup,
+      skillOrbitGroup,
       posterTex: posterBundle.texture,
       viewportTex,
       coneGeo,
@@ -645,37 +930,54 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       dishEdgesGeo,
       holoIcoEdges,
       holoOrbitEdges,
-      dispose: () => {
-        winTex.dispose()
-        bMat.dispose()
-        dMat.dispose()
-        tbGeo.dispose()
-        tdGeo.dispose()
-        statusTex.dispose()
-        bladeTex.dispose()
-        podiumTex.dispose()
-        headerTex.dispose()
-        hobbiesHeaderTex.dispose()
-        posterBundle.texture.dispose()
-        viewportTex.dispose()
-        coneGeo.dispose()
-        ringGeo1.dispose()
-        ringGeo2.dispose()
-        dishEdgesGeo.dispose()
-        holoIcoEdges.dispose()
-        holoOrbitEdges.dispose()
-      },
+      dispose: () => disposables.forEach((d) => d.dispose()),
     }
-  }, [layout.basementEndZ, layout.tunnelZ])
+  }, [content.hobbies, content.profile.skills, layout.basementEndZ, layout.tunnelZ])
 
-  useEffect(() => () => towerStatic.dispose(), [towerStatic])
+  useEffect(() => () => staticResources.dispose(), [staticResources])
 
-  const activeSigns = signs.length > 0 ? signs.slice(0, 6) : SEED_SIGNS
-  const signalTextures = useMemo(
-    () => activeSigns.map((s, idx) => createSignalShardTexture(s, idx)),
-    [activeSigns],
-  )
-  useEffect(() => () => signalTextures.forEach((t) => t.dispose()), [signalTextures])
+  // Mount imperative mtnGroup + skillOrbitGroup cleanly
+  useEffect(() => {
+    const mHolder = mtnGroupRef.current
+    const sHolder = skillOrbitGroupRef.current
+    if (mHolder) mHolder.add(staticResources.mtnGroup)
+    if (sHolder) sHolder.add(staticResources.skillOrbitGroup)
+    return () => {
+      if (mHolder) mHolder.remove(staticResources.mtnGroup)
+      if (sHolder) sHolder.remove(staticResources.skillOrbitGroup)
+    }
+  }, [staticResources])
+
+  // Live Signal Wall Canvas Texture (shows latest guestbook `signs` cleanly!)
+  const activeSigns = signs.length > 0 ? signs.slice(0, 4) : SEED_SIGNS
+  const signalBoardTex = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = 96
+    c.height = 72
+    const g = c.getContext('2d')
+    if (g) {
+      g.imageSmoothingEnabled = false
+      g.fillStyle = '#05060d'
+      g.fillRect(0, 0, 96, 72)
+      g.strokeStyle = '#00e5ff'
+      g.lineWidth = 1
+      g.strokeRect(0.5, 0.5, 95, 71)
+      g.fillStyle = '#00e5ff'
+      g.font = '700 8px "Silkscreen", monospace'
+      g.textBaseline = 'top'
+      g.fillText('SIGNAL WALL', 4, 4)
+      g.fillStyle = '#d8f6ff'
+      g.font = '9px "VT323", "Fusion Pixel", monospace'
+      activeSigns.forEach((sg, idx) => {
+        const line = `> ${sg.author.slice(0, 8)}: ${sg.message.slice(0, 12)}`
+        g.fillText(line, 4, 17 + idx * 11)
+      })
+      g.fillStyle = '#ff2bd6'
+      g.fillText('> leave a signal_', 4, 61)
+    }
+    return makePixelCanvasTexture(c)
+  }, [activeSigns])
+  useEffect(() => () => signalBoardTex.dispose(), [signalBoardTex])
 
   const tunnelBannerTex = useMemo(
     () => createHazardBannerTexture(stationSigns.tunnel[locale]),
@@ -698,11 +1000,14 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
     if (beaconRef.current) beaconRef.current.visible = Math.floor(t) % 60 < 30
     if (scanBarRef.current) scanBarRef.current.position.y = ROOF_Y + 0.35 + ((t * 0.04) % 3.5)
     if (holoTableProjRef.current) {
-      holoTableProjRef.current.rotation.y += 0.012 * step
-      holoTableProjRef.current.position.y = 1.72 + Math.sin(t * 0.04) * 0.07
+      holoTableProjRef.current.rotation.y += 0.01 * step
+      holoTableProjRef.current.position.y = LAB_Y + 4.0 + Math.sin(t * 0.04) * 0.15
     }
     if (holoTableRingRef.current) {
       holoTableRingRef.current.rotation.z += 0.02 * step
+    }
+    if (Math.floor(t) % 4 === 0) {
+      staticResources.drawScope(t)
     }
     if (beamLeftRef.current) {
       beamLeftRef.current.rotation.z = Math.sin(t * 0.008) * 0.5
@@ -720,21 +1025,19 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
 
   return (
     <group visible={screen !== 'title'} name="lab-tower-and-stations">
-      {/* Merged Lab Tower, Greebles, Side Fins, Starship Bridge Hull & Basement Vault */}
-      <mesh geometry={towerStatic.tbGeo} material={towerStatic.bMat} />
-      <mesh geometry={towerStatic.tdGeo} material={towerStatic.dMat} />
+      {/* Merged Exterior Tower, Rooftop, Two-Hall Starship Lab & Server-Room Basement */}
+      <mesh geometry={staticResources.tbGeo} material={staticResources.bMat} />
+      <mesh geometry={staticResources.tdGeo} material={staticResources.dMat} />
 
-      {/* v3.1 Giant Exterior Project Showcase Screen on Tower Front Facade */}
+      {/* ═══════════════ 1. EXTERIOR TOWER & ROOFTOP (ROOF_Y = 48.5) ═══════════════ */}
       <mesh position={[0, 28.2, 12.22]}>
         <planeGeometry args={[19, 10.7]} />
         <primitive object={projectShowcase.material} attach="material" />
       </mesh>
-
-      {/* Podium Sign ("W.LI LAB") & Vertical Blade Sign ("实验室") */}
       <mesh position={[0, 8.6, 13.75]}>
         <planeGeometry args={[14, 2.6]} />
         <meshBasicMaterial
-          map={towerStatic.podiumTex}
+          map={staticResources.podiumTex}
           color="#00e5ff"
           transparent
           blending={THREE.AdditiveBlending}
@@ -743,7 +1046,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       <mesh position={[13.3, 36, 10.5]} rotation={[0, Math.PI / 2, 0]}>
         <planeGeometry args={[3.4, 8.7]} />
         <meshBasicMaterial
-          map={towerStatic.bladeTex}
+          map={staticResources.bladeTex}
           color="#ff2bd6"
           transparent
           blending={THREE.AdditiveBlending}
@@ -751,7 +1054,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
         />
       </mesh>
 
-      {/* v3.1 Angled Pavilion Visor + Cyan Leading Strip */}
+      {/* Angled Pavilion Visor + LAB 实验室 Header */}
       <mesh position={[0, ROOF_Y + 4.12, LAB_DOOR_Z + 1.05]} rotation={[0.35, 0, 0]}>
         <boxGeometry args={[21.4, 0.28, 2.6]} />
         <meshBasicMaterial color="#3a4150" />
@@ -760,34 +1063,42 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
         <boxGeometry args={[21.4, 0.12, 0.12]} />
         <meshBasicMaterial color="#00e5ff" />
       </mesh>
-
-      {/* Rooftop Pavilion Header ("LAB 实验室") */}
       <mesh position={[0, ROOF_Y + 4.98, LAB_DOOR_Z + 0.55]}>
         <planeGeometry args={[5.4, 1.02]} />
-        <meshBasicMaterial map={towerStatic.headerTex} />
+        <meshBasicMaterial map={staticResources.headerTex} />
       </mesh>
 
-      {/* v3.1 Open Hexagonal Doorway Amber Ring + Animated Scan Bar + LAB-01 ONLINE Status */}
-      <mesh position={[0, ROOF_Y + 2.08, LAB_DOOR_Z + 0.2]} rotation={[0, 0, Math.PI / 6]}>
-        <ringGeometry args={[2.02, 2.34, 6]} />
-        <meshBasicMaterial color="#ffb000" side={THREE.DoubleSide} />
-      </mesh>
-      <mesh ref={scanBarRef} position={[0, ROOF_Y + 1.4, LAB_DOOR_Z + 0.22]}>
+      {/* Rooftop Hexagonal Amber Airlock Door (walk in or press E / click to enter the Lab!) */}
+      <group position={[0, ROOF_Y + 2.08, LAB_DOOR_Z + 0.22]} userData={{ rooftopDoor: true }}>
+        <mesh position={[0, 0, 0.2]}>
+          <boxGeometry args={[4.4, 4.4, 1.0]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+        <mesh rotation={[0, 0, Math.PI / 6]}>
+          <circleGeometry args={[2.02, 6]} />
+          <meshBasicMaterial color="#070910" />
+        </mesh>
+        <mesh position={[0, 0, 0.02]} rotation={[0, 0, Math.PI / 6]}>
+          <ringGeometry args={[2.0, 2.34, 6]} />
+          <meshBasicMaterial color="#ffb000" side={THREE.DoubleSide} />
+        </mesh>
+      </group>
+      <mesh ref={scanBarRef} position={[0, ROOF_Y + 1.4, LAB_DOOR_Z + 0.26]}>
         <planeGeometry args={[3.2, 0.1]} />
         <meshBasicMaterial color="#00e5ff" side={THREE.DoubleSide} />
       </mesh>
-      <mesh position={[3.15, ROOF_Y + 2.35, LAB_DOOR_Z + 0.22]}>
+      <mesh position={[3.15, ROOF_Y + 2.35, LAB_DOOR_Z + 0.25]}>
         <planeGeometry args={[1.6, 0.85]} />
-        <meshBasicMaterial map={towerStatic.statusTex} />
+        <meshBasicMaterial map={staticResources.statusTex} />
       </mesh>
 
-      {/* Rotating Rooftop Radar Dish */}
+      {/* Radar Dish, Beacon, Holo Rings & Searchlights */}
       <group ref={dishRef} position={[-9.5, 51.4, -8.5]}>
         <mesh rotation={[-Math.PI / 2.6, 0, 0]}>
           <cylinderGeometry args={[1.8, 0.4, 0.7, 8, 1, true]} />
           <meshBasicMaterial color="#1a1f33" side={THREE.DoubleSide} />
         </mesh>
-        <lineSegments geometry={towerStatic.dishEdgesGeo} rotation={[-Math.PI / 2.6, 0, 0]}>
+        <lineSegments geometry={staticResources.dishEdgesGeo} rotation={[-Math.PI / 2.6, 0, 0]}>
           <lineBasicMaterial color="#00e5ff" />
         </lineSegments>
         <mesh position={[0, -1, 0]}>
@@ -795,16 +1106,12 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
           <meshBasicMaterial color="#12141f" />
         </mesh>
       </group>
-
-      {/* Blinking Aviation Beacon on Rooftop Mast */}
       <mesh ref={beaconRef} position={[10.2, 62.6, -12.0]}>
         <boxGeometry args={[0.8, 0.8, 0.8]} />
         <meshBasicMaterial color="#ff2020" />
       </mesh>
-
-      {/* Floating Holo Rings Above Lab Pavilion */}
       <group ref={ring1Ref} position={[0, 61.5, -5.6]} rotation={[Math.PI / 2, 0, 0]}>
-        <lineSegments geometry={towerStatic.ringGeo1}>
+        <lineSegments geometry={staticResources.ringGeo1}>
           <lineBasicMaterial
             color="#00e5ff"
             transparent
@@ -812,7 +1119,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
             blending={THREE.AdditiveBlending}
           />
         </lineSegments>
-        <lineSegments ref={ring2Ref} geometry={towerStatic.ringGeo2}>
+        <lineSegments ref={ring2Ref} geometry={staticResources.ringGeo2}>
           <lineBasicMaterial
             color="#ff2bd6"
             transparent
@@ -821,9 +1128,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
           />
         </lineSegments>
       </group>
-
-      {/* Dual Sweeping Rooftop Searchlights */}
-      <mesh ref={beamLeftRef} geometry={towerStatic.coneGeo} position={[-11.2, ROOF_Y, 8.2]}>
+      <mesh ref={beamLeftRef} geometry={staticResources.coneGeo} position={[-11.2, ROOF_Y, 8.2]}>
         <meshBasicMaterial
           color="#9fdcff"
           transparent
@@ -833,7 +1138,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
           side={THREE.DoubleSide}
         />
       </mesh>
-      <mesh ref={beamRightRef} geometry={towerStatic.coneGeo} position={[11.2, ROOF_Y, 8.2]}>
+      <mesh ref={beamRightRef} geometry={staticResources.coneGeo} position={[11.2, ROOF_Y, 8.2]}>
         <meshBasicMaterial
           color="#9fdcff"
           transparent
@@ -844,307 +1149,380 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
         />
       </mesh>
 
-      {/* ═══════════════ STARSHIP-BRIDGE LAB MAIN FLOOR (ROOF_Y = 48.5) ═══════════════ */}
+      {/* ═══════════════ 2. GRAND TWO-HALL STARSHIP LAB (LAB_Y = -80.0) ═══════════════ */}
 
-      {/* Night-City Viewports Flanking the Main Project Screen (X = ±6.8, Z = -13.52) */}
-      {[-6.8, 6.8].map((vx) => (
-        <mesh key={vx} position={[vx, ROOF_Y + 3.25, -13.55]}>
-          <planeGeometry args={[3.9, 3.05]} />
-          <meshBasicMaterial map={towerStatic.viewportTex} />
+      {/* Night-City Viewports Flanking the Main Project Screen (X = ±11.5, Y = 6.3, Z = -13.85) */}
+      {[-11.5, 11.5].map((vx) => (
+        <mesh key={vx} position={[vx, LAB_Y + 6.3, -13.85]}>
+          <planeGeometry args={[6.8, 5.4]} />
+          <meshBasicMaterial map={staticResources.viewportTex} />
         </mesh>
       ))}
 
-      {/* 1. CENTRAL HOLO TABLE (`lectern` -> Opens Data-Shard Book) */}
-      <group position={[0, ROOF_Y, -3.4]} userData={{ stationId: 'lectern' satisfies StationId }}>
-        <mesh position={[0, 1.25, 0]}>
-          <boxGeometry args={[3.0, 2.5, 3.0]} />
+      {/* 2a. MAIN PROJECT SCREEN (`project-screen` at (0, LAB_Y + 6.95, -13.75)) */}
+      <group
+        position={[0, LAB_Y + 6.95, -13.75]}
+        userData={{ stationId: 'project-screen' satisfies StationId }}
+      >
+        <mesh>
+          <boxGeometry args={[13.6, 7.8, 0.5]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
         <StationFocusOutline
-          active={focusedStation === 'lectern'}
-          size={[2.95, 2.35, 2.95]}
-          offset={[0, 1.18, 0]}
+          active={highlighted === 'project-screen'}
+          size={[13.5, 7.65, 0.35]}
+          offset={[0, 0, 0]}
           color="#00e5ff"
         />
+        <mesh>
+          <planeGeometry args={[13.0, 7.3]} />
+          <primitive object={projectShowcase.material} attach="material" />
+        </mesh>
+      </group>
 
-        {/* Volumetric Hologram Light Cone */}
-        <mesh position={[0, 1.35, 0]}>
-          <coneGeometry args={[1.55, 1.35, 16, 1, true]} />
+      {/* 2b. CENTRAL SKILLS HOLO TABLE (`skills` at (0, LAB_Y, -3)) */}
+      <group position={[0, LAB_Y, -3]} userData={{ stationId: 'skills' satisfies StationId }}>
+        <mesh position={[0, 3.6, 0]}>
+          <boxGeometry args={[7.8, 7.2, 7.8]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+        <StationFocusOutline
+          active={highlighted === 'skills'}
+          size={[7.8, 5.8, 7.8]}
+          offset={[0, 2.9, 0]}
+          color="#00e5ff"
+        />
+        <mesh position={[0, 2.7, 0]}>
+          <coneGeometry args={[3.2, 3.0, 16, 1, true]} />
           <meshBasicMaterial
             color="#4fc8ff"
             transparent
-            opacity={0.09}
+            opacity={0.08}
             blending={THREE.AdditiveBlending}
             depthWrite={false}
             side={THREE.DoubleSide}
           />
         </mesh>
-
-        {/* Rotating Blue Wireframe Icosahedron + Orbital Ring */}
-        <group ref={holoTableProjRef} position={[0, 1.72, 0]}>
-          <lineSegments geometry={towerStatic.holoIcoEdges}>
-            <lineBasicMaterial
-              color="#4fc8ff"
-              transparent
-              opacity={0.92}
-              blending={THREE.AdditiveBlending}
-            />
-          </lineSegments>
-          <lineSegments
-            ref={holoTableRingRef}
-            geometry={towerStatic.holoOrbitEdges}
-            rotation={[Math.PI / 2.3, 0, 0]}
-          >
-            <lineBasicMaterial
-              color="#00e5ff"
-              transparent
-              opacity={0.85}
-              blending={THREE.AdditiveBlending}
-            />
-          </lineSegments>
-        </group>
-
-        <HoloSignPlaque
-          lines={stationSigns.lectern[locale]}
-          accent="#00e5ff"
-          position={[0, 0.94, 1.4]}
-          rotation={[-0.35, 0, 0]}
-          scale={[1.45, 0.6]}
-        />
+      </group>
+      <group ref={holoTableProjRef} position={[0, LAB_Y + 4.0, -3]}>
+        <lineSegments geometry={staticResources.holoIcoEdges}>
+          <lineBasicMaterial
+            color="#4fc8ff"
+            transparent
+            opacity={0.9}
+            blending={THREE.AdditiveBlending}
+          />
+        </lineSegments>
+        <lineSegments
+          ref={holoTableRingRef}
+          geometry={staticResources.holoOrbitEdges}
+          rotation={[Math.PI / 2.3, 0, 0]}
+        >
+          <lineBasicMaterial
+            color="#4fc8ff"
+            transparent
+            opacity={0.85}
+            blending={THREE.AdditiveBlending}
+          />
+        </lineSegments>
+        <group ref={skillOrbitGroupRef} />
       </group>
 
-      {/* 2. MAIN PROJECT SCREEN (`project-screen` -> Advances Live Project Showcase) */}
+      {/* 2c. MOVIE CORNER (`hobbies` at (-15.14, LAB_Y + 5.4, -6.5)) */}
       <group
-        position={[0, ROOF_Y, -13.5]}
-        userData={{ stationId: 'project-screen' satisfies StationId }}
-      >
-        <mesh position={[0, 3.45, 0.25]}>
-          <boxGeometry args={[7.6, 4.6, 0.8]} />
-          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-        </mesh>
-        <StationFocusOutline
-          active={focusedStation === 'project-screen'}
-          size={[7.65, 4.55, 0.45]}
-          offset={[0, 3.45, 0.05]}
-          color="#00e5ff"
-        />
-        <mesh position={[0, 3.45, 0.02]}>
-          <planeGeometry args={[7.25, 4.08]} />
-          <primitive object={projectShowcase.material} attach="material" />
-        </mesh>
-        <HoloSignPlaque
-          lines={stationSigns['project-screen'][locale]}
-          accent="#00e5ff"
-          position={[0, 0.72, 0.14]}
-          scale={[1.7, 0.62]}
-        />
-      </group>
-
-      {/* 3. HOBBIES CORNER (`hobbies` -> Project Hail Mary Original Pixel Poster + Movie Modal) */}
-      <group
-        position={[-9.75, ROOF_Y, -5.6]}
+        position={[-15.14, LAB_Y + 5.4, -6.5]}
         rotation={[0, Math.PI / 2, 0]}
         userData={{ stationId: 'hobbies' satisfies StationId }}
       >
-        <mesh position={[0, 2.2, 0.45]}>
-          <boxGeometry args={[3.4, 4.3, 1.4]} />
+        <mesh>
+          <boxGeometry args={[4.8, 6.8, 0.8]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
         <StationFocusOutline
-          active={focusedStation === 'hobbies'}
-          size={[3.35, 4.15, 1.1]}
-          offset={[0, 2.08, 0.35]}
+          active={highlighted === 'hobbies'}
+          size={[4.7, 6.6, 0.4]}
+          offset={[0, 0, 0]}
           color="#ff2bd6"
         />
-
-        {/* "HOBBIES // 兴趣 · 电影" Neon Header */}
-        <mesh position={[0, 4.22, 0.05]}>
-          <planeGeometry args={[2.5, 0.62]} />
+        <mesh position={[0, 4.0, 0]}>
+          <planeGeometry args={[4.4, 1.4]} />
           <meshBasicMaterial
-            map={towerStatic.hobbiesHeaderTex}
+            map={staticResources.hobbiesHeaderTex}
             transparent
             blending={THREE.AdditiveBlending}
           />
         </mesh>
-
-        {/* Original 64x96 Pixel-Art Poster: Project Hail Mary (2026) */}
-        <mesh position={[0, 2.34, 0.06]}>
-          <planeGeometry args={[1.96, 2.94]} />
-          <meshBasicMaterial map={towerStatic.posterTex} />
+        <mesh>
+          <planeGeometry args={[4.0, 6.0]} />
+          <meshBasicMaterial map={staticResources.posterTex} />
         </mesh>
-
-        {/* Pink Volumetric Spotlight Cone */}
-        <mesh position={[0, 3.55, 0.9]} rotation={[0.35, 0, 0]}>
-          <coneGeometry args={[1.45, 3.4, 12, 1, true]} />
+        <mesh position={[0, 2.1, 1.65]} rotation={[0.35, 0, 0]}>
+          <coneGeometry args={[3.0, 7.0, 12, 1, true]} />
           <meshBasicMaterial
             color="#ff6ad5"
             transparent
-            opacity={0.06}
+            opacity={0.05}
             blending={THREE.AdditiveBlending}
             depthWrite={false}
             side={THREE.DoubleSide}
           />
         </mesh>
-
-        <HoloSignPlaque
-          lines={stationSigns.hobbies[locale]}
-          accent="#ff2bd6"
-          position={[-1.65, 1.55, 0.12]}
-          scale={[1.28, 0.56]}
-        />
       </group>
 
-      {/* 4. RESUME LOCKER (`resume-chest` -> Opens Resume & External Links Modal) */}
+      {/* 2d. GYM CORNER (`gym` at (-15.14, LAB_Y + 5.0, +0.6)) */}
       <group
-        position={[-9.35, ROOF_Y, -1.0]}
+        position={[-15.14, LAB_Y + 5.0, 0.6]}
         rotation={[0, Math.PI / 2, 0]}
-        userData={{ stationId: 'resume-chest' satisfies StationId }}
+        userData={{ stationId: 'gym' satisfies StationId }}
       >
-        <mesh position={[0, 1.3, 0.2]}>
-          <boxGeometry args={[1.9, 2.5, 1.3]} />
+        <mesh>
+          <boxGeometry args={[4.6, 6.2, 0.8]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
         <StationFocusOutline
-          active={focusedStation === 'resume-chest'}
-          size={[1.8, 2.45, 1.1]}
-          offset={[0, 1.22, 0.05]}
+          active={highlighted === 'gym'}
+          size={[4.5, 6.0, 0.4]}
+          offset={[0, 0.2, 0]}
           color="#ffb000"
         />
-        <mesh position={[0, 1.18, 0]}>
-          <boxGeometry args={[1.55, 2.35, 0.82]} />
-          <meshBasicMaterial color="#0b1020" />
-        </mesh>
-        <mesh position={[0, 2.37, 0]}>
-          <boxGeometry args={[1.62, 0.08, 0.88]} />
-          <meshBasicMaterial color="#ffb000" />
-        </mesh>
-        <mesh position={[0, 1.62, 0.43]}>
-          <HoloSignPlaque
-            lines={stationSigns['resume-chest'][locale]}
-            accent="#ffb000"
-            position={[0, 0, 0]}
-            scale={[1.32, 0.62]}
-          />
-        </mesh>
-        <mesh position={[0, 0.95, 0.43]}>
-          <planeGeometry args={[0.95, 0.16]} />
-          <meshBasicMaterial color="#00e5ff" />
+        <mesh>
+          <planeGeometry args={[3.9, 5.2]} />
+          <meshBasicMaterial map={staticResources.gymTex} />
         </mesh>
       </group>
 
-      {/* 5. COMMS TERMINAL (`contact-desk` -> Opens Contact Modal) */}
+      {/* 2e. HIKING CORNER (`hiking` at (-15.14, LAB_Y + 4.8, +6.6) + Mountain Diorama) */}
+      <group position={[-13.2, LAB_Y + 1.0, 6.6]} ref={mtnGroupRef} />
       <group
-        position={[9.35, ROOF_Y, -1.0]}
-        rotation={[0, -Math.PI / 2, 0]}
-        userData={{ stationId: 'contact-desk' satisfies StationId }}
+        position={[-15.14, LAB_Y + 4.8, 6.6]}
+        rotation={[0, Math.PI / 2, 0]}
+        userData={{ stationId: 'hiking' satisfies StationId }}
       >
-        <mesh position={[0, 1.2, 0.2]}>
-          <boxGeometry args={[2.0, 2.3, 1.3]} />
+        <mesh>
+          <boxGeometry args={[6.2, 5.2, 0.9]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
         <StationFocusOutline
-          active={focusedStation === 'contact-desk'}
-          size={[1.85, 2.15, 1.1]}
-          offset={[0, 1.08, 0.05]}
+          active={highlighted === 'hiking'}
+          size={[6.1, 5.0, 0.4]}
+          offset={[0, 0, 0]}
           color="#00e5ff"
         />
-        <mesh position={[0, 0.55, 0]}>
-          <boxGeometry args={[1.6, 1.1, 0.82]} />
-          <meshBasicMaterial color="#0c1224" />
+        <mesh>
+          <planeGeometry args={[5.6, 4.2]} />
+          <meshBasicMaterial map={staticResources.hikeTex} />
         </mesh>
-        <mesh position={[0, 1.12, 0.1]}>
-          <boxGeometry args={[1.4, 0.06, 0.55]} />
-          <meshBasicMaterial color="#00e5ff" />
-        </mesh>
-        <HoloSignPlaque
-          lines={stationSigns['contact-desk'][locale]}
-          accent="#00e5ff"
-          position={[0, 1.68, -0.14]}
-          scale={[1.45, 0.66]}
-        />
       </group>
 
-      {/* 6. SIGNAL WALL (`sign-wall` -> Guestbook Holographic Board) */}
+      {/* 2f. SIGNAL WALL (`sign-wall` at (15.3, LAB_Y + 5.2, -5.0)) */}
       <group
-        position={[9.75, ROOF_Y, -5.6]}
+        position={[15.3, LAB_Y + 5.2, -5.0]}
         rotation={[0, -Math.PI / 2, 0]}
         userData={{ stationId: 'sign-wall' satisfies StationId }}
       >
-        <mesh position={[0, 2.1, 0.25]}>
-          <boxGeometry args={[4.4, 3.3, 0.9]} />
+        <mesh>
+          <boxGeometry args={[6.4, 4.9, 0.8]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
         <StationFocusOutline
-          active={focusedStation === 'sign-wall'}
-          size={[4.3, 3.1, 0.5]}
-          offset={[0, 2.08, 0.05]}
-          color="#ff2bd6"
+          active={highlighted === 'sign-wall'}
+          size={[6.3, 4.8, 0.35]}
+          offset={[0, 0, 0]}
+          color="#00e5ff"
         />
-        <mesh position={[0, 2.08, -0.05]}>
-          <boxGeometry args={[4.15, 2.95, 0.14]} />
-          <meshBasicMaterial color="#080c1a" />
+        <mesh>
+          <planeGeometry args={[6.0, 4.5]} />
+          <meshBasicMaterial map={signalBoardTex} />
         </mesh>
-        <HoloSignPlaque
-          lines={stationSigns['sign-wall'][locale]}
-          accent="#ff2bd6"
-          position={[0, 3.22, 0.06]}
-          scale={[1.85, 0.62]}
-        />
-        {signalTextures.map((tex, idx) => {
-          const col = idx % 3
-          const row = Math.floor(idx / 3)
-          return (
-            <mesh key={idx} position={[-1.28 + col * 1.28, 2.42 - row * 0.88, 0.06]}>
-              <planeGeometry args={[1.18, 0.72]} />
-              <meshBasicMaterial map={tex} />
-            </mesh>
-          )
-        })}
       </group>
 
-      {/* 7. LAB ELEVATOR DOWN TO SERVER-ROOM B1 (`trapdoor`) */}
+      {/* 2g. TENNIS ARCADE (`tennis` at (14.24, LAB_Y + 3.9, 1.8)) */}
       <group
-        position={[9.45, ROOF_Y, -10.2]}
+        position={[14.24, LAB_Y + 3.9, 1.8]}
+        rotation={[0, -Math.PI / 2, 0]}
+        userData={{ stationId: 'tennis' satisfies StationId }}
+      >
+        <mesh position={[0, -0.5, -0.5]}>
+          <boxGeometry args={[2.8, 6.4, 2.0]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+        <StationFocusOutline
+          active={highlighted === 'tennis'}
+          size={[2.7, 6.3, 1.8]}
+          offset={[0, -0.8, -0.75]}
+          color="#38ff9c"
+        />
+        <mesh>
+          <planeGeometry args={[2.2, 1.65]} />
+          <meshBasicMaterial map={staticResources.tennisTex} />
+        </mesh>
+      </group>
+
+      {/* 2h. LAB ELEVATOR TO SERVER ROOM (`trapdoor` at (13.05, LAB_Y + 3.8, 7.6)) */}
+      <group
+        position={[13.05, LAB_Y + 3.8, 7.6]}
         rotation={[0, -Math.PI / 2, 0]}
         userData={{ stationId: 'trapdoor' satisfies StationId }}
       >
-        <mesh position={[0, 1.6, 0.35]}>
-          <boxGeometry args={[2.8, 3.2, 1.4]} />
+        <mesh>
+          <boxGeometry args={[3.2, 7.6, 1.2]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
         <StationFocusOutline
-          active={focusedStation === 'trapdoor'}
-          size={[2.65, 3.2, 1.1]}
-          offset={[0, 1.6, 0.15]}
+          active={highlighted === 'trapdoor'}
+          size={[3.0, 7.4, 0.5]}
+          offset={[0, 0, 0]}
           color="#8f6bff"
         />
-        <mesh position={[0, 1.6, 0]}>
-          <boxGeometry args={[2.5, 3.2, 0.85]} />
-          <meshBasicMaterial color="#090d1b" />
-        </mesh>
-        <mesh position={[-1.18, 1.6, 0.44]}>
-          <planeGeometry args={[0.12, 3.0]} />
-          <meshBasicMaterial color="#8f6bff" />
-        </mesh>
-        <mesh position={[1.18, 1.6, 0.44]}>
-          <planeGeometry args={[0.12, 3.0]} />
-          <meshBasicMaterial color="#8f6bff" />
-        </mesh>
-        <mesh position={[0, 3.12, 0.45]}>
-          <planeGeometry args={[2.45, 0.14]} />
-          <meshBasicMaterial color="#ffb000" />
-        </mesh>
         <HoloSignPlaque
           lines={stationSigns.trapdoor[locale]}
           accent="#8f6bff"
-          position={[0, 1.88, 0.46]}
-          scale={[1.8, 0.78]}
+          position={[0, 0.6, 0.06]}
+          scale={[2.2, 0.98]}
         />
       </group>
 
-      {/* ═══════════════ SERVER-ROOM LAB BASEMENT (BASEMENT_Y = 34.0) ═══════════════ */}
+      {/* 2i. FRONT HALL RIGHT: ELECTRONICS BENCH (`bench` at (12.82, LAB_Y + 3.15, 18.6)) */}
+      <group
+        position={[12.82, LAB_Y + 3.15, 18.6]}
+        rotation={[0, -Math.PI / 2, 0]}
+        userData={{ stationId: 'bench' satisfies StationId }}
+      >
+        <mesh position={[0.6, -0.6, 0.8]}>
+          <boxGeometry args={[5.6, 4.4, 3.4]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+        <StationFocusOutline
+          active={highlighted === 'bench'}
+          size={[5.6, 4.2, 3.2]}
+          offset={[0.6, -0.9, 1.1]}
+          color="#38ff9c"
+        />
+        <mesh>
+          <planeGeometry args={[1.8, 1.2]} />
+          <meshBasicMaterial map={staticResources.scopeTex} />
+        </mesh>
+      </group>
 
-      {/* Return Elevator Up to Starship Lab (`trapdoor`) */}
+      {/* 2j. FRONT HALL LEFT: AWARDS LOUNGE (`awards` at (-15.14, LAB_Y + 5.4, 16.0)) */}
+      <group
+        position={[-15.14, LAB_Y + 5.4, 16.0]}
+        rotation={[0, Math.PI / 2, 0]}
+        userData={{ stationId: 'awards' satisfies StationId }}
+      >
+        <mesh>
+          <boxGeometry args={[6.6, 6.8, 1.4]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+        <StationFocusOutline
+          active={highlighted === 'awards'}
+          size={[6.5, 6.4, 1.1]}
+          offset={[0, 0, 0.25]}
+          color="#ffb000"
+        />
+        <mesh position={[0, 3.6, 0]}>
+          <planeGeometry args={[3.6, 0.9]} />
+          <meshBasicMaterial map={staticResources.awardsHeaderTex} />
+        </mesh>
+      </group>
+
+      {/* 2k. RECEPTION LAB TERMINAL (`lectern` at (-5, LAB_Y + 2.1, 21)) */}
+      <group
+        position={[-5, LAB_Y + 2.1, 21]}
+        rotation={[0, Math.PI, 0]}
+        userData={{ stationId: 'lectern' satisfies StationId }}
+      >
+        <mesh position={[0, -0.4, 0]}>
+          <boxGeometry args={[4.6, 3.2, 2.0]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+        <StationFocusOutline
+          active={highlighted === 'lectern'}
+          size={[4.6, 2.9, 1.9]}
+          offset={[0, -0.6, 0]}
+          color="#00e5ff"
+        />
+        <HoloSignPlaque
+          lines={stationSigns.lectern[locale]}
+          accent="#00e5ff"
+          position={[0, 0.2, 0.85]}
+          scale={[2.2, 0.96]}
+        />
+      </group>
+
+      {/* 2l. RESUME LOCKER (`resume-chest`) & COMMS TERMINAL (`contact-desk`) */}
+      <group
+        position={[-13.45, LAB_Y + 2.6, 23.6]}
+        rotation={[0, Math.PI / 2, 0]}
+        userData={{ stationId: 'resume-chest' satisfies StationId }}
+      >
+        <mesh>
+          <boxGeometry args={[2.5, 4.4, 1.6]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+        <StationFocusOutline
+          active={highlighted === 'resume-chest'}
+          size={[2.4, 4.3, 1.5]}
+          offset={[0, -0.4, -0.7]}
+          color="#ffb000"
+        />
+        <HoloSignPlaque
+          lines={stationSigns['resume-chest'][locale]}
+          accent="#ffb000"
+          position={[0, 0.2, 0.05]}
+          scale={[1.95, 0.88]}
+        />
+      </group>
+      <group
+        position={[13.45, LAB_Y + 2.3, 23.6]}
+        rotation={[0, -Math.PI / 2, 0]}
+        userData={{ stationId: 'contact-desk' satisfies StationId }}
+      >
+        <mesh>
+          <boxGeometry args={[2.5, 3.8, 1.6]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+        <StationFocusOutline
+          active={highlighted === 'contact-desk'}
+          size={[2.4, 3.7, 1.5]}
+          offset={[0, -0.4, -0.7]}
+          color="#00e5ff"
+        />
+        <HoloSignPlaque
+          lines={stationSigns['contact-desk'][locale]}
+          accent="#00e5ff"
+          position={[0, 0.2, 0.05]}
+          scale={[1.95, 0.88]}
+        />
+      </group>
+
+      {/* 2m. FRONT HALL EXIT DOOR (`exit` at (0, LAB_Y + 4.0, 26.0)) */}
+      <group
+        position={[0, LAB_Y + 4.0, 26.0]}
+        rotation={[0, Math.PI, 0]}
+        userData={{ stationId: 'exit' satisfies StationId }}
+      >
+        <mesh>
+          <boxGeometry args={[7.0, 8.2, 0.8]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+        <StationFocusOutline
+          active={highlighted === 'exit'}
+          size={[7.2, 8.2, 0.4]}
+          offset={[0, 0, 0]}
+          color="#ffb000"
+        />
+        <mesh>
+          <planeGeometry args={[6.8, 8.0]} />
+          <meshBasicMaterial color="#140f06" />
+        </mesh>
+        <mesh position={[0, 5.1, 0.15]}>
+          <planeGeometry args={[6.0, 1.3]} />
+          <meshBasicMaterial map={staticResources.exitSignTex} />
+        </mesh>
+      </group>
+
+      {/* ═══════════════ 3. SERVER-ROOM LAB BASEMENT (BASEMENT_Y = -140.0) ═══════════════ */}
       <group
         position={[0, BASEMENT_Y, 3.85]}
         rotation={[0, Math.PI, 0]}
@@ -1155,7 +1533,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
         <StationFocusOutline
-          active={focusedStation === 'trapdoor'}
+          active={highlighted === 'trapdoor'}
           size={[2.65, 3.0, 1.0]}
           offset={[0, 1.5, 0.15]}
           color="#8f6bff"
@@ -1176,17 +1554,15 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
         />
       </group>
 
-      {/* Dynamic Project Server Bays (`01–04`+) */}
       {layout.bayPlacements.map((bay) => (
         <ServerProjectBay
           key={bay.stationId}
           bay={bay}
           locale={locale}
-          focused={focusedStation === bay.stationId}
+          highlighted={highlighted === bay.stationId}
         />
       ))}
 
-      {/* Sector 05: Sealed Corridor with Hazard Tape & Flicker (`tunnel`) */}
       <group
         position={[0, BASEMENT_Y, layout.tunnelZ]}
         userData={{ stationId: 'tunnel' satisfies StationId }}
@@ -1196,19 +1572,15 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
         <StationFocusOutline
-          active={focusedStation === 'tunnel'}
+          active={highlighted === 'tunnel'}
           size={[4.2, 3.1, 0.9]}
           offset={[0, 1.55, 0]}
           color="#ffb000"
         />
-
-        {/* Flickering Emergency Neon Bar */}
         <mesh ref={tunnelFlickerRef} position={[0, 3.35, -0.2]}>
           <planeGeometry args={[3.8, 0.16]} />
           <meshBasicMaterial color="#ff2bd6" transparent opacity={0.9} />
         </mesh>
-
-        {/* Crisscrossing Glowing Hazard Tape Bars */}
         <mesh position={[0, 1.05, -0.25]} rotation={[0, 0, 0.13]}>
           <boxGeometry args={[4.4, 0.18, 0.06]} />
           <meshBasicMaterial color="#ffb000" />
@@ -1217,8 +1589,6 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
           <boxGeometry args={[4.4, 0.18, 0.06]} />
           <meshBasicMaterial color="#ffb000" />
         </mesh>
-
-        {/* Hazard Construction Banner */}
         <mesh position={[0, 2.55, -0.18]}>
           <planeGeometry args={[2.8, 0.94]} />
           <meshBasicMaterial map={tunnelBannerTex} />

@@ -5,3 +5,8 @@ export {
   type CameraPerspective,
   type TeleportDetail,
 } from './PlayerController'
+export {
+  STATION_ANCHORS,
+  getStationAnchors,
+  type StationAnchor,
+} from './layout'

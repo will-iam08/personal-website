@@ -20,16 +20,25 @@ export function createInitialMobileInput(): MobileInputState {
   }
 }
 
+const EXTRA_LABELS: Record<string, { zh: string; en: string }> = {
+  hobbies: { zh: '兴趣 · 电影', en: 'Hobbies' },
+  'project-screen': { zh: '项目大屏', en: 'Project Screen' },
+  skills: { zh: '技能全息图', en: 'Skills Hologram' },
+  gym: { zh: '健身', en: 'Gym' },
+  hiking: { zh: '爬山', en: 'Hiking' },
+  tennis: { zh: '网球街机', en: 'Tennis Arcade' },
+  bench: { zh: '电子工作台', en: 'Electronics Bench' },
+  awards: { zh: '奖项休息区', en: 'Awards Lounge' },
+  exit: { zh: '出口 ▸ 屋顶', en: 'Exit ▸ Rooftop' },
+}
+
 function resolveStationActionText(
   station: StationId,
   uiStrings: UIStrings,
   locale: Locale,
 ): string {
-  if (station === 'hobbies') {
-    return locale === 'zh' ? '兴趣 · 电影' : 'Hobbies'
-  }
-  if (station === 'project-screen') {
-    return locale === 'zh' ? '切换项目大屏' : 'Next Project'
+  if (EXTRA_LABELS[station]) {
+    return EXTRA_LABELS[station][locale]
   }
   let key: UIStringKey = 'station.bay'
   switch (station) {
@@ -66,6 +75,7 @@ interface MobileControlsProps {
   locale: Locale
   uiStrings: UIStrings
   focusedStation: StationId | null
+  nearStation: StationId | null
   onInteractFocused: () => void
 }
 
@@ -100,6 +110,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   locale,
   uiStrings,
   focusedStation,
+  nearStation,
   onInteractFocused,
 }) => {
   const [knob, setKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
@@ -128,15 +139,23 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     inputRef.current.forward = 0
   }
 
+  const targetStation = focusedStation ?? nearStation
   const actionText = focusedStation
-    ? resolveStationActionText(focusedStation, uiStrings, locale)
-    : locale === 'zh'
-      ? '交互'
-      : 'interact'
+    ? locale === 'zh'
+      ? '返回'
+      : 'Back'
+    : targetStation
+      ? resolveStationActionText(targetStation, uiStrings, locale)
+      : locale === 'zh'
+        ? '交互'
+        : 'interact'
 
-  const interactLabel =
-    ui(uiStrings, 'prompt.tapToInteract', locale, { action: actionText }) ||
-    (locale === 'zh' ? `点击${actionText}` : `Tap to ${actionText}`)
+  const interactLabel = focusedStation
+    ? locale === 'zh'
+      ? '点击返回'
+      : 'Tap to Exit View'
+    : ui(uiStrings, 'prompt.tapToInteract', locale, { action: actionText }) ||
+      (locale === 'zh' ? `点击${actionText}` : `Tap to ${actionText}`)
 
   return (
     <div
@@ -227,7 +246,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           pointerEvents: 'auto',
         }}
       >
-        {focusedStation && (
+        {targetStation && (
           <button
             type="button"
             data-testid="mobile-interact-btn"

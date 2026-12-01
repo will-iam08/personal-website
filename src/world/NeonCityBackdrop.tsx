@@ -633,22 +633,42 @@ export const NeonCityBackdrop: React.FC<NeonCityBackdropProps> = ({
   }, [content, projectShowcase])
 
   // Mount background + fog + city container
+  const outdoorFog = useMemo(() => new THREE.FogExp2(0x150d2e, 0.0078), [])
+  const indoorFog = useMemo(() => new THREE.FogExp2(0x070818, 0.011), [])
+  const indoorBg = useMemo(() => new THREE.Color(0x04050b), [])
+
   useEffect(() => {
     scene.background = cityResources.skyTex
-    scene.fog = new THREE.FogExp2(0x150d2e, 0.0078)
+    scene.fog = outdoorFog
     const holder = rootRef.current
     if (holder) holder.add(cityResources.container)
     return () => {
       if (holder) holder.remove(cityResources.container)
       cityResources.dispose()
     }
-  }, [cityResources, scene])
+  }, [cityResources, outdoorFog, scene])
 
   useFrame(({ camera }, rawDt) => {
     const dt = Math.min(rawDt, 0.05)
     const stepScale = dt * 60
     tickRef.current += reducedMotion ? 0 : stepScale
     const t = tickRef.current
+
+    const indoors = screen === 'play' && camera.position.y < 0
+    if (indoors) {
+      if (scene.background !== indoorBg) scene.background = indoorBg
+      if (scene.fog !== indoorFog) scene.fog = indoorFog
+      cityResources.container.visible = false
+      if (!reducedMotion && Math.floor(t) % 3 === 0) {
+        projectShowcase.update(t, true)
+      }
+      return
+    }
+
+    if (scene.background !== cityResources.skyTex) scene.background = cityResources.skyTex
+    if (scene.fog !== outdoorFog) scene.fog = outdoorFog
+    cityResources.container.visible = true
+
     const cz = camZRef.current
 
     const wrapZ = (z: number, len: number) => {

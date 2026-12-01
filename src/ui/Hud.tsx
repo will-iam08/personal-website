@@ -205,8 +205,14 @@ function Pill() {
   }
   return (
     <div className="nn-pill" role="status">
-      {!isTouch && <span className="nn-key">WASD</span>}
-      {isTouch ? x('walkHintTouch') : x('walkHint')}
+      {isTouch ? (
+        x('walkHintTouch')
+      ) : (
+        <>
+          <span className="nn-key">WASD</span>{locale === 'zh' ? '移动 · ' : 'move · '}
+          <span className="nn-key">←↑↓→</span>{locale === 'zh' ? '视角' : 'look'}
+        </>
+      )}
     </div>
   )
 }
