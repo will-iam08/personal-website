@@ -132,3 +132,30 @@ The owner asked for a more Star Wars-like lab, more features and a hobbies corne
   - Interacting opens the `movie` modal (Sonnet): a big pixelated poster, the title, "2026 favorite film", the `note`, and "pixel fan art".
 - **Floors.** The world reports `onFloorChange('rooftop')` while on the roof, `'main'` inside the lab and `'basement'` in the server room. The HUD location line follows: `> rooftop // lab.map`, `> lab // main.floor`, `> server_room // basement.map`.
 - **Replay intro.** REPLAY INTRO can set `screen` straight from `'play'` to `'entering'`. The world must then restart the fly-in from the street pose (snap to the title camera, then fly).
+
+## v3.2 additions (owner, 2026-12-01): free roaming, auto-focus, finer pixels, more hobbies
+Shown in the updated mockup: enter the lab and walk with WASD, drag to look.
+- **Finer pixels.** Render the 3D scene at **1/2 resolution** instead of 1/3. Text-heavy surfaces must also be readable in crisp HTML (see the info panels below).
+- **Free roaming (Carbon).** Visitors walk freely on the rooftop, in the lab and in the server room:
+  - Desktop: WASD/arrows, Shift to sprint, drag to look, or pointer lock.
+  - Mobile: a joystick plus drag to look.
+  - Collision keeps them inside the room.
+- **Auto-focus (Carbon + Sonnet).** Every station has an `anchor` (where you stand), an `eye` (camera position) and a `look` (target). The world exports these per `StationId`.
+  - Walk within about 3.4 units of an anchor and the prompt reads `[E] 查看 · name`.
+  - Stand still there for about 0.6 s, press E, or click the object, and the camera flies (0.8 s ease) to the station's framing view. The world reports `onFocusStation(id)`.
+  - Moving, E or Esc flies back to free control.
+  - It does not re-trigger until the visitor leaves the area.
+- **Info panels (Sonnet).** While a station is focused, show a crisp HTML panel bottom-left (cyan chamfered frame) with that station's content:
+  - Projects list with prev/next.
+  - Skills grouped by resume category.
+  - Movie note plus OPEN POSTER (movie modal).
+  - Gym, hiking and tennis notes.
+  - Tennis includes a playable pixel **tennis pong** canvas versus a lab AI.
+  - Signal Wall opens the guestbook.
+- **New stations:**
+  - `skills`: the holo table hologram with orbiting skill labels.
+  - `gym`: a lit amber poster panel with a pixel lifter, plus a dumbbell rack and bench props.
+  - `hiking`: a pixel mountain trail panel, plus a small wireframe mountain diorama on a pedestal.
+  - `tennis`: an arcade cabinet with a pixel court screen; focusing it starts the pong mini-game.
+  - All of these sit in the interior along with `hobbies` (movie), `project-screen` and `sign-wall`.
+- **Content (Neon).** `hobbies.activities` (gym, hiking, tennis) with EN/ZH labels and notes, plus `stationSigns` for `skills`, `gym`, `hiking` and `tennis`. Keep notes generic until the owner gives specifics, and never invent achievements.

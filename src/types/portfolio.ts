@@ -178,6 +178,14 @@ export interface FavoriteMovie {
 export interface Hobbies {
   label: LocalizedText // 'Hobbies' / '兴趣爱好'
   movies: FavoriteMovie[] // first one is the featured pick
+  /** v3.2: other hobbies, each with its own corner in the lab. */
+  activities?: HobbyActivity[]
+}
+
+export interface HobbyActivity {
+  id: 'gym' | 'hiking' | 'tennis' | (string & {})
+  label: LocalizedText // e.g. 'Gym' / '健身'
+  note: LocalizedText // 1–2 sentences, true to the owner (ask before inventing specifics)
 }
 
 /* ───────────────────────── 3D world ↔ app ───────────────────────── */
@@ -194,6 +202,10 @@ export type StationId =
   | 'tunnel'
   | 'hobbies' // v3.1: hobbies corner in the lab (movie poster) → movie card
   | 'project-screen' // v3.1: big project screen; interact = next project
+  | 'skills' // v3.2: holo table skills hologram
+  | 'gym' // v3.2: hobbies
+  | 'hiking'
+  | 'tennis' // v3.2: tennis arcade (pong mini-game)
   | `bay:${string}`
 
 export type Floor = 'rooftop' | 'main' | 'basement'
