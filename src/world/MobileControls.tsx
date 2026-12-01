@@ -1,6 +1,25 @@
 import React, { useRef, useState } from 'react'
-import type { Locale, StationId, UIStrings } from '@/types/portfolio'
-import { t } from '@/state'
+import type { Locale, StationId, UIStringKey, UIStrings } from '@/types/portfolio'
+import { t, ui } from '@/state'
+
+function resolveStationActionKey(station: StationId): UIStringKey {
+  switch (station) {
+    case 'lectern':
+      return 'station.lectern'
+    case 'resume-chest':
+      return 'station.resumeChest'
+    case 'sign-wall':
+      return 'station.signWall'
+    case 'contact-desk':
+      return 'station.contactDesk'
+    case 'trapdoor':
+      return 'station.trapdoor'
+    case 'tunnel':
+      return 'station.tunnel'
+    default:
+      return 'station.bay'
+  }
+}
 
 export interface MobileInputState {
   /** -1 (left) to +1 (right) */
@@ -71,8 +90,16 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     inputRef.current.forward = 0
   }
 
+  const actionText = focusedStation
+    ? t(uiStrings[resolveStationActionKey(focusedStation)], locale) ||
+      (locale === 'zh' ? '交互' : 'interact')
+    : locale === 'zh'
+      ? '交互'
+      : 'interact'
+
   const interactLabel =
-    t(uiStrings['prompt.tapToInteract'], locale) || (locale === 'zh' ? '点击交互' : 'Tap to Interact')
+    ui(uiStrings, 'prompt.tapToInteract', locale, { action: actionText }) ||
+    (locale === 'zh' ? `点击${actionText}` : `Tap to ${actionText}`)
 
   return (
     <div
