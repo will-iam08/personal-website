@@ -264,6 +264,7 @@ export const StationOpening: React.FC<Props> = ({
     fired: new Set<string>(),
     mx: 0, my: 0, tx: 0, ty: 0,
     skip: skipNonce,
+    pendingSkip: false,
     rainStretch: 1,
     hold: null as number | null,
   })
@@ -350,6 +351,11 @@ export const StationOpening: React.FC<Props> = ({
     s.t0 = performance.now()
     s.fired.clear()
     if (mode === 'ask') s.fast = false
+    // a skip that arrived just before this phase committed applies now (never to the question itself)
+    if (s.pendingSkip && (mode === 'arrive' || mode === 'yes' || mode === 'no' || mode === 'back')) {
+      s.fast = true
+      s.pendingSkip = false
+    }
   }
 
   const startArrive = () => {
@@ -378,6 +384,7 @@ export const StationOpening: React.FC<Props> = ({
     go('back')
   }
   const snapTitle = () => {
+    st.current.pendingSkip = false
     boardMode.current = 'idle'
     m.sh.visible = false
     m.rs.visible = false
@@ -386,6 +393,7 @@ export const StationOpening: React.FC<Props> = ({
     setFov(FOV)
   }
   const snapLanded = () => {
+    st.current.pendingSkip = false
     m.sh.visible = true
     m.sh.position.copy(LPAD)
     m.sh.rotation.set(0, Math.PI, 0)
@@ -416,7 +424,17 @@ export const StationOpening: React.FC<Props> = ({
     const s = st.current
     if (skipNonce === s.skip) return
     s.skip = skipNonce
-    if (s.mode === 'title' || s.mode === 'landed' || s.mode === 'ask') return
+    const P = props.current
+    if (s.mode === 'ask') {
+      // never skip the question itself; but if the answer was just given, remember the skip for yes/no
+      if (P.screen === 'boarding' && P.boardingChoice) s.pendingSkip = true
+      return
+    }
+    if (s.mode === 'title' || s.mode === 'landed') {
+      // the app already moved to entering/leaving but the screen effect has not committed the new mode yet
+      if (P.screen === 'entering' || P.screen === 'leaving' || (P.screen === 'boarding' && P.boardingChoice)) s.pendingSkip = true
+      return
+    }
     s.fast = true
     // jump straight to the end of the arrival: researcher at the platform asking
     if (s.mode === 'arrive' || s.mode === 'ramp' || s.mode === 'walkout') {
