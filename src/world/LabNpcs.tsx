@@ -198,6 +198,23 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
       } else src = models.courier.scene
       const model = src.clone(true)
       tune(model)
+      if (src === models.aria.scene) {
+        // ARIA's lights are small accents: cut their emission ~70% so they do not bloom over the drone
+        model.traverse((c) => {
+          const m = c as THREE.Mesh
+          if (!m.isMesh) return
+          const mat = (m.material as THREE.MeshStandardMaterial).clone()
+          mat.emissiveIntensity = (mat.emissiveIntensity || 1) * 0.3
+          if (c.name.startsWith('Rotor')) {
+            // rotor discs read as faint spinning glass rather than bright plates
+            mat.transparent = true
+            mat.opacity = 0.22
+            mat.emissiveIntensity = 0.4
+            mat.depthWrite = false
+          }
+          m.material = mat
+        })
+      }
       model.scale.setScalar(SCALE)
       model.rotation.y = Math.PI // models face -Z; the walker rotates toward +Z
       g.add(model)
@@ -286,7 +303,7 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
         bubbleCtx.fillStyle = '#d8f6ff'
         bubbleCtx.font = loc === 'zh' ? '9px "Fusion Pixel", monospace' : '11px "VT323", monospace'
         const rawText = def.line[loc] || def.line.en
-        const maxChars = loc === 'zh' ? 14 : 24
+        const maxChars = loc === 'zh' ? 12 : 20
         const clipped = rawText.length > maxChars ? `${rawText.slice(0, maxChars - 1)}…` : rawText
         bubbleCtx.fillText(clipped, 4 + nameW + 7, loc === 'zh' ? 4 : 3)
         bubbleTex.needsUpdate = true
@@ -360,6 +377,8 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
 
     let nearestTalking: NpcDef | null = null
     let bestDist = 6.0
+    let bubbleNpc: NpcRuntime | null = null
+    let bubbleDist = 6.5
 
     for (const n of bundle.runtimes) {
       let tx: number
@@ -401,7 +420,11 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
 
       if (playerInLab) {
         const dist = Math.hypot(px - n.x, pz - n.z)
-        n.sprite.visible = dist > 1.4 && dist < 6.5
+        n.sprite.visible = false
+        if (dist > 1.4 && dist < bubbleDist) {
+          bubbleDist = dist
+          bubbleNpc = n
+        }
         if (!n.follow && n.def.kind !== 'dog' && dist < bestDist) {
           bestDist = dist
           nearestTalking = n.def
@@ -410,6 +433,9 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
         n.sprite.visible = false
       }
     }
+
+    // only the nearest NPC shows a bubble, so bubbles never overlap
+    if (bubbleNpc) (bubbleNpc as NpcRuntime).sprite.visible = true
 
     const nextId = nearestTalking?.id ?? null
     if (nextId !== lastReportedIdRef.current) {

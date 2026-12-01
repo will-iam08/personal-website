@@ -484,8 +484,8 @@ export const StationOpening: React.FC<Props> = ({
     if (outLights.current) outLights.current.visible = !indoors
     if (bloomRef.current) {
       // indoors the bright signage and plaques would wash out, so the glow is gentler
-      bloomRef.current.strength = indoors ? 0.22 : 0.5
-      bloomRef.current.threshold = indoors ? 1.15 : 1.0
+      bloomRef.current.strength = indoors ? 0.12 : 0.5
+      bloomRef.current.threshold = indoors ? 1.5 : 1.0
     }
     if (mainLights.current) mainLights.current.visible = inMain
     if (baseLights.current) baseLights.current.visible = inBasement
