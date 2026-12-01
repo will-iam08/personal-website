@@ -220,6 +220,8 @@ export interface WorldProps {
   signs: Sign[]
   /** Player is looking at / near a station (null when none). Drives the HUD prompt. */
   onFocusStation: (id: StationId | null) => void
+  /** v3.2: player is within an anchor's radius (null when none). Drives the '[E] 查看 · name' prompt. */
+  onNearStation?: (id: StationId | null) => void
   /** Player pressed E / clicked / tapped a station. App routes it to the right UI. */
   onInteract: (id: StationId) => void
   onFloorChange?: (floor: Floor) => void

@@ -23,6 +23,10 @@ export interface AppState {
   chapter: ChapterId
   modal: ModalId
   focusedStation: StationId | null
+  /** v3.2: station whose anchor the player is standing near (prompt pill). Set by the world via App. */
+  nearStation: StationId | null
+  /** v3.2: index into content.projects shown on the project screens (world and UI stay in sync). */
+  projectIndex: number
   floor: Floor
   worldReady: boolean
   /** Coarse pointer / touch device → show joystick & tap controls. */
@@ -46,6 +50,10 @@ export interface AppState {
   openModal: (m: Exclude<ModalId, null>) => void
   closeModal: () => void
   setFocusedStation: (s: StationId | null) => void
+  setNearStation: (s: StationId | null) => void
+  setProjectIndex: (i: number) => void
+  /** Step the project screens; `count` = content.projects.length (excluding nothing). */
+  stepProject: (delta: number, count: number) => void
   setFloor: (f: Floor) => void
   setWorldReady: (r: boolean) => void
   setSigns: (s: Sign[]) => void
@@ -91,6 +99,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
   chapter: '00',
   modal: null,
   focusedStation: null,
+  nearStation: null,
+  projectIndex: 0,
   floor: 'main',
   worldReady: false,
   isTouch: !!isTouch,
@@ -120,6 +130,9 @@ export const useAppStore = create<AppState>()((set, get) => ({
   openModal: (modal) => set({ modal, bookOpen: false }),
   closeModal: () => set({ modal: null }),
   setFocusedStation: (focusedStation) => set({ focusedStation }),
+  setNearStation: (nearStation) => set({ nearStation }),
+  setProjectIndex: (projectIndex) => set({ projectIndex }),
+  stepProject: (delta, count) => set({ projectIndex: (((get().projectIndex + delta) % count) + count) % count }),
   setFloor: (floor) => set({ floor }),
   setWorldReady: (worldReady) => set({ worldReady }),
   setSigns: (signs) => set({ signs }),

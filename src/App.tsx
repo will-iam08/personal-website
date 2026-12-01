@@ -79,6 +79,7 @@ export default function App() {
     [setFloor],
   )
   const onFocusStation = useCallback((id: StationId | null) => setFocusedStation(id), [setFocusedStation])
+  const onNearStation = useCallback((id: StationId | null) => useAppStore.getState().setNearStation(id), [])
   const onReady = useCallback(() => setWorldReady(true), [setWorldReady])
   const onTransitionEnd = useCallback((to: 'play' | 'title') => {
     const cur = useAppStore.getState().screen
@@ -113,6 +114,7 @@ export default function App() {
           paused={paused}
           signs={signs}
           onFocusStation={onFocusStation}
+          onNearStation={onNearStation}
           onInteract={handleStationInteract}
           onFloorChange={onFloorChange}
           onReady={onReady}
