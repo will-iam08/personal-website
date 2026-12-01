@@ -124,6 +124,11 @@ canvas { image-rendering: pixelated; touch-action: none; }
   .nn-pill { font-size: 19px; bottom: 92px; }
 }
 
+/* Touch controls (joystick + jump, ~178px tall from the bottom): keep prompts and panels clear of them */
+.nn-touch .nn-pill, .nn-touch .nn-npc { bottom: calc(190px + env(safe-area-inset-bottom, 0px)); }
+.nn-touch .nn-info { bottom: calc(190px + env(safe-area-inset-bottom, 0px)); max-height: calc(100dvh - 270px); }
+.nn-dlg:focus { outline: none; }
+
 /* ═════════ Easter egg ═════════ */
 .nn-egg { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; pointer-events: none !important; opacity: 0; transition: opacity .3s; }
 .nn-egg[data-on="1"] { opacity: 1; }

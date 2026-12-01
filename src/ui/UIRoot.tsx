@@ -23,6 +23,7 @@ export const UIRoot: React.FC = () => {
   const modal = useAppStore((st) => st.modal)
   const ready = useAppStore((st) => st.worldReady)
   const skipTransition = useAppStore((st) => st.skipTransition)
+  const isTouch = useAppStore((st) => st.isTouch)
 
   useEffect(() => {
     document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en'
@@ -129,7 +130,7 @@ export const UIRoot: React.FC = () => {
   const showHud = (screen === 'play' && bootDone) || screen === 'leaving'
 
   return (
-    <div className="nn-ui">
+    <div className={`nn-ui${isTouch ? ' nn-touch' : ''}`}>
       <div className="nn-fx" aria-hidden />
       {screen === 'title' && !ready && <div className="nn-loading" aria-hidden />}
       {showTitle && <Title phase={titlePhase} />}
