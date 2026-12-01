@@ -335,6 +335,14 @@ export type SfxName =
   | 'sign-place'
   | 'redstone-on' // bay lamp powers on
   | 'error'
+  // v4 station opening (Sol)
+  | 'shuttle-approach' // distant engine swell as it flies in
+  | 'shuttle-land' // thrusters flare + gear thunk + steam burst
+  | 'ramp-open' // hydraulic hiss + servo
+  | 'ramp-close'
+  | 'shuttle-takeoff' // thrusters spool up and leave
+  | 'dialog-blip' // short terminal blip when the researcher speaks
+  | 'board' // footsteps up the ramp + hatch seal
 
 export interface SfxEngine {
   /** Must be called from a user gesture before first sound (browser autoplay rules). */
@@ -343,4 +351,6 @@ export interface SfxEngine {
   setMuted(muted: boolean): void
   /** Optional low ambient hum for the basement. */
   setAmbience(floor: Floor | null): void
+  /** v4: continuous scene beds, cross-faded. 'station' = rain + distant traffic + platform hum; 'flight' = cabin engine drone; null = off. Optional for older engines. */
+  setScene?(scene: 'station' | 'flight' | 'lab' | null): void
 }
