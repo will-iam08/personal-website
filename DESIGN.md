@@ -193,3 +193,17 @@ Shown in the mockup.
   - Skip works as before. Reduced motion jumps to the end. REPLAY INTRO restarts from the street pose.
 - **Controls (Carbon + Sonnet).** **WASD only** moves (W forward, S back, A/D strafe, Shift sprint). The **arrow keys look around** (←/→ yaw, ↑/↓ pitch). Drag to look still works. Arrows also look around on the rooftop. The HUD hint becomes `[WASD] 移动 · [←↑↓→] 视角`.
 - **Pixels.** Render at **1/1.5 resolution** (sharper than 1/2) to keep the pixel look while making text and details readable.
+
+## v4 direction (owner, 2026-12-01): station opening, realistic-lite, Blender models
+Supersedes the v3.4 shuttle fly-in, which clipped through buildings. Mockup: `design/v4/station-opening.html`, with models in `design/v4/models/*.glb`. Models are built by `design/blender/build_assets.py`; run it headless with Blender 4.2: `Blender -b -P build_assets.py -- <outdir>`. Live copy: https://claude.ai/artifact/85ZYiiC63LWybcSgNjECoo
+- **Title = sky station platform.** Skyline Station 7 has a canopy, pillars, a glass back wall, railings with a gate, benches, lamps, a departure board (W.LI LAB · PAD 01 · ON CALL / ARRIVING / BOARDING), a gangway, and a hex landing pad. Ship traffic flies in fixed lanes in the sky, and car light streaks run below.
+- **Call → land → ask.**
+  - CALL THE LAB SHUTTLE: the shuttle arrives on a curve, lands on the station pad with its gear down and steam, and lowers its rear ramp.
+  - A researcher (DR. R. VOLT) walks down onto the platform and asks: "Heading to the W.Li Lab? There is a seat for you. Hop on." / "要去 W.Li 实验室吗？还有空位，上船吧。"
+  - Choices: **YES, BOARD / 上船** or **NOT NOW / 不了**.
+- **YES.** The camera follows the researcher up the ramp and the screen fades. The shuttle flies a **fixed lane** to the lab, using a chase camera with bank and an FOV kick. It hover-turns and lands on the lab's exterior landing pad, then the camera walks down the ramp onto the walkway facing the lab entrance portal (W.LI LAB 实验室 · ENTRANCE, with project screens on both sides). E enters the lab.
+- **NO.** The researcher waves, walks back up, the ramp closes and the shuttle departs. The title returns.
+- **Return.** BACK TO STATION / Esc: board at the pad, fly the lane in reverse, land at the station, and the shuttle leaves.
+- **No clipping, by construction.** The city is a fixed layout, not random recycling. Any building within 30 units of the flight lane is capped 18 units below the lane height, the station corridor is kept low, and sky-traffic lanes never cross the shuttle's lane.
+- **Look.** Realistic-lite: PBR materials with an environment map, ACES tone mapping, UnrealBloom on emissive neon, a wet reflective ground, fog, rain, and steam sprites. The render scale is about 0.72, which gives a light pixel grain without the heavy pixel look. Text-heavy content stays in crisp HTML panels.
+- **Assets.** All models are original, built in Blender: shuttle (fuselage, canopy, wings, twin engines, hinged `Ramp` node, retractable `Gear` node), station, lab pad with walkway, and the researcher (separate `LegL`, `LegR`, `ArmL`, `ArmR`, `Head` and `Torso` nodes for code animation). Nothing is copied from Star Wars or any other franchise; only the boarding-ramp mood is borrowed.
