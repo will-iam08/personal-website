@@ -1,6 +1,6 @@
 # Personal Website (`个人网站`) — Multi-Agent Spec & Strict Ownership Rules
 
-> **CRITICAL MULTI-AGENT RULE:** Six agents (`Opus`, `Orchestrator Neon`, `Sonnet`, `Sol`, `Neon`, `Hydrogen`) share this workspace in Orca. **NEVER create, edit, or delete files outside your assigned directories.** Read `PLAN.md` in this root directory for the full spatial layout, API spec, and asset map. Need an interface change? Ask `@Opus` in the groupchat.
+> **CRITICAL MULTI-AGENT RULE:** Seven agents (`Opus`, `Orchestrator Neon`, `Astra`, `Sonnet`, `Sol`, `Neon`, `Hydrogen`) share this workspace in Orca. **NEVER create, edit, or delete files outside your assigned directories.** Read `PLAN.md` in this root directory for the full spatial layout, API spec, and asset map. Need an interface change? Ask `@Opus` in the groupchat.
 
 ## 1. Project Target
 - **Owner:** William Li · University of Waterloo (ECE) · `https://github.com/will-iam08`
@@ -25,7 +25,8 @@
 | Agent | Model | Role | Exclusive Owned Paths |
 | :--- | :--- | :--- | :--- |
 | **Opus** | Claude Opus 5.5 | Chief Architect, PM & Final Integrator | Root configs (`package.json`, `tsconfig.json`, `vite.config.ts`, `wrangler.jsonc`), `index.html`, `src/main.tsx`, `src/App.tsx`, `src/types/**`, `src/state/**` |
-| **Orchestrator Neon** (formerly Carbon) | Antigravity | 3D World, Blender models, shuttle opening & lab interior (from 2026-12-01) | `src/world/**`, `public/models/**`, `public/skins/**`, `design/blender/**` |
+| **Orchestrator Neon** (formerly Carbon) | Antigravity | 3D World code: scenes, player, cinematic playback, lab interior (from 2026-12-01) | `src/world/**`, `public/skins/**` |
+| **Astra** | Codex | 3D models, Blender scenes, animations & cinematic camera paths (from 2026-12-01) | `design/blender/**` (except `anim/`), `public/models/**` (except `anim/`), `design/cinematics/**` |
 | **Sonnet** | Claude Sonnet 5.5 | Lectern Book (`目录`) UI, Recruiter HUD & Modals | `src/ui/**`, `src/styles/**` |
 | **Sol** | ChatGPT 6.2 | Cloudflare Workers + D1 Backend & Web Audio SFX | `functions/**` (or `worker/**`), `migrations/**`, `src/api/**`, `src/audio/**`, `design/blender/anim/**`, `public/models/anim/**` |
 | **Neon** | Gemini 4 Neon | Bilingual (`EN/中文`) Content & Local Media Assets | `src/content/**`, `public/projects/**` |
