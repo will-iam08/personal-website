@@ -162,6 +162,22 @@ export interface PortfolioContent {
   ui: UIStrings
   /** v2: yellow splash lines on the title screen (short, ≤ 28 chars EN, resume-backed, playful). */
   splashes?: LocalizedText[]
+  /** v3.1: hobbies shown in the lab's hobbies corner. */
+  hobbies?: Hobbies
+}
+
+export interface FavoriteMovie {
+  title: string // shown as-is, e.g. 'Project Hail Mary'
+  year: number
+  /** One or two sentences on why he likes it. */
+  note: LocalizedText
+  /** Optional original pixel-art poster under /projects/hobbies/ (never the official poster). */
+  poster?: string
+}
+
+export interface Hobbies {
+  label: LocalizedText // 'Hobbies' / '兴趣爱好'
+  movies: FavoriteMovie[] // first one is the featured pick
 }
 
 /* ───────────────────────── 3D world ↔ app ───────────────────────── */
@@ -176,9 +192,11 @@ export type StationId =
   | 'contact-desk'
   | 'trapdoor'
   | 'tunnel'
+  | 'hobbies' // v3.1: hobbies corner in the lab (movie poster) → movie card
+  | 'project-screen' // v3.1: big project screen; interact = next project
   | `bay:${string}`
 
-export type Floor = 'main' | 'basement'
+export type Floor = 'rooftop' | 'main' | 'basement'
 
 export interface WorldProps {
   content: PortfolioContent

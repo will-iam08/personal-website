@@ -5,7 +5,7 @@
 import { create } from 'zustand'
 import type { ChapterId, Floor, Locale, Screen, Sign, SiteStats, StationId, ViewMode } from '@/types/portfolio'
 
-export type ModalId = 'guestbook' | 'contact' | 'resume' | null
+export type ModalId = 'guestbook' | 'contact' | 'resume' | 'movie' | null
 export type { Screen }
 
 export interface AppState {

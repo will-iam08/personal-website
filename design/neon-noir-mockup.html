@@ -49,6 +49,17 @@ body{background:var(--bg);color:var(--ink);font:20px/1.25 VT323,"Fusion",monospa
 .hud .pr{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);animation:none;white-space:nowrap}
 .hud .hb{position:absolute;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;gap:4px;pointer-events:auto}
 .hud .hb .slot{width:40px;height:40px}
+ .flash{position:absolute;inset:0;z-index:5;background:#bff6ff;opacity:0;pointer-events:none}
+.flash.on{animation:flash .45s steps(4)}
+@keyframes flash{0%{opacity:0}20%{opacity:.85}100%{opacity:0}}
+.movie{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:18px;width:min(720px,100%);background:#0a0f1ef2;box-shadow:inset 0 0 0 2px var(--mag),0 0 30px #ff2bd640;padding:18px;clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);animation:wipe .45s steps(9) both}
+.movie canvas{width:100%;height:auto;image-rendering:pixelated;box-shadow:0 0 0 2px var(--mag)}
+.movie h3{margin:0 0 6px;font:700 14px Silkscreen,monospace;color:var(--mag)}
+.movie .big{font:700 clamp(22px,3vw,30px)/1.1 Silkscreen,monospace;color:var(--amb)}
+.movie .meta{color:var(--mute);margin:4px 0 10px}
+.movie p{margin:0 0 8px}
+.movie .hint{color:var(--mute);font-size:16px}
+@media(max-width:600px){.movie{grid-template-columns:minmax(0,1fr)}.movie canvas{max-width:180px}}
 .egg{position:absolute;inset:0;display:grid;place-items:center;z-index:8;pointer-events:none;opacity:0;transition:opacity .3s}
 .egg.on{opacity:1}
 .egg span{font:700 clamp(48px,10vw,120px)/1 "Fusion",monospace;color:#bff6ff;text-shadow:0 0 18px var(--cy),4px 0 0 var(--mag);letter-spacing:.2em;animation:holo .12s steps(2) infinite;background:repeating-linear-gradient(0deg,#0000 0 3px,#00e5ff2e 3px 4px);padding:10px 24px}
@@ -111,7 +122,9 @@ h2{font:700 clamp(22px,2.6vw,30px)/1.1 Silkscreen,monospace;margin:0 0 6px;color
   </div>
   <button class="skip" id="skip" hidden>SKIP ▸ <small style="color:var(--mute)">esc</small></button>
   <div class="boot" id="boot" hidden></div>
-  <div class="hud" id="hud" hidden><div class="loc">&gt; rooftop // lab.map</div><div class="acts"><button id="totitle">◂ BACK TO TITLE <span style="color:var(--mute)">esc</span></button><button id="replay">REPLAY INTRO</button></div><div class="prompt pr"><span class="key">E</span>进入实验室 // enter lab</div><div class="hb"><span class="slot on">目录</span><span class="slot">CV</span><span class="slot">MAP</span><span class="slot">MSG</span><span class="slot">@</span><span class="slot">EN</span><span class="slot">CAM</span><span class="slot">SND</span><span class="slot" id="exitslot">EXIT</span></div></div>
+  <div class="hud" id="hud" hidden><div class="loc" id="hloc">&gt; rooftop // lab.map</div><div class="acts"><button id="totitle">◂ BACK TO TITLE <span style="color:var(--mute)">esc</span></button><button id="replay">REPLAY INTRO</button><button id="toroof" hidden>◂ ROOFTOP</button></div><div class="prompt pr" id="hpr"><span class="key">E</span>进入实验室 // enter lab</div><div class="hb"><span class="slot on">目录</span><span class="slot">CV</span><span class="slot">MAP</span><span class="slot">MSG</span><span class="slot">@</span><span class="slot">EN</span><span class="slot">CAM</span><span class="slot">SND</span><span class="slot" id="exitslot">EXIT</span></div></div>
+  <div class="flash" id="flash"></div>
+  <div class="overlay" id="mv" hidden><div class="movie"><canvas id="mvc" width="64" height="96"></canvas><div class="mvt"><h3>HOBBIES // 电影</h3><div class="big">PROJECT HAIL MARY</div><div class="meta">2026 favorite film · 今年最爱的电影</div><p>A lone science teacher wakes up light-years from home with one job: save the sun. Problem-solving under pressure, real science, and an unlikely friendship. Exactly my kind of engineering story.</p><p class="hint">pixel fan art · click anywhere to close</p></div></div></div>
   <div class="egg" id="egg"><span>李南东</span></div>
   <div class="overlay" id="ov" hidden><div class="shard"><h3>00 // CONTENTS</h3><div class="meta">click anywhere to close</div><ul><li>01 MotionTrack · ESP32 wearable</li><li>02 Internship Notebook · offline PWA</li><li>03 Pebble · AI study tutor</li><li>04 Electrium · firmware lead</li><li>05 under construction…</li></ul></div></div>
   <div class="corner l">v3 · github.com/will-iam08</div><div class="corner r">w624li@uwaterloo.ca</div>
@@ -167,12 +180,26 @@ if(ok){
  function mesh(g,m){const geo=new T.BufferGeometry();geo.setAttribute("position",new T.Float32BufferAttribute(g.p,3));geo.setAttribute("uv",new T.Float32BufferAttribute(g.u,2));geo.setAttribute("color",new T.Float32BufferAttribute(g.c,3));return new T.Mesh(geo,m)}
  const WORDS=["工程","固件","电路","开放","实验室","数据","芯片","信号","夜市"],signTex={};
  const redraws=[];function getSign(w){if(signTex[w])return signTex[w];const c=document.createElement("canvas");c.width=14;c.height=12*w.length+6;const g=c.getContext("2d");const draw=()=>{g.fillStyle="#05060d";g.fillRect(0,0,c.width,c.height);g.strokeStyle="#ffffff";g.strokeRect(.5,.5,c.width-1,c.height-1);g.fillStyle="#fff";g.font="10px Fusion, monospace";g.textBaseline="top";[...w].forEach((ch,i)=>g.fillText(ch,2,3+i*12))};draw();const t=tex(c);redraws.push(()=>{draw();t.needsUpdate=true});return signTex[w]=t}
- const ads=[0,1,2].map(()=>{const c=document.createElement("canvas");c.width=64;c.height=36;return{c,g:c.getContext("2d"),t:tex(c)}});
- function drawAds(t){const[a,b,o]=ads;
-  a.g.fillStyle="#05060d";a.g.fillRect(0,0,64,36);a.g.fillStyle="#ff2bd6";a.g.fillRect(0,0,64,2);a.g.fillRect(0,34,64,2);a.g.font="8px Silkscreen, monospace";a.g.textBaseline="top";a.g.fillStyle="#00e5ff";const msg="FIRMWARE // REACT // ESP32 // C++ // ";const off=-(t*.6%220);a.g.fillText(msg+msg,off,8);a.g.fillStyle="#ffb000";a.g.fillText("WILL.LI",14,22);a.t.needsUpdate=true;
-  const on=Math.floor(t/30)%2;b.g.fillStyle=on?"#ff2bd6":"#05060d";b.g.fillRect(0,0,64,36);b.g.fillStyle=on?"#05060d":"#ff2bd6";b.g.font="12px Silkscreen, monospace";b.g.textBaseline="top";b.g.fillText("HIRE",14,4);b.g.fillText("ME",22,19);b.t.needsUpdate=true;
-  o.g.fillStyle="#02140f";o.g.fillRect(0,0,64,36);o.g.fillStyle="#0a3a2c";for(let x=0;x<64;x+=8)o.g.fillRect(x,0,1,36);for(let y=0;y<36;y+=6)o.g.fillRect(0,y,64,1);o.g.fillStyle="#38ff9c";for(let x=0;x<64;x++){const y=18+Math.round(Math.sin(x*.25+t*.08)*9*Math.sin(t*.01+x*.02));o.g.fillRect(x,y,1,1)}o.t.needsUpdate=true}
- const adMats=ads.map(a=>new T.MeshBasicMaterial({map:a.t}));
+ // ---- his projects: data, images, the big project screen, billboards ----
+ const PROJ=[{img:"../public/projects/motion-track/wearable-hero.jpg",t:"MOTIONTRACK",zh:"康复穿戴",m:"90–100% REP DETECTION",s:"ESP32 · MPU6050 · REACT",c:"#00e5ff"},{img:"../public/projects/internship-notebook/hero-banner.jpg",t:"INTERNSHIP NOTEBOOK",zh:"实习手账",m:"320+ UNIT · 120+ E2E TESTS",s:"PWA · SUPABASE · JAVA API",c:"#ff2bd6"},
+  {img:"../public/projects/pebble/promo-banner.png",t:"PEBBLE",zh:"AI 学习助教",m:"CHROME AI TUTOR · v2.3.0",s:"REACT 19 · TYPESCRIPT · BYOK",c:"#ffb000"},{img:"../public/projects/hardware-lab/stealth-bike-report.jpg",t:"ELECTRIUM",zh:"固件负责人",m:"FIRMWARE LEAD · 10 ENGINEERS",s:"ESP32 · VESC · SSD1309",c:"#8f6bff"}];
+ PROJ.forEach(p=>{p.im=new Image();p.im.src=p.img});
+ const scr={c:document.createElement("canvas")};scr.c.width=128;scr.c.height=72;scr.g=scr.c.getContext("2d");scr.t=tex(scr.c);let scrIdx=0,scrT0=0;
+ function drawScreen(t){const g=scr.g,p=PROJ[scrIdx],k=Math.min(1,(t-scrT0)/20);g.imageSmoothingEnabled=false;g.fillStyle="#05060d";g.fillRect(0,0,128,72);
+  if(p.im.complete&&p.im.naturalWidth){const iw=68,ih=46;g.drawImage(p.im,0,0,p.im.naturalWidth,p.im.naturalHeight,4,13,iw,ih);g.fillStyle="#00000030";for(let y=13;y<59;y+=2)g.fillRect(4,y,iw,1)}
+  g.strokeStyle=p.c;g.strokeRect(3.5,12.5,69,47);g.fillStyle=p.c;g.fillRect(0,0,128,9);g.fillStyle="#05060d";g.font="7px Silkscreen, monospace";g.textBaseline="top";g.fillText("PROJECT 0"+(scrIdx+1)+" // W.LI LAB",3,1);
+  g.fillStyle="#fff";g.font="8px Silkscreen, monospace";const words=p.t.split(" ");words.forEach((w,i)=>g.fillText(w,77,14+i*9));g.fillStyle=p.c;g.font="9px Fusion, monospace";g.fillText(p.zh,77,14+words.length*9+1);
+  g.fillStyle="#ffb000";g.font="6px Silkscreen, monospace";const mw=p.m.split(" · ");mw.forEach((w,i)=>g.fillText(w.slice(0,13),77,44+i*7));g.fillStyle="#8094aa";g.fillText(p.s.slice(0,30),4,62);
+  g.fillStyle="#1b2a44";g.fillRect(0,70,128,2);g.fillStyle=p.c;g.fillRect(0,70,Math.floor(128*((t-scrT0)%240)/240),2);if(k<1){g.fillStyle="#05060d";g.fillRect(0,Math.floor(72*k),128,72)}scr.t.needsUpdate=true;
+  if(t-scrT0>=240){scrT0=t;scrIdx=(scrIdx+1)%PROJ.length}}
+ const ads=[0,1,2,3].map(()=>{const c=document.createElement("canvas");c.width=64;c.height=36;return{c,g:c.getContext("2d"),t:tex(c)}});
+ function drawAds(t){const[a,b,o,h]=ads;
+  a.g.fillStyle="#05060d";a.g.fillRect(0,0,64,36);a.g.fillStyle="#ff2bd6";a.g.fillRect(0,0,64,2);a.g.fillRect(0,34,64,2);a.g.font="8px Silkscreen, monospace";a.g.textBaseline="top";a.g.fillStyle="#00e5ff";const msg="MOTIONTRACK // INTERNSHIP NOTEBOOK // PEBBLE // ELECTRIUM // ";const off=-(t*.6%330);a.g.fillText(msg+msg,off,7);a.g.fillStyle="#ffb000";a.g.fillText("W.LI PROJECTS",3,22);a.t.needsUpdate=true;
+  const mi=Math.floor(t/90)%4,met=[["320+","UNIT TESTS"],["90%+","REP DETECT"],["10","FW ENGINEERS"],["v2.3","PEBBLE"]][mi];b.g.fillStyle="#05060d";b.g.fillRect(0,0,64,36);b.g.strokeStyle="#ffb000";b.g.strokeRect(.5,.5,63,35);b.g.fillStyle="#ffb000";b.g.font="14px Silkscreen, monospace";b.g.textBaseline="top";b.g.fillText(met[0],4,4);b.g.fillStyle="#d8f6ff";b.g.font="7px Silkscreen, monospace";b.g.fillText(met[1],4,24);b.t.needsUpdate=true;
+  o.g.fillStyle="#02140f";o.g.fillRect(0,0,64,36);o.g.fillStyle="#0a3a2c";for(let x=0;x<64;x+=8)o.g.fillRect(x,0,1,36);for(let y=0;y<36;y+=6)o.g.fillRect(0,y,64,1);o.g.fillStyle="#38ff9c";for(let x=0;x<64;x++){const y=20+Math.round(Math.sin(x*.25+t*.08)*8*Math.sin(t*.01+x*.02));o.g.fillRect(x,y,1,1)}o.g.font="6px Silkscreen, monospace";o.g.textBaseline="top";o.g.fillText("ESP32 // MPU6050 LIVE",2,2);o.t.needsUpdate=true;
+  const on=Math.floor(t/30)%2;h.g.fillStyle=on?"#ff2bd6":"#05060d";h.g.fillRect(0,0,64,36);h.g.fillStyle=on?"#05060d":"#ff2bd6";h.g.font="11px Silkscreen, monospace";h.g.textBaseline="top";h.g.fillText("HIRE ME",6,4);h.g.font="6px Silkscreen, monospace";h.g.fillText("SUMMER CO-OP",11,20);h.g.fillText("W624LI@UWATERLOO",3,28);h.t.needsUpdate=true;
+  drawScreen(t)}
+ const scrMat=new T.MeshBasicMaterial({map:scr.t});const adMats=[...ads.map(a=>new T.MeshBasicMaterial({map:a.t})),scrMat];
  const SEG=64,K=6,segs=[],flick=[];
  function makeSeg(){const grp=new T.Group(),B=G(),D=G();
   for(const side of[-1,1]){let z=0;const fx=side*12;
@@ -189,9 +216,10 @@ if(ok){
     if(rnd()<.4){const wd=pick(WORDS),m=new T.MeshBasicMaterial({map:getSign(wd),color:pick(NEON),transparent:true,blending:T.AdditiveBlending});
      const sh=1.5*wd.length+.6,s=new T.Mesh(new T.PlaneGeometry(1.7,sh),m);s.position.set(fx-side*.9,4+rnd()*Math.max(2,h-sh-6)+sh/2,zc);s.rotation.y=-side*Math.PI/2;s.userData.f=rnd()*9;grp.add(s);flick.push(s);
      box(D,fx-side*.45,s.position.y,zc,.9,.15,.15,[.1,.1,.14])}
-    if(h>26&&rnd()<.22){const bb=new T.Mesh(new T.PlaneGeometry(11,6.2),pick(adMats)),by=14+rnd()*(h-24);bb.position.set(fx-side*.25,by+3.1,zc);bb.rotation.y=-side*Math.PI/2;grp.add(bb);box(D,fx-side*.15,by-.3,zc,.3,6.8,11.6,[.06,.06,.09])}
+    if(h>26&&rnd()<.38){const bb=new T.Mesh(new T.PlaneGeometry(11,6.2),pick(adMats)),by=14+rnd()*(h-24);bb.position.set(fx-side*.25,by+3.1,zc);bb.rotation.y=-side*Math.PI/2;grp.add(bb);box(D,fx-side*.15,by-.3,zc,.3,6.8,11.6,[.06,.06,.09])}
     z-=d+rnd()*1.4}
-   let z2=0;while(z2>-SEG){const d=10+rnd()*14,w=10+rnd()*10,h=50+rnd()*110,x=side*(30+rnd()*14+w/2),zc=z2-d/2,tn=.6+rnd()*.25;
+   let z2=0;while(z2>-SEG){const d=10+rnd()*14,w=10+rnd()*10,h=50+rnd()*110,xf=side*(30+rnd()*14),x=xf+side*w/2,zc=z2-d/2,tn=.6+rnd()*.25;
+    if(d>15&&rnd()<.45){const bb=new T.Mesh(new T.PlaneGeometry(Math.min(d-2,18),Math.min(d-2,18)*.5625),rnd()<.5?scrMat:pick(adMats)),by=24+rnd()*30;bb.position.set(xf-side*.3,by,zc);bb.rotation.y=-side*Math.PI/2;grp.add(bb);box(D,xf-side*.15,by-Math.min(d-2,18)*.3,zc,.3,Math.min(d-2,18)*.6,Math.min(d-2,18)+.6,[.06,.06,.09])}
     box(B,x,0,zc,w,h,d,[tn*.85,tn*.9,tn],1);let top=h;if(rnd()<.7){const h2=10+rnd()*30;box(B,x,top,zc,w*.65,h2,d*.65,[tn*.8,tn*.85,tn],1);top+=h2}
     if(rnd()<.55){const c=neon(.9),ww=w*.65+.2,dd=d*.65+.2;box(D,x,top-1,zc+dd/2,ww,.35,.2,c);box(D,x,top-1,zc-dd/2,ww,.35,.2,c);box(D,x+ww/2,top-1,zc,.2,.35,dd,c);box(D,x-ww/2,top-1,zc,.2,.35,dd,c)}
     box(D,x,top,zc,.4,6+rnd()*8,.4,[.12,.13,.2]);z2-=d+rnd()*3}
@@ -255,7 +283,7 @@ if(ok){
  box(TD,0,53.7,pz,14.6,.6,10.6,[.07,.08,.12]);box(TD,0,54.3,pz+5.3,14.6,.14,.14,CY);box(TD,0,54.3,pz-5.3,14.6,.14,.14,CY);box(TD,7.3,54.3,pz,.14,.14,10.6,CY);box(TD,-7.3,54.3,pz,.14,.14,10.6,CY);
  box(TD,0,48.7,pz+5,14,.12,.12,sc(CY,.7));
  for(const x of[-5.2,-3.6,3.6,5.2]){box(TD,x,48.7,pz-2.6,1.3,3.8,1.6,DK2);for(let y=49.2;y<52.4;y+=.55)box(TD,x+.3,y,pz-1.78,.16,.12,.05,pick([CY,[.2,1,.55],MG,AM]))}
- box(TD,0,48.7,pz+4.95,3.2,4.1,.12,[.03,.035,.06]);box(TD,-1.7,48.7,pz+5.05,.18,4.2,.14,AM);box(TD,1.7,48.7,pz+5.05,.18,4.2,.14,AM);box(TD,0,52.85,pz+5.05,3.58,.18,.14,AM);
+ 
  box(TD,0,48.71,pz+7,3.6,.01,4,sc(AM,.18));
  // rooftop machinery
  box(TD,-8,48.3,4,3,1.6,2.4,[.09,.1,.15]);box(TD,-8,49.9,4,2.2,.1,1.6,sc(CY,.4));box(TD,8,48.3,5,2.4,1.2,2.4,[.09,.1,.15]);box(TD,8.6,48.3,-8,.35,14,.35,[.12,.13,.2]);box(TD,8.6,55,-8,2,.12,.12,[.12,.13,.2]);
@@ -265,7 +293,7 @@ if(ok){
  for(const x of[-4.2,4.2]){const g=new T.Mesh(new T.PlaneGeometry(4.8,4.9),glassM);g.position.set(x,51.15,pz+5);tower.add(g)}
  for(const sx of[-1,1]){const g=new T.Mesh(new T.PlaneGeometry(9.4,4.9),glassM);g.position.set(sx*6.8,51.15,pz);g.rotation.y=Math.PI/2;tower.add(g)}
  // door scan bar + status screen
- const scan=new T.Mesh(new T.PlaneGeometry(3,.14),new T.MeshBasicMaterial({color:0x00e5ff}));scan.position.set(0,49,pz+5.03);tower.add(scan);
+ const scan=new T.Mesh(new T.PlaneGeometry(2.4,.12),new T.MeshBasicMaterial({color:0x00e5ff}));scan.position.set(0,49,pz+5.03);tower.add(scan);
  const stc=document.createElement("canvas");stc.width=32;stc.height=20;const stg=stc.getContext("2d");const stt=tex(stc);
  const drawSt=on=>{stg.fillStyle="#021a10";stg.fillRect(0,0,32,20);stg.strokeStyle="#38ff9c";stg.strokeRect(.5,.5,31,19);stg.fillStyle="#38ff9c";stg.font="7px Silkscreen, monospace";stg.textBaseline="top";stg.fillText("LAB-01",3,3);stg.fillStyle=on?"#38ff9c":"#0d5a35";stg.fillText("ONLINE",3,11);stt.needsUpdate=true};drawSt(1);
  const st=new T.Mesh(new T.PlaneGeometry(1.6,1),new T.MeshBasicMaterial({map:stt}));st.position.set(2.75,50.9,pz+5.03);tower.add(st);
@@ -289,14 +317,76 @@ if(ok){
  const wc=document.createElement("canvas");wc.width=64;wc.height=12;const wcg=wc.getContext("2d");const wtex=tex(wc);
  const drawW=()=>{wcg.fillStyle="#05060d";wcg.fillRect(0,0,64,12);wcg.fillStyle="#fff";wcg.font="9px Silkscreen, monospace";wcg.textBaseline="top";wcg.fillText("W.LI  LAB",4,2);wtex.needsUpdate=true};drawW();redraws.push(drawW);
  const ws=new T.Mesh(new T.PlaneGeometry(14,2.6),new T.MeshBasicMaterial({map:wtex,color:0x00e5ff,transparent:true,blending:T.AdditiveBlending}));ws.position.set(0,8.6,12.2);tower.add(ws);
+ // ---- lab exterior upgrades: giant project screen, greebles, hex door, angled visor and fins ----
+ {const XD=G(),GR=[.32,.35,.42],GR2=[.2,.22,.28];
+  box(XD,0,22.4,9.1,19.6,11.6,.3,[.05,.06,.09]);box(XD,0,34.1,9.2,19.8,.25,.3,CY);box(XD,0,22.2,9.2,19.8,.25,.3,CY);
+  for(let y=13.5;y<47;y+=1.5){if(y>21.6&&y<34.6)continue;for(let x=-10.2;x<10.2;x+=.9+rnd()*1.2)if(rnd()<.55)box(XD,x,y,9.12,.3+rnd()*.7,.2+rnd()*.5,.18,rnd()<.12?sc(CY,.75):rnd()<.5?[.14,.16,.21]:[.09,.1,.14])}
+  for(let i=0;i<30;i++)box(XD,-13.5+rnd()*27,3.5+rnd()*7.5,12.1,.3+rnd()*1.2,.2+rnd()*.5,.18,rnd()<.2?sc(AM,.8):[.12,.13,.18]);
+  box(XD,-7.4,48.7,pz,.6,5.2,10.8,GR);box(XD,7.4,48.7,pz,.6,5.2,10.8,GR);box(XD,0,54.4,pz,15.4,.35,11.2,GR);
+  for(const sx of[-1,1])for(let k=0;k<3;k++)box(XD,sx*(7.9+k*.5),48.7,pz+1-k*2.4,.35,4.2-k,1.4,GR2);
+  tower.add(mesh(XD,dMat))}
+ const bigScr=new T.Mesh(new T.PlaneGeometry(19,10.7),scrMat);bigScr.position.set(0,28.2,9.27);tower.add(bigScr);
+ {const visor=new T.Mesh(new T.BoxGeometry(15.4,.3,3.2),new T.MeshBasicMaterial({color:0x3a4150}));visor.position.set(0,53.2,pz+6.2);visor.rotation.x=.35;tower.add(visor);
+  const vl=new T.Mesh(new T.BoxGeometry(15.4,.12,.12),new T.MeshBasicMaterial({color:0x00e5ff}));vl.position.set(0,52.68,pz+7.66);tower.add(vl);
+  const hexR=new T.Mesh(new T.RingGeometry(1.85,2.1,6),new T.MeshBasicMaterial({color:0xffb000,side:T.DoubleSide}));hexR.position.set(0,50.75,pz+5.12);hexR.rotation.z=Math.PI/6;tower.add(hexR);
+  const hexD=new T.Mesh(new T.CircleGeometry(1.85,6),new T.MeshBasicMaterial({color:0x070910}));hexD.position.set(0,50.75,pz+5.1);hexD.rotation.z=Math.PI/6;tower.add(hexD)}
  const lab={dish,beacon,ring,ring2,beams,scan,drawSt,pz};
  tower.visible=false;S.add(tower);
+ // ---- lab interior (separate scene): starship-bridge lab, holo table, project screen, viewports, hobbies corner ----
+ const IS=new T.Scene();IS.background=new T.Color(0x04050b);IS.fog=new T.FogExp2(0x070818,.012);const ic=new T.PerspectiveCamera(64,16/9,.3,200);
+ const ID=G(),PNL=[.22,.24,.3],PNL2=[.14,.15,.2],FL=[.06,.065,.09];
+ box(ID,0,-.2,-2,34,.2,26,FL);for(let z=-14;z<=10;z+=2)box(ID,0,.01,z,32,.01,.05,sc(CY,.18));for(let x=-16;x<=16;x+=2)box(ID,x,.01,-2,.05,.01,24,sc(CY,.18));
+ box(ID,0,11.6,-2,34,.3,26,[.05,.055,.08]);for(const x of[-8,0,8])box(ID,x,11.45,-2,.6,.12,24,[.8,.95,1]);
+ for(const sd of[-1,1]){for(let z=-13;z<=9;z+=2.2){box(ID,sd*16,0,z,.6,11.6,2,PNL);box(ID,sd*15.65,0,z+1.05,.2,11.6,.12,PNL2)}
+  for(const y of[2.2,8.6])box(ID,sd*15.6,y,-2,.15,.12,24,sc(CY,.7));box(ID,sd*15.2,0,-2,1.4,1.1,24,PNL2);box(ID,sd*14.5,1.1,-2,.12,.08,24,sc(MG,.8))}
+ box(ID,0,0,-14.3,34,11.6,.6,PNL);
+ box(ID,0,3.1,-13.9,13.4,7.6,.2,[.03,.035,.05]);box(ID,0,10.8,-13.85,13.6,.2,.2,CY);box(ID,0,2.9,-13.85,13.6,.2,.2,CY);
+ for(const sx of[-1,1]){box(ID,sx*11.5,3.5,-13.95,7,5.6,.15,[.02,.02,.03]);for(let k=0;k<3;k++)box(ID,sx*(8.6+k*2.9),3.4,-13.8,.3,5.8,.3,PNL2);box(ID,sx*11.5,9.2,-13.8,7.4,.25,.3,PNL2)}
+ for(const sx of[-1,1])for(let k=0;k<4;k++){const z=-11+k*2.4;box(ID,sx*12.3,0,z,2.4,1.6,1.8,PNL2);for(let i=0;i<8;i++)box(ID,sx*(11.3+(i%4)*.55),1.62,z-.5+Math.floor(i/4)*.7,.3,.08,.3,pick([CY,MG,AM,[.2,1,.55]]))}
+ box(ID,0,0,-3,7.4,1.1,7.4,[.12,.13,.18]);box(ID,0,1.1,-3,7.6,.12,7.6,CY);box(ID,0,.02,-3,11,.01,11,sc(CY,.14));
+ box(ID,13.2,0,7.6,4,9,.4,PNL);box(ID,13.2,0,7.8,2.6,7,.1,[.03,.04,.06]);box(ID,13.2,7.1,7.85,2.8,.18,.12,AM);
+ IS.add(mesh(ID,dMat));
+ // viewports: city at night
+ const vpc=document.createElement("canvas");vpc.width=64;vpc.height=52;{const g=vpc.getContext("2d"),gr=g.createLinearGradient(0,0,0,52);gr.addColorStop(0,"#03040a");gr.addColorStop(1,"#2c1048");g.fillStyle=gr;g.fillRect(0,0,64,52);
+  let x=0;while(x<64){const w=4+Math.floor(rnd()*7),h=14+Math.floor(rnd()*32);g.fillStyle=rnd()<.5?"#0b0d1c":"#10132a";g.fillRect(x,52-h,w,h);for(let y=52-h+2;y<52;y+=3)for(let xx=x+1;xx<x+w-1;xx+=2)if(rnd()<.3){g.fillStyle=pick(WIN);g.fillRect(xx,y,1,1)}x+=w}}
+ const vpt=tex(vpc);for(const sx of[-1,1]){const v=new T.Mesh(new T.PlaneGeometry(6.8,5.4),new T.MeshBasicMaterial({map:vpt}));v.position.set(sx*11.5,6.3,-13.85);IS.add(v)}
+ const mainScr=new T.Mesh(new T.PlaneGeometry(13,7.3),scrMat);mainScr.position.set(0,6.95,-13.75);IS.add(mainScr);
+ // holo table projection
+ const holo=new T.Group(),hm=new T.LineBasicMaterial({color:0x4fc8ff,transparent:true,opacity:.9,blending:T.AdditiveBlending});
+ holo.add(new T.LineSegments(new T.EdgesGeometry(new T.IcosahedronGeometry(1.8,1)),hm));const hring=new T.LineSegments(new T.EdgesGeometry(new T.TorusGeometry(2.8,.05,3,24)),hm);hring.rotation.x=Math.PI/2.3;holo.add(hring);
+ holo.position.set(0,4,-3);IS.add(holo);
+ const cone=new T.Mesh(new T.ConeGeometry(3.2,3,16,1,true),new T.MeshBasicMaterial({color:0x4fc8ff,transparent:true,opacity:.08,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}));cone.position.set(0,2.7,-3);IS.add(cone);
+ // hobbies corner: movie poster (original pixel art, title makes it recognisable)
+ const pc=document.createElement("canvas");pc.width=64;pc.height=96;const pg=pc.getContext("2d");
+ function drawPoster(){const g=pg;g.imageSmoothingEnabled=false;const gr=g.createLinearGradient(0,0,0,96);gr.addColorStop(0,"#020309");gr.addColorStop(1,"#0b1030");g.fillStyle=gr;g.fillRect(0,0,64,96);
+  let s=7;const r=()=>(s=s*16807%2147483647)/2147483647;for(let i=0;i<70;i++){g.fillStyle=r()<.2?"#9fdcff":"#ffffff";g.globalAlpha=.4+r()*.6;g.fillRect(Math.floor(r()*64),Math.floor(r()*96),1,1)}g.globalAlpha=1;
+  for(let rr=24;rr>0;rr--){g.fillStyle=rr>21?"#5a1a08":rr>16?"#b8420e":rr>9?"#f08a1a":"#ffd27a";g.beginPath();g.arc(52,82,rr,0,Math.PI*2);g.fill()}
+  g.fillStyle="#ffd27a";for(let i=0;i<14;i++){const a=r()*Math.PI*2,d=26+r()*6;g.fillRect(Math.floor(52+Math.cos(a)*d),Math.floor(82+Math.sin(a)*d),1,1)}
+  g.fillStyle="#c9ccd6";g.fillRect(8,58,22,3);g.fillRect(12,55,6,9);g.fillRect(26,56,3,7);g.fillStyle="#7a8090";g.fillRect(8,61,22,1);g.fillStyle="#7fe0ff";g.fillRect(5,58,3,3);g.fillRect(2,59,3,1);
+  g.fillStyle="#e8e8ee";g.fillRect(28,34,8,10);g.fillRect(29,30,6,5);g.fillRect(26,36,2,6);g.fillRect(36,35,3,2);g.fillRect(39,33,2,2);g.fillRect(29,44,3,6);g.fillRect(33,44,3,5);g.fillStyle="#e0a020";g.fillRect(30,31,4,3);g.fillStyle="#fff6c0";g.fillRect(31,31,1,1);
+  g.fillStyle="#555b6a";g.fillRect(36,42,8,1);g.fillRect(43,43,6,1);
+  g.textBaseline="top";g.fillStyle="#ffd27a";g.font="7px Silkscreen, monospace";g.fillText("PROJECT",14,6);g.fillStyle="#ffffff";g.font="10px Silkscreen, monospace";g.fillText("HAIL",17,14);g.fillText("MARY",16,24);
+  g.fillStyle="#8094aa";g.font="5px Silkscreen, monospace";g.fillText("2026",26,88);ptex&&(ptex.needsUpdate=true)}
+ let ptex=null;drawPoster();ptex=tex(pc);redraws.push(drawPoster);
+ const poster=new T.Mesh(new T.PlaneGeometry(4,6),new T.MeshBasicMaterial({map:ptex}));poster.position.set(-15.14,5.4,-6.5);poster.rotation.y=Math.PI/2;IS.add(poster);
+ {const PF=G();box(PF,-15.35,2.2,-6.5,.2,6.5,4.5,[.05,.05,.08]);box(PF,-15.2,8.45,-6.5,.2,.15,4.6,MG);box(PF,-15.2,2.3,-6.5,.2,.15,4.6,MG);box(PF,-15.2,2.3,-4.25,.2,6.3,.15,MG);box(PF,-15.2,2.3,-8.75,.2,6.3,.15,MG);
+  box(PF,-14.2,0,-6.5,1.4,1.1,3.4,[.1,.1,.14]);box(PF,-14.1,1.1,-7.4,.5,.7,.5,[.9,.15,.15]);box(PF,-14.1,1.8,-7.4,.55,.25,.55,[1,.95,.75]);IS.add(mesh(PF,dMat))}
+ const hc=document.createElement("canvas");hc.width=64;hc.height=20;const hg=hc.getContext("2d");const htex=tex(hc);
+ const drawHob=()=>{hg.fillStyle="#05060d";hg.fillRect(0,0,64,20);hg.fillStyle="#ff2bd6";hg.font="7px Silkscreen, monospace";hg.textBaseline="top";hg.fillText("HOBBIES",2,1);hg.fillStyle="#00e5ff";hg.font="8px Fusion, monospace";hg.fillText("兴趣 · 电影",2,10);htex.needsUpdate=true};drawHob();redraws.push(drawHob);
+ const hob=new T.Mesh(new T.PlaneGeometry(4.4,1.4),new T.MeshBasicMaterial({map:htex,transparent:true,blending:T.AdditiveBlending}));hob.position.set(-15.14,9.4,-6.5);hob.rotation.y=Math.PI/2;IS.add(hob);
+ const spot=new T.Mesh(new T.ConeGeometry(3,7,12,1,true),new T.MeshBasicMaterial({color:0xff6ad5,transparent:true,opacity:.05,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide}));spot.position.set(-13.5,7.5,-6.5);spot.rotation.z=-.35;IS.add(spot);
+ // signal wall (guestbook) on the right
+ const sc2=document.createElement("canvas");sc2.width=64;sc2.height=48;const sg=sc2.getContext("2d");const stex2=tex(sc2);
+ const drawSig=()=>{sg.fillStyle="#05060d";sg.fillRect(0,0,64,48);sg.strokeStyle="#00e5ff";sg.strokeRect(.5,.5,63,47);sg.fillStyle="#00e5ff";sg.font="6px Silkscreen, monospace";sg.textBaseline="top";sg.fillText("SIGNAL WALL",3,3);
+  sg.fillStyle="#d8f6ff";["> anon: sick lab!","> recruiter: nice","> ece26: hi will","> leave a signal_"].forEach((l,i)=>{sg.fillText(l,3,13+i*8)});stex2.needsUpdate=true};drawSig();
+ const sig=new T.Mesh(new T.PlaneGeometry(6,4.5),new T.MeshBasicMaterial({map:stex2}));sig.position.set(15.3,5.2,-5);sig.rotation.y=-Math.PI/2;IS.add(sig);
+ const ray=new T.Raycaster(),ndc=new T.Vector2();
  const RN=reduce?0:1800,rp=new Float32Array(RN*6);for(let i=0;i<RN;i++){const x=(Math.random()-.5)*44,y=Math.random()*44,z=-Math.random()*90;rp.set([x,y,z,x-.05,y-.9,z],i*6)}
  const rg=new T.BufferGeometry();rg.setAttribute("position",new T.BufferAttribute(rp,3));const rain=new T.LineSegments(rg,new T.LineBasicMaterial({color:0x7f9aff,transparent:true,opacity:.42}));S.add(rain);
  let camZ=0,mx=0,my=0,tx=0,ty=0,t=0,mode="title",curve=null,look=null,fStart=0,FD=5200;const endP=new T.Vector3(),endL=new T.Vector3();
  const ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
  hero.addEventListener("pointermove",e=>{const r=hero.getBoundingClientRect();mx=(e.clientX-r.left)/r.width-.5;my=(e.clientY-r.top)/r.height-.5;const lg=document.getElementById("logo");lg.style.setProperty("--px",(-mx*14)+"px");lg.style.setProperty("--py",(-my*10)+"px")});
- function size(){const w=hero.clientWidth,h=hero.clientHeight;R.setSize(Math.max(1,Math.floor(w/3)),Math.max(1,Math.floor(h/3)),false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+ function size(){const w=hero.clientWidth,h=hero.clientHeight;R.setSize(Math.max(1,Math.floor(w/3)),Math.max(1,Math.floor(h/3)),false);cam.aspect=w/h;cam.updateProjectionMatrix();ic.aspect=w/h;ic.updateProjectionMatrix()}
  new ResizeObserver(size).observe(hero);size();
  api.start=()=>{if(mode!=="title")return;mode="in";FD=5200;const tz=camZ-170;tower.position.set(0,0,tz);tower.visible=true;
   curve=new T.CatmullRomCurve3([cam.position.clone(),new T.Vector3(0,10,camZ-55),new T.Vector3(0,24,tz+80),new T.Vector3(0,60,tz+40),new T.Vector3(0,52,tz+13.5)]);
@@ -306,6 +396,12 @@ if(ok){
   curve=new T.CatmullRomCurve3([p0,new T.Vector3(0,p0.y+12,p0.z+14),new T.Vector3(0,40,tz+90),new T.Vector3(0,16,tz+150),new T.Vector3(0,8,tz+210)]);
   look=new T.CatmullRomCurve3([endL.clone(),new T.Vector3(0,50,tz),new T.Vector3(0,34,tz),new T.Vector3(0,16,tz),new T.Vector3(0,13,tz+160)]);fStart=performance.now();if(reduce)fStart-=FD};
  api.skip=()=>{if(mode==="in"||mode==="out")fStart=performance.now()-FD};
+ const doorFrom=new T.Vector3(),doorTo=new T.Vector3();let dStart=0;
+ api.enterLab=()=>{if(mode!=="landed")return;mode="door";doorFrom.copy(cam.position);doorTo.set(0,50.8,tower.position.z+lab.pz+6.2);dStart=performance.now()};
+ api.exitLab=()=>{if(mode!=="inside")return;mode="landed";api.onRooftop&&api.onRooftop()};
+ api.isInside=()=>mode==="inside";
+ api.clickAt=(cx,cy)=>{if(mode!=="inside")return;const r=hero.getBoundingClientRect();ndc.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height*2-1));ray.setFromCamera(ndc,ic);const hit=ray.intersectObjects([poster,mainScr,sig])[0];if(!hit)return;
+  if(hit.object===poster)api.onPoster&&api.onPoster(pc);else if(hit.object===mainScr){scrIdx=(scrIdx+1)%PROJ.length;scrT0=t}else api.onSignal&&api.onSignal()};
  api.reset=()=>{mode="title";tower.visible=false;cam.fov=62;cam.updateProjectionMatrix();rain.scale.y=1;cam.position.set(0,8,camZ)};
  const wrapZ=(z,len)=>{let d=(z-camZ)%len;if(d>24)d-=len;if(d<-len+24)d+=len;return camZ+d};
  function frame(){t++;tx+=(mx-tx)*.05;ty+=(my-ty)*.05;
@@ -313,6 +409,8 @@ if(ok){
   else if(mode==="in"||mode==="out"){const k=Math.min(1,(performance.now()-fStart)/FD),e=ease(k);cam.position.copy(curve.getPoint(e));cam.lookAt(look.getPoint(e));camZ=cam.position.z;cam.fov=62+(mode==="in"?20:14)*Math.sin(Math.PI*k);cam.updateProjectionMatrix();rain.scale.y=1+2.5*Math.sin(Math.PI*k);
    
    if(k>=1){cam.fov=62;cam.updateProjectionMatrix();rain.scale.y=1;if(mode==="in"){mode="landed";api.onLanded&&api.onLanded()}else{mode="title";tower.visible=false;api.onTitle&&api.onTitle()}}}
+  else if(mode==="door"){const k=Math.min(1,(performance.now()-dStart)/(reduce?1:900)),e=ease(k);cam.position.lerpVectors(doorFrom,doorTo,e);cam.lookAt(0,50.8,tower.position.z+lab.pz);if(k>=1){mode="inside";api.onInside&&api.onInside()}}
+  else if(mode==="inside"){const yaw=tx*1.6,pit=-ty*.5;ic.position.set(Math.sin(t*.01)*.15,5.2,8.5);ic.lookAt(ic.position.x+Math.sin(yaw)*10,5.2+Math.sin(pit)*6-1.2,ic.position.z-Math.cos(yaw)*10);holo.rotation.y+=reduce?0:.01;hring.rotation.z+=reduce?0:.02;holo.position.y=4+Math.sin(t*.04)*.15}
   else{cam.position.set(endP.x+tx*1.2,endP.y+Math.sin(t*.04)*.08-ty*.6,endP.z);cam.lookAt(endL.x+tx*6,endL.y-ty*4,endL.z);camZ=cam.position.z}
   for(const g of segs){let d=g.userData.z-camZ;while(d>SEG+10){g.userData.z-=K*SEG;d-=K*SEG}while(d<-(K-1)*SEG+10){g.userData.z+=K*SEG;d+=K*SEG}g.position.z=g.userData.z}
   far.position.z=camZ;for(let i=0;i<avi.length;i++)avi[i].visible=reduce||((t+i*13)%70)<35;
@@ -320,23 +418,31 @@ if(ok){
   updTraffic();
   for(const c of cars){if(c.userData.along){c.userData.z+=c.userData.v;c.position.z=wrapZ(c.userData.z,K*SEG)}else{c.position.x+=c.userData.v;if(Math.abs(c.position.x)>40)c.position.x*=-.98;c.position.z=wrapZ(c.userData.z,K*SEG)}}
   if(mode==="title")chip.position.set(0,34,camZ-115);chip.rotation.y+=reduce?0:.006;inner.position.y=Math.sin(t*.05)*.4;
-  if(tower.visible){lab.dish.rotation.y+=reduce?0:.02;lab.ring.rotation.z+=reduce?0:.01;lab.ring2.rotation.z-=reduce?0:.02;lab.ring.position.y=60+Math.sin(t*.03)*.4;lab.beacon.visible=reduce||(t%60)<30;lab.scan.position.y=49+((t*.04)%3.6);lab.beams.forEach((b,i)=>{b.rotation.z=Math.sin(t*.008+i*2)*.5;b.rotation.x=Math.cos(t*.006+i)*.3});if(t%40===0)lab.drawSt((t/40)%2)}
+  if(tower.visible){lab.dish.rotation.y+=reduce?0:.02;lab.ring.rotation.z+=reduce?0:.01;lab.ring2.rotation.z-=reduce?0:.02;lab.ring.position.y=60+Math.sin(t*.03)*.4;lab.beacon.visible=reduce||(t%60)<30;lab.scan.position.y=49.2+((t*.04)%3.1);lab.scan.position.z=lab.pz+5.16;lab.beams.forEach((b,i)=>{b.rotation.z=Math.sin(t*.008+i*2)*.5;b.rotation.x=Math.cos(t*.006+i)*.3});if(t%40===0)lab.drawSt((t/40)%2)}
   if(t%3===0)drawAds(t);
   rain.position.set(cam.position.x,cam.position.y-22,camZ);if(!reduce){const a=rg.attributes.position.array;for(let i=0;i<RN;i++){let y=a[i*6+1]-.9;if(y<0)y+=44;a[i*6+1]=y;a[i*6+4]=y-.9}rg.attributes.position.needsUpdate=true}
-  R.render(S,cam);if(!reduce)requestAnimationFrame(frame)}
+  if(mode==="inside")R.render(IS,ic);else R.render(S,cam);if(!reduce)requestAnimationFrame(frame)}
  drawAds(0);frame();document.fonts&&document.fonts.load("12px Fusion").then(()=>redraws.forEach(f=>f()));
  if(reduce)api._tick=()=>{const k0=performance.now();const loop=()=>{frame();if(performance.now()-k0<120)requestAnimationFrame(loop)};loop()};
 }else{cv.style.background="linear-gradient(#07081a,#2c1048)"}
 const titleEl=document.querySelector(".title"),skipB=document.getElementById("skip"),boot=document.getElementById("boot"),hud=document.getElementById("hud");let bootTimer=0;
 function enter(){if(!api.start)return;hero.classList.add("playing");titleEl.classList.remove("in");titleEl.classList.add("out");skipB.hidden=false;hud.hidden=true;hud.classList.remove("leave");api.start();api._tick&&api._tick()}
-function back(){if(!api.back||hud.hidden)return;clearInterval(bootTimer);boot.hidden=true;hud.classList.add("leave");skipB.hidden=false;setTimeout(()=>{hud.hidden=true;hud.classList.remove("leave")},400);api.back();api._tick&&api._tick()}
+function back(){if(!api.back||hud.hidden)return;if(api.isInside&&api.isInside()){api.exitLab();setTimeout(back,350);return}clearInterval(bootTimer);boot.hidden=true;hud.classList.add("leave");skipB.hidden=false;setTimeout(()=>{hud.hidden=true;hud.classList.remove("leave")},400);api.back();api._tick&&api._tick()}
 api.onLanded=()=>{skipB.hidden=true;boot.hidden=false;const lines=["> LINK ESTABLISHED","> loading lab.map ... OK","> welcome, recruiter."];let i=0,j=0;boot.textContent="";clearInterval(bootTimer);
  bootTimer=setInterval(()=>{if(i>=lines.length){clearInterval(bootTimer);setTimeout(()=>{boot.hidden=true;hud.hidden=false},350);return}boot.textContent+=lines[i][j++]||"";if(j>lines[i].length){boot.textContent+="\n";i++;j=0}},reduce?1:22)};
+const flash=document.getElementById("flash"),hpr=document.getElementById("hpr"),hloc=document.getElementById("hloc"),toroof=document.getElementById("toroof"),mv=document.getElementById("mv");
+const doFlash=()=>{flash.classList.remove("on");void flash.offsetWidth;flash.classList.add("on")};
+api.onInside=()=>{doFlash();hloc.textContent="> lab // main.floor";hpr.innerHTML='<span class="key">CLICK</span>海报 · 屏幕 // poster · screen';toroof.hidden=false};
+api.onRooftop=()=>{doFlash();hloc.textContent="> rooftop // lab.map";hpr.innerHTML='<span class="key">E</span>进入实验室 // enter lab';toroof.hidden=true};
+api.onPoster=src=>{const c=document.getElementById("mvc"),g=c.getContext("2d");g.imageSmoothingEnabled=false;g.drawImage(src,0,0);mv.hidden=false};mv.onclick=()=>mv.hidden=true;
+api.onSignal=()=>{document.getElementById("gb").scrollIntoView({behavior:"smooth",block:"center"})};
+hpr.style.pointerEvents="auto";hpr.style.cursor="pointer";hpr.onclick=()=>{api.enterLab&&api.enterLab()};toroof.onclick=()=>{api.exitLab&&api.exitLab()};
+hero.addEventListener("click",e=>{if(api.isInside&&api.isInside()&&!e.target.closest("button,.overlay"))api.clickAt(e.clientX,e.clientY)});
 api.onTitle=()=>{skipB.hidden=true;hero.classList.remove("playing");titleEl.classList.remove("out");titleEl.classList.add("in")};
 document.getElementById("enter").onclick=enter;skipB.onclick=()=>{api.skip&&api.skip();api._tick&&api._tick()};
 document.getElementById("totitle").onclick=back;document.getElementById("exitslot").onclick=back;
 document.getElementById("replay").onclick=()=>{hud.hidden=true;api.reset&&api.reset();titleEl.classList.remove("out");enter()};
-addEventListener("keydown",e=>{if(e.target.tagName==="INPUT")return;if((e.key==="Escape"||e.key===" ")&&!skipB.hidden){e.preventDefault();api.skip&&api.skip();api._tick&&api._tick()}else if(e.key==="Escape"&&!hud.hidden)back()});
+addEventListener("keydown",e=>{if(e.target.tagName==="INPUT")return;if(!mv.hidden&&e.key==="Escape"){mv.hidden=true;return}if((e.key==="Escape"||e.key===" ")&&!skipB.hidden){e.preventDefault();api.skip&&api.skip();api._tick&&api._tick()}else if(e.key==="Escape"&&!hud.hidden){if(api.isInside&&api.isInside())api.exitLab();else back()}else if((e.key==="e"||e.key==="E")&&!hud.hidden){api.enterLab&&api.enterLab()}});
 const logo=document.getElementById("logo");if(!reduce)setInterval(()=>{logo.classList.remove("g");void logo.offsetWidth;logo.classList.add("g")},4200);
 const ov=document.getElementById("ov");document.getElementById("rec").onclick=()=>{ov.hidden=false;const s=ov.firstElementChild;s.style.animation="none";void s.offsetWidth;s.style.animation=""};ov.onclick=()=>ov.hidden=true;
 let buf="";const egg=document.getElementById("egg");addEventListener("keydown",e=>{if(e.target.tagName==="INPUT")return;buf=(buf+e.key.toLowerCase()).slice(-3);if(buf==="lnd"){egg.classList.add("on");setTimeout(()=>egg.classList.remove("on"),2600)}});

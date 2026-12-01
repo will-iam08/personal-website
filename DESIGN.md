@@ -103,3 +103,32 @@ The owner approved this direction after several rounds. The block-game look of v
 - Update the sign copy for the new stations.
 - Replace the splashes with short neon-terminal lines, or drop them; the title no longer shows a splash.
 - Never put 李南东 in visible copy. It lives only in the easter egg.
+
+## v3.1 additions (owner, 2026-12-01)
+The owner asked for a more Star Wars-like lab, more features and a hobbies corner. All of it is shown in the updated mockup: walk in with E at the rooftop door.
+- **Lab exterior (Carbon).** Starship / space-station feel, mood only, with no Star Wars designs, ships, logos or droids:
+  - greebled facade panels in rows
+  - an angled visor and side fins on the pavilion
+  - a hexagonal door with an amber ring
+  - a **giant project screen** on the tower facade that cycles projects (cover image, title, Chinese name, key metric, stack)
+- **Street (Carbon).** Billboards show his work:
+  - a projects marquee
+  - cycling metrics (320+ tests, 90%+ rep detection, 10 firmware engineers, Pebble v2.3)
+  - an ESP32 / MPU6050 scope
+  - HIRE ME with the email
+  - big project screens on back-row towers
+  - Data comes from `content.projects` and `profile`.
+- **Lab interior (Carbon).** A main floor like a starship bridge:
+  - angled panelled walls with light slits, ceiling light bars, a grid floor
+  - a central **holo table** with a blue wireframe hologram and a light cone (`lectern` can live here: interacting opens the book)
+  - a **main project screen** on the back wall (`project-screen`; interacting shows the next project) between two city viewports
+  - consoles with blinking buttons
+  - the **Signal Wall** (`sign-wall`) on the right
+  - the elevator (`trapdoor`)
+  - the resume locker and comms terminal
+- **Hobbies corner (Carbon + Neon + Sonnet).** The `hobbies` station sits on the left wall under a "HOBBIES // 兴趣 · 电影" sign:
+  - Show a featured movie poster in a lit magenta frame with a spotlight and a popcorn prop.
+  - The featured movie is **Project Hail Mary (2026)**. The poster must be **original pixel art**, not the official artwork and not an actor's likeness. It shows deep space, the dimming orange sun, an astronaut, a small ship, and the title "PROJECT HAIL MARY", which is what makes it recognisable.
+  - Interacting opens the `movie` modal (Sonnet): a big pixelated poster, the title, "2026 favorite film", the `note`, and "pixel fan art".
+- **Floors.** The world reports `onFloorChange('rooftop')` while on the roof, `'main'` inside the lab and `'basement'` in the server room. The HUD location line follows: `> rooftop // lab.map`, `> lab // main.floor`, `> server_room // basement.map`.
+- **Replay intro.** REPLAY INTRO can set `screen` straight from `'play'` to `'entering'`. The world must then restart the fly-in from the street pose (snap to the title camera, then fly).
