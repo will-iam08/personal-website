@@ -4,8 +4,8 @@ import { apiMessage } from './messages'
 import type { ApiMessage } from './messages'
 
 const SEED_SIGNS: ReadonlyArray<Sign> = [
-  { id: 'starter-en', author: 'William', message: 'Welcome to the fortress! Leave a sign to say hello.', createdAt: '1970-01-01T00:00:00.000Z' },
-  { id: 'starter-zh', author: 'William', message: '欢迎来到要塞！欢迎在告示牌上留言。', createdAt: '1970-01-01T00:00:00.000Z' },
+  { id: 'starter-en', author: 'William', message: 'Welcome to the W.Li Lab! Leave a signal on the wall.', createdAt: '1970-01-01T00:00:00.000Z' },
+  { id: 'starter-zh', author: 'William', message: '欢迎来到 W.Li 实验室！在信号墙上留个言吧。', createdAt: '1970-01-01T00:00:00.000Z' },
 ]
 const GITHUB_USER = 'will-iam08'
 
