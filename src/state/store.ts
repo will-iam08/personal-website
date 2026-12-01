@@ -15,7 +15,7 @@ export interface AppState {
   skipNonce: number
   /** v4: answer to the researcher during screen 'boarding'; reset to null whenever a new call starts. */
   boardingChoice: BoardingChoice
-  /** v2: selected hotbar slot (0-8). */
+  /** selected hotbar slot (0-7; v5 has 8 slots, no camera slot). */
   hotbarSlot: number
   locale: Locale
   viewMode: ViewMode
@@ -123,7 +123,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   setScreen: (screen) => set(screen === 'entering' ? { screen, boardingChoice: null } : { screen }),
   skipTransition: () => set({ skipNonce: get().skipNonce + 1 }),
   chooseBoarding: (boardingChoice) => set({ boardingChoice }),
-  setHotbarSlot: (i) => set({ hotbarSlot: ((i % 9) + 9) % 9 }),
+  setHotbarSlot: (i) => set({ hotbarSlot: ((i % 8) + 8) % 8 }),
   setLocale: (locale) => {
     write(LOCALE_KEY, locale)
     document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en'

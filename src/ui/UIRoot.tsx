@@ -5,6 +5,7 @@ import type { StationId } from '@/types/portfolio'
 import { Boot } from './Boot'
 import { Boarding } from './Boarding'
 import { Book } from './Book'
+import { Caption, Letterbox } from './Caption'
 import { Egg } from './Egg'
 import { Hud } from './Hud'
 import { InfoPanel } from './Info'
@@ -130,8 +131,9 @@ export const UIRoot: React.FC = () => {
   const showHud = (screen === 'play' && bootDone) || screen === 'leaving'
 
   return (
-    <div className={`nn-ui${isTouch ? ' nn-touch' : ''}`}>
+    <div className={`nn-ui${isTouch ? ' nn-touch' : ''}`} data-lb={inTransition ? 1 : 0} data-screen={screen}>
       <div className="nn-fx" aria-hidden />
+      <Letterbox on={inTransition} />
       {screen === 'title' && !ready && <div className="nn-loading" aria-hidden />}
       {showTitle && <Title phase={titlePhase} />}
       {inTransition && (
@@ -149,6 +151,7 @@ export const UIRoot: React.FC = () => {
       {modal === 'resume' && <ResumeModal />}
       {modal === 'movie' && <MovieModal />}
       {screen !== 'title' && <LoadingCover ready={ready} label={x('bootLoading')} />}
+      <Caption />
       <Egg />
     </div>
   )

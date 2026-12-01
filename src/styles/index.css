@@ -129,6 +129,38 @@ canvas { image-rendering: pixelated; touch-action: none; }
 .nn-touch .nn-info { bottom: calc(190px + env(safe-area-inset-bottom, 0px)); max-height: calc(100dvh - 270px); }
 .nn-dlg:focus { outline: none; }
 
+/* ═════════ Cinematic captions + letterbox ═════════ */
+.nn-lb { position: absolute; left: 0; right: 0; height: 9vh; background: #000; z-index: 4; pointer-events: none !important; transition: transform .7s cubic-bezier(.2, .8, .2, 1); }
+.nn-lb--t { top: 0; transform: translateY(-100%); } .nn-lb--b { bottom: 0; transform: translateY(100%); }
+.nn-lb[data-on="1"] { transform: none; }
+.nn-cap { position: absolute; left: 50%; bottom: calc(max(11vh, 84px) + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 9; width: min(820px, calc(100% - 28px)); pointer-events: none !important; opacity: 0; transition: opacity .4s ease, translate .4s ease; translate: 0 8px; }
+.nn-cap[data-on="1"] { opacity: 1; translate: 0 0; }
+.nn-ui[data-lb="1"] .nn-cap { bottom: calc(9vh + 22px); }
+.nn-ui[data-screen="boarding"] .nn-cap { bottom: calc(6% + 210px); }
+.nn-ui[data-screen="play"] .nn-cap { bottom: calc(172px + env(safe-area-inset-bottom, 0px)); }
+.nn-touch[data-screen="play"] .nn-cap { bottom: calc(250px + env(safe-area-inset-bottom, 0px)); }
+.nn-cap__box { position: relative; text-align: center; padding: 10px 18px 12px; }
+.nn-cap__head { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 6px; font: 12px var(--f-disp); letter-spacing: .08em; }
+.nn-cap__who { color: var(--cy); text-shadow: 0 0 10px #00e5ff88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nn-cap__tag { color: var(--mag); border: 1px solid var(--mag); padding: 1px 5px; font-size: 10px; }
+.nn-cap__en { margin: 0; font: 600 clamp(17px, 2.2vw, 22px)/1.4 "Inter", "Fusion", sans-serif; color: #fff; text-shadow: 0 1px 2px #000, 0 0 12px #000; text-wrap: balance; }
+.nn-cap__zh { margin: 4px 0 0; font: clamp(15px, 1.9vw, 19px)/1.45 "Fusion", "Inter", sans-serif; color: #bfefff; text-shadow: 0 1px 2px #000, 0 0 10px #000; text-wrap: balance; }
+/* comms: tinted glass strip with edge ticks, signal bars, scan-in and a faint flicker */
+.nn-cap--comms .nn-cap__box { background: linear-gradient(90deg, #0a0f1e00, #0a0f1ecc 14%, #0a0f1ecc 86%, #0a0f1e00); border-top: 1px solid #00e5ff66; border-bottom: 1px solid #00e5ff33; animation: nn-scanin .5s steps(8) both, nn-cflick 5s linear .5s infinite; }
+.nn-cap--comms .nn-cap__box::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, #0000 0 2px, #00e5ff10 2px 3px); }
+.nn-cap__bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+.nn-cap__bars i { width: 3px; background: var(--cy); box-shadow: 0 0 6px #00e5ff; animation: nn-bar .9s ease-in-out infinite alternate; }
+.nn-cap__bars i:nth-child(1) { height: 5px; animation-delay: 0s; } .nn-cap__bars i:nth-child(2) { height: 9px; animation-delay: .15s; }
+.nn-cap__bars i:nth-child(3) { height: 14px; animation-delay: .3s; } .nn-cap__bars i:nth-child(4) { height: 8px; animation-delay: .45s; } .nn-cap__bars i:nth-child(5) { height: 11px; animation-delay: .6s; }
+/* voice: plain elegant subtitle */
+.nn-cap--voice .nn-cap__who { color: var(--mute); text-shadow: none; font-size: 11px; }
+.nn-cap--voice .nn-cap__en { font-weight: 400; }
+@keyframes nn-scanin { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes nn-cflick { 0%, 92%, 100% { opacity: 1; } 93% { opacity: .78; } 95% { opacity: 1; } 97% { opacity: .85; } }
+@keyframes nn-bar { from { transform: scaleY(.45); } to { transform: scaleY(1); } }
+.nn-cap__bars i { transform-origin: bottom; }
+@media (max-width: 760px) { .nn-cap__box { padding: 8px 12px 10px; } .nn-ui[data-screen="boarding"] .nn-cap { bottom: calc(6% + 240px); } }
+
 /* ═════════ Easter egg ═════════ */
 .nn-egg { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; pointer-events: none !important; opacity: 0; transition: opacity .3s; }
 .nn-egg[data-on="1"] { opacity: 1; }

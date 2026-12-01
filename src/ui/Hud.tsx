@@ -8,7 +8,7 @@ import type { XKey } from './strings'
 
 interface SlotDef {
   code: string
-  label: (c: { floor: string; view: string; muted: boolean }) => { ui?: UIStringKey; x?: XKey }
+  label: (c: { floor: string; muted: boolean }) => { ui?: UIStringKey; x?: XKey }
 }
 
 const SLOTS: SlotDef[] = [
@@ -18,7 +18,6 @@ const SLOTS: SlotDef[] = [
   { code: 'MSG', label: () => ({ ui: 'station.signWall' }) },
   { code: '@', label: () => ({ ui: 'station.contactDesk' }) },
   { code: 'EN', label: () => ({ ui: 'hud.language' }) },
-  { code: 'CAM', label: ({ view }) => ({ ui: view === 'first' ? 'hud.view.first' : 'hud.view.third' }) },
   { code: 'SND', label: ({ muted }) => ({ ui: muted ? 'hud.unmute' : 'hud.mute' }) },
   { code: 'EXIT', label: () => ({ ui: 'menu.backToTitle' }) },
 ]
@@ -31,17 +30,17 @@ function typingTarget(el: EventTarget | null) {
 export function Hud({ leaving }: { leaving: boolean }) {
   const s = useS()
   const x = useX()
-  const slot = useAppStore((st) => st.hotbarSlot)
+  const rawSlot = useAppStore((st) => st.hotbarSlot)
+  const slot = Math.min(rawSlot, SLOTS.length - 1) // first person only: 8 slots (the store wraps at 9)
   const setSlot = useAppStore((st) => st.setHotbarSlot)
   const floor = useAppStore((st) => st.floor)
-  const view = useAppStore((st) => st.viewMode)
   const muted = useAppStore((st) => st.muted)
   const paused = useAppStore(selectPaused)
   const [labelOn, setLabelOn] = useState(false)
   const first = useRef(true)
 
   const nameOf = (i: number) => {
-    const k = SLOTS[i].label({ floor, view, muted })
+    const k = SLOTS[i].label({ floor, muted })
     return k.ui ? s(k.ui) : x(k.x!)
   }
 
@@ -59,9 +58,8 @@ export function Hud({ leaving }: { leaving: boolean }) {
       case 3: play('click'); st.openModal('guestbook'); break
       case 4: play('click'); st.openModal('contact'); break
       case 5: play('click'); st.toggleLocale(); break
-      case 6: play('click'); st.toggleViewMode(); break
-      case 7: st.toggleMuted(); if (st.muted) play('click'); break
-      case 8: play('click'); st.setScreen('leaving'); break
+      case 6: st.toggleMuted(); if (st.muted) play('click'); break
+      case 7: play('click'); st.setScreen('leaving'); break
     }
   }, [])
 
@@ -80,13 +78,14 @@ export function Hud({ leaving }: { leaving: boolean }) {
     if (paused) return
     const onKey = (e: KeyboardEvent) => {
       if (typingTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
-      if (e.key >= '1' && e.key <= '9') setSlot(Number(e.key) - 1)
-      else if ((e.key === 'e' || e.key === 'E') && !useAppStore.getState().focusedStation && !useAppStore.getState().nearStation) use(useAppStore.getState().hotbarSlot)
+      if (e.key >= '1' && e.key <= String(SLOTS.length)) setSlot(Number(e.key) - 1)
+      else if ((e.key === 'e' || e.key === 'E') && !useAppStore.getState().focusedStation && !useAppStore.getState().nearStation) use(Math.min(useAppStore.getState().hotbarSlot, SLOTS.length - 1))
     }
     const onWheel = (e: WheelEvent) => {
       if (typingTarget(e.target) || !e.deltaY) return
       const st = useAppStore.getState()
-      st.setHotbarSlot(st.hotbarSlot + (e.deltaY > 0 ? 1 : -1))
+      const n = SLOTS.length
+      st.setHotbarSlot((((Math.min(st.hotbarSlot, n - 1) + (e.deltaY > 0 ? 1 : -1)) % n) + n) % n)
     }
     window.addEventListener('keydown', onKey)
     window.addEventListener('wheel', onWheel, { passive: true })
