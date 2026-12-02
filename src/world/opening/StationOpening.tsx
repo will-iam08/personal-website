@@ -628,8 +628,17 @@ export const StationOpening: React.FC<Props> = ({
       applyCineSilently(Math.max(0, st.current.cine!.sampler.cine.duration - 2.5))
     }
   }
+  /** current camera pose (opening space) as the start of the glide to the title view */
+  const homeFromCamera = () => ({
+    pos: camera.position.clone().sub(OPEN_OFFSET),
+    look: new THREE.Vector3(0, 0, -20).applyQuaternion(camera.quaternion).add(camera.position).sub(OPEN_OFFSET),
+    t0: performance.now(),
+  })
   const snapTitle = () => {
-    st.current.home = null
+    // the app ends a skipped fly-out (Esc) ~0.4 s after the skip, while the tail is still playing: glide home from
+    // the current pose like the natural end does, instead of cutting
+    const midFlightOut = st.current.mode === 'cine' && st.current.cine?.name === 'flight_out'
+    st.current.home = midFlightOut ? homeFromCamera() : null
     st.current.cine = null
     props.current.onCaption?.(null)
     st.current.pendingSkip = false
@@ -1055,8 +1064,7 @@ export const StationOpening: React.FC<Props> = ({
               P.onTransitionEnd?.('play')
             } else {
               // the walk-off ends on the station deck: glide from that pose to the title view instead of cutting
-              const look = new THREE.Vector3(0, 0, -20).applyQuaternion(camera.quaternion).add(camera.position).sub(OPEN_OFFSET)
-              s.home = { pos: camera.position.clone().sub(OPEN_OFFSET), look, t0: performance.now() }
+              s.home = homeFromCamera()
               m.sh.visible = false
               boardMode.current = 'idle'
               s.mode = 'title'
