@@ -5,6 +5,7 @@ import { useGLTF } from '@react-three/drei'
 import type { Locale, NpcDef, PortfolioContent } from '@/types/portfolio'
 import { makePixelCanvasTexture } from './textures'
 import { LAB_SCALE, LAB_Y, type PlayerPose } from './layout'
+import type { RideState } from './ElevatorRide'
 
 const FALLBACK_NPCS: NpcDef[] = [
   {
@@ -153,6 +154,8 @@ interface LabNpcsProps {
   npcPaths?: Record<string, Array<[number, number]>>
   /** lab.glb is real-scale: NPC models stay at their authored human size instead of the 2.05x of the scaled procedural lab */
   humanScale?: boolean
+  /** elevator in use (panel open or riding): no NPC caption, it would cover the panel and the shaft signs */
+  rideRef?: React.MutableRefObject<RideState | null>
 }
 
 export const LabNpcs: React.FC<LabNpcsProps> = ({
@@ -164,6 +167,7 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
   onNearNpc,
   npcPaths,
   humanScale = false,
+  rideRef,
 }) => {
   const holderRef = useRef<THREE.Group | null>(null)
   const tickRef = useRef<number>(0)
@@ -392,7 +396,7 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
     const t = tickRef.current
     const px = poseRef.current.x
     const pz = poseRef.current.z
-    const playerInLab = poseRef.current.y < 0 && poseRef.current.y >= -110.0 && poseRef.current.x < 300
+    const playerInLab = poseRef.current.y < 0 && poseRef.current.y >= -110.0 && poseRef.current.x < 300 && !rideRef?.current
 
     let nearestTalking: NpcDef | null = null
     let bestDist = 6.0 * LAB_SCALE * 0.8

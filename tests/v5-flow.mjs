@@ -159,6 +159,10 @@ const tl = Date.now()
 const atl = async (t) => { const w = tl + t * 1000 - Date.now(); if (w > 0) await sleep(w) }
 await atl(8); await shot('21-return-flight.png')
 await atl(19.6); await shot('22-return-walkoff.png')
+// flight_out front-quarter exterior: wings fold → deploy (21.0–23.8 s) → deployed
+await atl(20.8); await shot('22a-front-quarter-folded.png')
+await atl(22.2); await shot('22b-wings-deploying.png')
+await atl(23.7); await shot('22c-wings-deployed.png')
 await waitFor(async () => (await S('s.screen')) === 'title', 40000, 'title again')
 await sleep(1500); await shot('23-back-at-station.png')
 

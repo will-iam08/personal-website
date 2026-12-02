@@ -426,11 +426,12 @@ export const World: React.FC<WorldProps> = ({
               onNearNpc={onNearNpc}
               npcPaths={lab?.npcPaths}
               humanScale={!!lab}
+              rideRef={rideRef}
             />
             </Suspense>}
 
             <ElevatorCab rideRef={rideRef} reducedMotion={reducedMotion} />
-            <ObservatoryL2 poseRef={playerPoseRef} screen={screen} reducedMotion={reducedMotion} />
+            <ObservatoryL2 poseRef={playerPoseRef} screen={screen} reducedMotion={reducedMotion} rideRef={rideRef} />
 
             <PlayerController
               layout={layout}

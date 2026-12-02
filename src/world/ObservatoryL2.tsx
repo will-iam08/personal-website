@@ -4,6 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { PlayerPose } from './layout'
 import { isL2Pos, L2, L2_X, L2_Y, l2Ui, scopeState } from './l2'
+import type { RideState } from './ElevatorRide'
 import { useAppStore } from '@/state'
 import { whenLabReached } from './lazyGate'
 
@@ -540,7 +541,9 @@ export const ObservatoryL2: React.FC<{
   poseRef: React.MutableRefObject<PlayerPose>
   screen: string
   reducedMotion: boolean
-}> = ({ poseRef, screen, reducedMotion }) => {
+  /** active elevator ride (pose stays at the origin floor while riding, so prompts must be suppressed) */
+  rideRef?: React.MutableRefObject<RideState | null>
+}> = ({ poseRef, screen, reducedMotion, rideRef }) => {
   const deck = useMemo(() => {
     setL2Procedural()
     return buildDeck()
@@ -821,7 +824,7 @@ export const ObservatoryL2: React.FC<{
     }
     // prompts
     let next: 'scope' | 'call' | null = null
-    if (here && s.screen === 'play' && !s.panel) {
+    if (here && s.screen === 'play' && !s.panel && !rideRef?.current) {
       const dxs = p.x - L2.scopeStand[0]
       const dzs = p.z - L2.scopeStand[2]
       const dxc = p.x - L2.callAnchor[0]
@@ -886,14 +889,14 @@ export const ObservatoryOverlay: React.FC<{ locale: 'en' | 'zh'; reducedMotion: 
   }
   if (!l2Ui.prompt) return null
   const text = l2Ui.prompt === 'scope' ? (zh ? '用望远镜观星' : 'Look through the telescope') : (zh ? '呼叫电梯' : 'Call the elevator')
-  // a button so phones can tap it (there is no E key on touch); on touch it sits above the joystick / jump buttons
+  // a button so phones can tap it (there is no E key on touch); on touch it sits above the walk hint pill (bottom 190px), which sits above the joystick / jump buttons
   return (
     <button
       type="button"
       data-testid="l2-prompt"
       onClick={(e) => { e.stopPropagation(); window.dispatchEvent(new CustomEvent('pw:l2-interact')) }}
       onPointerDown={(e) => e.stopPropagation()}
-      style={{ position: 'absolute', left: '50%', bottom: isTouch ? 196 : 170, transform: 'translateX(-50%)', zIndex: 20, minHeight: 40, maxWidth: 'calc(100vw - 32px)', padding: '8px 14px', background: 'rgba(8,13,22,0.88)', border: '2px solid #ff2bd6', color: '#fff', fontFamily: 'var(--font-pixel, monospace)', fontSize: 12, pointerEvents: 'auto', cursor: 'pointer', touchAction: 'manipulation' }}
+      style={{ position: 'absolute', left: '50%', bottom: isTouch ? 'calc(252px + env(safe-area-inset-bottom, 0px))' : 170, transform: 'translateX(-50%)', zIndex: 20, minHeight: 40, maxWidth: 'calc(100vw - 32px)', padding: '8px 14px', background: 'rgba(8,13,22,0.88)', border: '2px solid #ff2bd6', color: '#fff', fontFamily: 'var(--font-pixel, monospace)', fontSize: 12, pointerEvents: 'auto', cursor: 'pointer', touchAction: 'manipulation' }}
     >
       <span style={{ background: '#ff2bd6', padding: '2px 6px', marginRight: 8 }}>{isTouch ? (zh ? '点击' : 'TAP') : 'E'}</span>{text}
     </button>
