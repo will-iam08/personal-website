@@ -192,6 +192,9 @@ function Pill() {
   const key = isTouch ? x('tapShort') : 'E'
 
   if (focused && INFO_STATIONS.includes(focused)) {
+    // on touch the info panel sits where this pill would (both bottom: 190px) and the joystick-side
+    // "Tap to exit view" button already offers the same action, so the pill is dropped there
+    if (isTouch) return null
     return (
       <div className="nn-pill" role="status">
         <span className="nn-key">{key}</span>

@@ -1002,18 +1002,30 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       'MPU6050',
       'I2C',
     ]
-    const skillLabels = (rawSkillWords.length >= 6 ? rawSkillWords : fallbackSkills)
-      .slice(0, 10)
-      .map((w) => w.toUpperCase().slice(0, 10))
+    // 8 labels, taking one skill from each group in turn (languages, frameworks, databases, hardware) for a balanced mix
+    const groups = content.profile.skills.map((grp) => grp.items)
+    const mixed: string[] = []
+    for (let k = 0; mixed.length < 8 && groups.some((g) => k < g.length); k++) {
+      for (const g of groups) if (k < g.length && mixed.length < 8) mixed.push(g[k])
+    }
+    const skillLabels = (rawSkillWords.length >= 6 ? mixed : fallbackSkills.slice(0, 8)).map((w) => w.toUpperCase().slice(0, 12))
 
+    // Ring layout that never stacks two labels on screen: each sprite is sized to its text (no stretching or clipping),
+    // neighbours sit on different tiers, and so do opposite labels (i and i+4 differ in i % 3), so the front and
+    // back of the ring never overlap when the visitor looks at the table head-on.
+    const LABEL_H = 0.4 // metres per sprite height (24 px canvas)
+    const TIER = 0.62 // vertical step between the three tiers (> LABEL_H, so tiers never touch)
     const skillOrbitGroup = new THREE.Group()
     skillLabels.forEach((word, i) => {
-      const sc = mkCanvasTex(56, 12, (g) => {
-        g.clearRect(0, 0, 56, 12)
-        g.fillStyle = i % 3 ? '#4fc8ff' : '#ff6ad5'
-        g.font = '700 7px "Silkscreen", monospace'
+      // drawn at 2x (14 px Silkscreen on a 24 px canvas) so the glyphs stay crisp when the sprite is ~2 m wide
+      const cw = 16 + word.length * 16 // Silkscreen 14px bold advances up to ~16 px per glyph
+      const sc = mkCanvasTex(cw, 24, (g) => {
+        g.clearRect(0, 0, cw, 24)
+        g.fillStyle = i % 2 ? '#4fc8ff' : '#ff6ad5'
+        g.font = '700 14px "Silkscreen", monospace'
         g.textBaseline = 'top'
-        g.fillText(word, 1, 2)
+        g.textAlign = 'center'
+        g.fillText(word, cw / 2, 4, cw - 4)
       })
       const spMat = new THREE.SpriteMaterial({
         map: sc.tex,
@@ -1023,9 +1035,9 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       })
       disposables.push(spMat)
       const sp = new THREE.Sprite(spMat)
-      sp.scale.set(2.5, 0.54, 1)
+      sp.scale.set((LABEL_H * cw) / 24, LABEL_H, 1)
       const angle = (i / skillLabels.length) * Math.PI * 2
-      sp.position.set(Math.cos(angle) * 3.3, ((i % 3) - 1) * 0.7, Math.sin(angle) * 3.3)
+      sp.position.set(Math.cos(angle) * 3.4, ((i % 3) - 1) * TIER, Math.sin(angle) * 3.4)
       skillOrbitGroup.add(sp)
     })
 
