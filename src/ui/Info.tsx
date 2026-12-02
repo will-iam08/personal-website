@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { content } from '@/content'
+import { awards } from '@/content/awards'
 import { selectPaused, t, useAppStore } from '@/state'
 import type { StationId } from '@/types/portfolio'
 import { play, useX } from './hooks'
@@ -137,11 +138,6 @@ function Bench() {
   )
 }
 
-const AWARDS = [
-  { en: "UWaterloo President's Scholarship of Distinction (2026)", zh: '滑铁卢大学校长荣誉奖学金（2026）' },
-  { en: 'AP Scholar with Distinction (2026)', zh: 'AP 杰出学者奖（2026）' },
-  { en: '3rd of 300+ teams, Raider Nationals 2023 (key team member)', zh: 'Raider Nationals 2023 全国赛 300+ 支队伍中第 3 名（核心队员）' },
-]
 
 function Awards() {
   const x = useX()
@@ -149,7 +145,7 @@ function Awards() {
   return (
     <>
       <h4>{x('infoAwards')}</h4>
-      <ul>{AWARDS.map((a, i) => <li key={i}>{a[locale]}</li>)}</ul>
+      <ul>{awards.map((a, i) => <li key={i}>{a[locale]}</li>)}</ul>
     </>
   )
 }

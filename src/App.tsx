@@ -9,6 +9,7 @@ import { content } from '@/content'
 import { api } from '@/api/client'
 import { sfx } from '@/audio'
 import { UIRoot, handleStationInteract } from '@/ui'
+import './styles/index.css'
 
 /** Authored flight length in seconds (design/cinematics/*.json), read from the world chunk so the JSON stays out of the main bundle. */
 const flightSeconds = (name: 'flight_in' | 'flight_out') =>
