@@ -80,7 +80,7 @@ def face(head, base, m, group, is_pilot):
 
     profile("Contoured face",[(.007,.044,.051,.006,0),(.022,.062,.059,.029,0),
         (.061,.077,.074,.026,0),(.102,.087,.083,.016,0),(.132,.088,.084,.006,0),
-        (.165,.091,.080,.005,0),(.200,.077,.067,.007,0),(.228,.028,.039,.006,0)],
+        (.165,.091,.080,.005,0),(.200,.061,.059,.007,0),(.224,.021,.023,.006,0)],
         m["skin"],head,group,center=base)
     profile("Nasal ridge",[(.065,.014,.008,.105,0),(.079,.020,.021,.108,0),
         (.096,.015,.018,.108,0),(.122,.012,.015,.093,0),(.137,.012,.010,.085,0)],
@@ -89,7 +89,7 @@ def face(head, base, m, group, is_pilot):
     ball("Lips", at(0, .104, .045), (.026, .006, .0038), m["skin_shade"], jaw, group)
     ball("LowerLip", at(0, .106, .039), (.023, .007, .0037), m["skin"], jaw, group)
     bm = bmesh.new()
-    crown = bm.verts.new((0, 0, .235))
+    crown = bm.verts.new((0, .006, .242))
     rows = []
     for j in range(1, 7):
         row = []
@@ -98,9 +98,9 @@ def face(head, base, m, group, is_pilot):
             front = max(0, math.sin(a))
             hem = 1.82 - .91 * front + .14 * math.cos(2*a) * front
             polar = j / 6 * hem
-            row.append(bm.verts.new((.101*math.sin(polar)*math.cos(a),
-                                    .01+.103*math.sin(polar)*math.sin(a),
-                                    .104+.131*math.cos(polar))))
+            row.append(bm.verts.new((.111*math.sin(polar)*math.cos(a),
+                                    .006+.111*math.sin(polar)*math.sin(a),
+                                    .104+.138*math.cos(polar))))
         rows.append(row)
     for i in range(24):
         k = (i+1) % 24
@@ -144,8 +144,8 @@ def body(root, hip, m, group, is_pilot):
         m["shell" if is_pilot else "shirt"],torso,group,center=hip)
     if not is_pilot:
         profile("Field coat · one-piece drape",[
-            (-.230,.177,.123,-.007,.52),(-.199,.181,.119,-.007,.45),
-            (-.120,.176,.113,-.01,.29),(-.02,.164,.108,-.01,.18),(.12,.154,.096,0,.13),
+            (-.230,.222,.158,-.007,.57),(-.199,.223,.155,-.007,.49),
+            (-.120,.228,.168,.002,.31),(-.02,.204,.153,.010,.18),(.12,.169,.106,0,.13),
             (.244,.179,.106,0,.10),(.344,.203,.104,0,.20),(.397,.208,.095,0,.30),
             (.431,.155,.084,0,.43),(.464,.087,.067,0,.60)],
             m["shell"],torso,group,center=hip,opening=True,sides=32)
@@ -173,7 +173,7 @@ def leg(label, hip, knee, ankle, parent, m, group):
     lower = empty("Knee" + label, knee, upper, group, size=.05)
     boot = empty("Ankle" + label, ankle, lower, group, size=.04)
     limb("Tailored thigh"+label,hip,knee,[(-.14,.079,.085),(.16,.095,.091),(.50,.081,.075),
-         (.87,.058,.057),(1.09,.048,.051)],m["trousers"],upper,group)
+         (.87,.066,.064),(1.01,.060,.058),(1.14,.053,.052)],m["trousers"],upper,group)
     limb("Tailored trouser leg"+label,knee,ankle,[(-.14,.049,.049),(-.015,.059,.054),
          (.25,.066,.057),(.57,.054,.051),(.94,.043,.044),(1.02,.039,.043)],m["trousers"],lower,group)
     x,y,z = ankle

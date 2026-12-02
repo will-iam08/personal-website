@@ -46,6 +46,7 @@ section = coll("Architecture / atrium")
 anchors = coll("GLB anchors and collision")
 shots = coll("Render-only atmosphere")
 runtime = []
+basement_landing = []
 
 
 def box(name, pos, half, m, bevel=0, angle=0):
@@ -423,7 +424,7 @@ for title,center in [("01 / FILM",movie),("02 / TRAINING",gym),("03 / TRAILS",hi
     gallery_box("Alcove lintel",center,(0,-.074,2.72),(1.87,.36,.24),ivory,.065)
     gallery_box("Inset tungsten lamp",center,(0,.035,2.443),(1.52,.12,.008),slot_lamp,.007)
     gallery_box("Dark sign inlay",center,(0,-.439,2.71),(1.12,.012,.115),black,.015)
-    label(title,local(center,angle,(0,-.450,2.65)),.201,ink,angle)
+    label(title,local(center,angle,(0,-.461,2.65)),.201,ink,angle)
     for s in (-1,1):
         gallery_box("Alcove jamb",center,(s*1.79,-.06,1.22),(.14,.37,1.22),panel,.05)
     collision(title.split()[-1] + "Wall",(center[0]+.06,center[1],1.48),(.42,1.90,1.48))
@@ -569,32 +570,41 @@ station("tennis",(13.87,5.4,0),(16.10,5.4,1.41),(13.66,5.4,1.65))
 
 lx,ly=16.35,-3.4
 lift=(lx,ly,0)
-gallery_box("Lift vestibule rear",lift,(0,.96,1.55),(1.57,.14,1.55),black,.051)
-gallery_box("Lift vestibule roof",lift,(0,.02,2.59),(1.76,1.05,.135),ivory,.065)
-gallery_box("Lift top frieze",lift,(0,-1.03,2.49),(1.81,.19,.17),shell,.055)
-gallery_box("Lift vestibule raised sill",lift,(0,-.08,.02),(2.11,1.06,.022),panel)
-gallery_box("Recessed lift ceiling lamp",lift,(0,.06,2.442),(.54,.44,.014),white)
-for s in (-1,1):
-    gallery_box("Lift armour pocket",lift,(s*1.34,-1.041,1.155),(.515,.15,1.155),shell,.08)
-    gallery_box("Lift pocket interior",lift,(s*1.40,.10,1.21),(.260,.89,1.21),ivory,.055)
-    gallery_box("Lift guide lamp",lift,(s*.936,-1.198,1.20),(.024,.017,.42),amber,.012)
-    door=empty("LabDoor_L" if s<0 else "LabDoor_R",local(lift,angle,(s*.411,-.91,.02)),c=section)
-    runtime.append(door)
-    leaf=gallery_box("Lift sliding door leaf",lift,(s*.411,-.91,1.165),(.409,.047,1.145),panel,.035)
-    seal=gallery_box("Lift join reveal",lift,(s*.06,-.969,1.155),(.023,.013,.98),ivory,.009)
-    handle=gallery_box("Lift door interlock",lift,(s*.148,-.968,1.155),(.017,.017,.21),amber,.008)
-    for part in (leaf,seal,handle):
-        part.parent=door
-        part.location-=door.location
-        runtime.append(part)
-    offset=door.location.y
-    opened=offset-s*.836
-    clip(door,"DoorsOpen",[(1,{("location",1):offset}),(5,{("location",1):offset}),
-                            (29,{("location",1):opened+s*.061}),(37,{("location",1):opened})])
-    clip(door,"DoorsClose",[(1,{("location",1):opened}),(7,{("location",1):opened+s*.021}),
-                             (33,{("location",1):offset+s*.009}),(37,{("location",1):offset})])
-    door.location.y=offset
-label("LIFT  /  SERVER CORE",local(lift,angle,(0,-1.228,2.423)),.230,ink,angle)
+
+
+def lift_landing(origin, prefix, title):
+    gallery_box("Lift vestibule rear",origin,(0,.96,1.55),(1.57,.14,1.55),black,.051)
+    gallery_box("Lift vestibule roof",origin,(0,.02,2.59),(1.76,1.05,.135),ivory,.065)
+    gallery_box("Lift top frieze",origin,(0,-1.03,2.49),(1.81,.19,.17),shell,.055)
+    gallery_box("Lift vestibule raised sill",origin,(0,-.08,.02),(2.11,1.06,.022),panel)
+    gallery_box("Recessed lift ceiling lamp",origin,(0,.06,2.442),(.54,.44,.014),white)
+    axis=Vector((math.cos(angle), math.sin(angle), 0))
+    leaves=[]
+    for s,suffix in [(-1,"L"),(1,"R")]:
+        gallery_box("Lift armour pocket",origin,(s*1.34,-1.041,1.155),(.515,.15,1.155),shell,.08)
+        gallery_box("Lift pocket interior",origin,(s*1.40,.10,1.21),(.260,.89,1.21),ivory,.055)
+        gallery_box("Lift guide lamp",origin,(s*.936,-1.198,1.20),(.024,.017,.42),amber,.012)
+        door=empty(prefix+"_"+suffix,local(origin,angle,(s*.411,-.91,.02)),c=section)
+        leaves.append(door)
+        runtime.append(door)
+        leaf=gallery_box("Lift sliding door leaf",origin,(s*.411,-.91,1.165),(.409,.047,1.145),panel,.035)
+        seal=gallery_box("Lift join reveal",origin,(s*.06,-.969,1.155),(.023,.013,.98),ivory,.009)
+        handle=gallery_box("Lift door interlock",origin,(s*.148,-.968,1.155),(.017,.017,.21),amber,.008)
+        for part in (leaf,seal,handle):
+            part.parent=door
+            part.location-=door.location
+            runtime.append(part)
+        base=door.location.copy()
+        for animation,keys in [("DoorsOpen",[(1,0),(5,0),(29,.775),(37,.836)]),
+                               ("DoorsClose",[(1,.836),(7,.815),(33,.009),(37,0)])]:
+            clip(door,animation,[(frame,{("location",None):base+s*distance*axis})
+                                  for frame,distance in keys])
+        door.location=base
+    label(title,local(origin,angle,(0,-1.228,2.423)),.230,ink,angle)
+    return leaves
+
+
+lift_landing(lift,"LabDoor","LIFT / SERVER CORE")
 collision("ElevatorHousing",(lx-.16,ly,1.36),(1.06,1.86,1.36))
 station("trapdoor",(12.82,ly,0),(15.42,ly,1.48),radius=2.9)
 marker("Spawn_Elevator",(12.1,ly,0),(0,0,0))
@@ -680,9 +690,15 @@ for j in range(6):
 box("Sector 05 backlit header",(0,19.22,-58.25),(1.40,.075,.17),black,.024)
 label("SECTOR 05 / UNDER CONSTRUCTION", (0,19.14,-58.27),.153,ink)
 collision("CoreTunnelShutter",(0,19.46,-58.67),(1.93,.18,1.33))
-box("Auxiliary elevator bulkhead", (0,-4.19,-58.69),(1.16,.14,1.30),panel,.08)
-label("LIFT / ATRIUM", (0,-4.00,-57.15),.267,ink,math.pi)
-box("Lift threshold", (0,-4.0,-59.98),(1.62,.13,.015),amber)
+angle=math.pi
+b1=(0,-4.36,-60)
+basement_landing.extend(lift_landing(b1,"B1Door","B1 / ATRIUM LIFT"))
+gallery_box("B1 call station housing",b1,(1.49,-1.203,1.24),(.118,.034,.185),black,.028)
+gallery_box("B1 call station face",b1,(1.49,-1.245,1.26),(.085,.016,.128),panel,.018)
+gallery_box("B1 call switch lamp",b1,(1.49,-1.273,1.24),(.041,.014,.041),amber,.014)
+basement_landing.append(marker("Btn_Call_B1",local(b1,angle,(1.49,-1.302,1.24))))
+collision("B1LiftRecess",(0,-3.80,-58.8),(1.87,.54,1.20))
+area("B1 lift arrival pool",(0,-1.33,-57.32),(0,-3.35,-58.65),335,(1,.74,.52),3.11,1.0)
 marker("Spawn_Basement",(0,-1.8,-60),(0,5,-60))
 station("tunnel",(0,17.1,-60),(0,19.14,-58.25),radius=2.6)
 station("trapdoor_basement",(0,-2.5,-60),(0,-3.93,-58.69),radius=2.1)
@@ -735,6 +751,7 @@ arrival=camera("04 / Arrival",(0.2,-29.8,1.65),(0,-13.2,3.5),19)
 signage=camera("05 / Observation signs",(0,10.55,1.65),(0,22.8,3.38),17)
 signalcam=camera("06 / Signal Wall",(13.03,13.4,1.65),(17.62,13.4,2.15),28)
 elevatorcam=camera("07 / Lift threshold",(12.22,-4.64,1.65),(15.42,-3.4,1.63),27)
+b1cam=camera("08 / B1 lift threshold",(1.02,.64,-58.35),(0,-3.28,-58.60),30)
 scene=bpy.context.scene
 scene.view_settings.exposure=-.77
 mute_clips()
@@ -790,11 +807,10 @@ for below,objects in zones.items():
         batch=merge_live(parts,family+" / "+m.name)
         batches.append(batch)
     if below:
-        # Anchor transforms are left on the root. Only basement render meshes
-        # sit below this identity group, so hiding it preserves metadata.
+        # Station and collision metadata remain outside the hideable render group.
         root=empty("Basement")
         runtime.append(root)
-        for obj in batches:
+        for obj in batches+basement_landing:
             obj.parent=root
     runtime.extend(batches)
 

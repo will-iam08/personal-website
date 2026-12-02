@@ -61,13 +61,10 @@ shaft_blue = mat("light_shaft_cyan", (.04, .24, .35), 0, .46, (.05, .42, .60), 1
 lamp = mat("light_diffuser_warm", (.78, .67, .51), 0, .40, (1, .84, .60), 2.75)
 
 # Dark smoked-glass backdrop for Screen_Floor (live canvas replaces material at runtime).
-screen = mat("screen_floor_idle", (.003, .006, .009), .05, .14, (.003, .010, .014), .14)
+screen = mat("screen_floor_idle", (.0015, .003, .0045), 0, .74, (.002, .007, .010), .22)
 screen_bsdf = screen.node_tree.nodes["Principled BSDF"]
 if "Specular IOR Level" in screen_bsdf.inputs:
-    screen_bsdf.inputs["Specular IOR Level"].default_value = .35
-
-# Illuminated control-panel telemetry readout screen.
-readout_lit = mat("panel_readout_lit", (.010, .048, .064), .06, .18, (.025, .20, .28), 1.25)
+    screen_bsdf.inputs["Specular IOR Level"].default_value = 0
 
 # Subtle smoked-glass rear viewport with crisp Fresnel reflectivity.
 glass = mat("glass_rear_smoked", (.03, .07, .10), .05, .08, alpha=.20)
@@ -125,30 +122,38 @@ def wall_liner_quad(name, y_center, x0, x1, material, collection, parent):
 def hex_fastener(name, loc, axis, radius, collection, parent, head_mat=steel):
     """Flush countersunk industrial hex-socket fastener (flat-shaded, zero spherical shading)."""
     # axis is outward normal tuple: (+1,0,0), (-1,0,0), (0,+1,0), or (0,-1,0)
-    nx, ny, nz = axis
+    nx, ny, _ = axis
     if nx != 0:
         rot = (0, pi / 2, 0)
-        slot_half = (.002, radius * .55, radius * .14)
+        slot_half = (.0003, radius * .48, radius * .13)
     else:
         rot = (pi / 2, 0, 0)
-        slot_half = (radius * .55, .002, radius * .14)
+        slot_half = (radius * .48, .0003, radius * .13)
 
     def flat_hex(part_name, offset, r, depth, material, verts=6):
         bm = bmesh.new()
         bmesh.ops.create_cone(bm, cap_ends=True, segments=verts, radius1=r, radius2=r, depth=depth)
-        o = mesh_obj(part_name, bm, (loc[0] + nx * offset, loc[1] + ny * offset, loc[2] + nz * offset))
+        o = mesh_obj(part_name, bm, (loc[0] + nx * offset, loc[1] + ny * offset, loc[2]))
         o.rotation_euler = Euler(rot, "XYZ")
         return finish(o, material, collection, parent, smooth=False)
 
     # Dark countersunk recess ring + flush hex head + dark slotted/socket centre
-    flat_hex(name + " countersink", .0005, radius * 1.18, .003, shadow, verts=12)
-    flat_hex(name, .0022, radius * .86, .0035, head_mat, verts=6)
-    cube(name + " slot", (loc[0] + nx * .0038, loc[1] + ny * .0038, loc[2] + nz * .0038),
+    flat_hex(name + " countersink", 0, radius * 1.18, .0012, shadow, verts=12)
+    flat_hex(name, .0005, radius * .86, .0010, head_mat, verts=6)
+    cube(name + " slot", (loc[0] + nx * .0011, loc[1] + ny * .0011, loc[2]),
          slot_half, shadow, c=collection, parent=parent, smooth=False)
 
 
+def sill(box, x, y, half_depth):
+    box("Threshold channel bed", (x, y, -.033), (.900, half_depth, .015), shadow)
+    step = 2 * half_depth / 6
+    for index in range(6):
+        rail_y = y - half_depth + (index + .5) * step
+        box("Threshold rail", (x, rail_y, -.011), (.900, step / 2 - .004, .011), titanium, bevel=.003)
+
+
 # Coordinate space: Blender +Y toward the doorway, Z = 0 is the walking surface.
-cab("Deck tray", (0, 0, -.10), (1.35, 1.40, .087), charcoal, bevel=.025)
+cab("Deck tray", (0, -.070, -.10), (1.35, 1.33, .087), charcoal, bevel=.025)
 cab("Deck inset", (0, -.02, -.014), (1.17, 1.27, .014), slate, bevel=.01)
 cab("Ceiling tray", (0, 0, 2.76), (1.35, 1.39, .085), charcoal, bevel=.025)
 
@@ -159,11 +164,9 @@ cab("Portal rail pocket ceiling", (0, 1.334, 2.630), (1.68, .105, .165), shadow,
 cab("Portal rail pocket front lining", (0, 1.254, 2.382), (1.66, .008, .082), shadow)
 cab("Portal rail pocket rear lining", (0, 1.414, 2.382), (1.66, .008, .082), shadow)
 cab("Portal overhead slide track upper", (0, 1.334, 2.426), (1.64, .036, .014), steel, bevel=.005)
-cab("Portal overhead slide track lower", (0, 1.334, 2.376), (1.64, .022, .012), titanium, bevel=.004)
-
-cab("Portal threshold", (0, 1.343, -.022), (.900, .143, .022), titanium, bevel=.009)
-for y in (1.225, 1.275, 1.325, 1.375, 1.425):
-    cab("Sill track", (0, y, .002), (.865, .003, .002), shadow)
+for y in (1.304, 1.364):
+    cab("Portal overhead slide track lower", (0, y, 2.376), (1.64, .008, .012), titanium, bevel=.004)
+sill(cab, 0, 1.368, .120)
 for y in (-.90, -.294, .313, .92):
     cab("Transverse deck joint", (0, y, .001), (1.165, .003, .001), shadow)
 for side in (-1, 1):
@@ -270,8 +273,12 @@ for index, (name, face, accent) in enumerate((
     x = 5.0 + index * 4.0
     landing = empty(name, (x, 0, 0), c=landing_collection)
     landing_box = partial(cube, c=landing_collection, parent=landing)
-    landing_box("Landing header", (x, 0, 2.47), (1.68, .148, .143), charcoal, bevel=.022)
-    landing_box("Landing threshold", (x, 0, -.032), (.900, .185, .032), titanium, bevel=.009)
+    landing_box("Landing header bridge", (x, 0, 2.515), (1.68, .148, .098), charcoal, bevel=.020)
+    landing_box("Landing header face", (x, .079, 2.467), (1.68, .075, .145), charcoal, bevel=.018)
+    landing_box("Landing header rear lining", (x, -.147, 2.468), (1.68, .019, .141), charcoal)
+    for rail_y in (-.098, -.038):
+        landing_box("Landing overhead slide track", (x, rail_y, 2.376), (1.64, .008, .012), titanium, bevel=.004)
+    sill(landing_box, x, 0, .185)
     for side in (-1, 1):
         landing_box("Landing pocket back skin", (x + side * 1.28, -.168, 1.158), (.412, .021, 1.155), charcoal, bevel=.012)
         landing_box("Landing pocket end cap", (x + side * 1.692, -.013, 1.158), (.022, .168, 1.155), charcoal, bevel=.012)
@@ -281,7 +288,7 @@ for index, (name, face, accent) in enumerate((
     paired_doors(name, x, -.068, (face, charcoal), landing_collection, landing)
 
 
-def quad(name, x, y, z, width, height, material, parent, toward_cab=True):
+def quad(name, x, y, z, width, height, material, parent, toward_cab=True, yaw=0):
     # Vertex order gives an upright UV and +Z (Three.js) normal on the front indicator.
     sign = 1 if toward_cab else -1
     verts = [(sign * dx * width / 2, 0, dz * height / 2) for dx, dz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
@@ -293,6 +300,7 @@ def quad(name, x, y, z, width, height, material, parent, toward_cab=True):
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.scene.collection.objects.link(obj)
     obj.location = (x, y, z)
+    obj.rotation_euler.z = yaw
     return finish(obj, material, cab_collection, parent, smooth=False)
 
 
@@ -317,6 +325,7 @@ def label(name, value, loc, size, material, collection, parent=None, rot=None, r
     data.align_y = "CENTER"
     data.size = size
     data.space_character = spacing
+    data.resolution_u = data.render_resolution_u = 3
     obj = bpy.data.objects.new(name, data)
     collection.objects.link(obj)
     obj.location = loc
@@ -324,45 +333,32 @@ def label(name, value, loc, size, material, collection, parent=None, rot=None, r
     data.materials.append(material)
     if parent:
         setparent(obj, parent)
-        # Keep the label editable and use a mesh copy for glTF.
-        mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-        exported = bpy.data.objects.new(name + "_Mesh", mesh)
-        collection.objects.link(exported)
-        exported.matrix_world = obj.matrix_world
-        setparent(exported, parent)
-        obj.hide_render = True
-        obj.hide_set(True)
     return obj
 
 
-# Right-wall industrial control console: illuminated status display + 3 flush recessed buttons (L1 / B1 / OPEN).
+# A status OLED and three flush keycaps share one brushed-metal panel.
 console = partial(cube, c=cab_collection, parent=shell)
-console("Control saddle", (1.183, .535, 1.39), (.048, .177, .332), shadow, bevel=.032)
-console("Control panel steel bezel", (1.131, .535, 1.39), (.020, .149, .296), steel, bevel=.018)
-# Illuminated upper status display inside dark recessed bezel
-console("Control readout bezel", (1.112, .535, 1.565), (.008, .112, .084), shadow, bevel=.006)
-console("Control readout", (1.106, .535, 1.565), (.003, .100, .072), readout_lit, bevel=.002)
-console("Control readout header bar", (1.102, .535, 1.616), (.002, .088, .005), cyan)
-console("Control readout status bar", (1.102, .548, 1.515), (.002, .062, .005), cyan)
-console("Control readout status pip", (1.102, .465, 1.515), (.002, .012, .005), amber)
-label("Control readout title", "LIFT 01", (1.101, .535, 1.584), .028, white, cab_collection, shell,
-      rot=(pi / 2, 0, -pi / 2), spacing=1.10)
-label("Control readout state", "B1  READY", (1.101, .535, 1.545), .024, cyan, cab_collection, shell,
-      rot=(pi / 2, 0, -pi / 2), spacing=1.08)
+console("Control saddle", (1.207, .535, 1.386), (.059, .170, .325), shadow, bevel=.024)
+console("Control panel steel bezel", (1.151, .535, 1.386), (.013, .148, .303), steel, bevel=.014)
+console("Control screen recess", (1.138, .535, 1.552), (.009, .120, .095), shadow, bevel=.007)
+quad("Screen_Status", 1.126, .535, 1.551, .218, .166, screen, root, yaw=-pi / 2)
+console("Status OLED separator", (1.125, .535, 1.528), (.001, .086, .003), shaft_blue)
+console("Panel status pip", (1.123, .461, 1.570), (.002, .012, .009), amber)
+for side in (-1, 1):
+    for z in (1.108, 1.665):
+        hex_fastener("Control bezel fastener", (1.138, .535 + side*.128, z),
+                     (-1, 0, 0), .007, cab_collection, shell)
 
-# 3 flush recessed rectangular industrial buttons labeled L1 / B1 / OPEN
-for z, text_lbl, led_mat, active in (
-    (1.410, "L1", white, False),
-    (1.305, "B1", cyan, True),
-    (1.200, "OPEN", amber, False),
-):
-    console("Control switch recess", (1.113, .535, z), (.008, .106, .036), shadow, bevel=.004)
-    console("Control switch keycap", (1.109, .572, z), (.004, .052, .026),
-            armour if active else charcoal, bevel=.004)
-    console("Control switch LED strip", (1.104, .612, z), (.002, .005, .020), led_mat)
-    console("Control legend plate", (1.109, .474, z), (.003, .036, .024), shadow)
-    label(f"Control label {text_lbl}", text_lbl, (1.104, .474, z), .024, white if not active else cyan,
-          cab_collection, shell, rot=(pi / 2, 0, -pi / 2), spacing=1.05)
+for z, floor, led in ((1.391, "L2", white), (1.284, "L1", white), (1.177, "B1", cyan)):
+    console("Control switch recess", (1.138, .535, z), (.005, .118, .035), shadow, bevel=.004)
+    console(f"Btn_Floor_{floor}", (1.134, .535, z), (.004, .102, .027), armour, bevel=.004)
+    console(f"Light_Floor_{floor}", (1.128, .612, z), (.002, .004, .019), led)
+    label(f"Keycap legend {floor}", floor, (1.127, .535, z), .042,
+          white, cab_collection, shell, rot=(pi / 2, 0, -pi / 2))
+
+# The runtime can replace Screen_Status with its own phase text. This is the preview state.
+label("Control readout identity", "LIFT 01", (1.122, .535, 1.589), .028, white, cab_collection, shell, rot=(pi / 2, 0, -pi / 2))
+label("Control readout preview", "B1  READY", (1.122, .535, 1.499), .028, cyan, preview, rot=(pi / 2, 0, -pi / 2))
 
 # Rear bulkhead & deeply recessed dark beveled armored observation window frame.
 cab("Aft window lower bulkhead", (0, -1.312, .434), (1.29, .073, .433), charcoal, bevel=.022)
@@ -404,8 +400,8 @@ label("Portal service marking", "01", (-1.148, 1.095, 2.209), .080, white, cab_c
 # Deep rear shaft with 2.2 m extra depth, dark back wall, grazing-lit vertical spines/cables,
 # and two vertical tiling sets (8.0 m period) carrying crisp L1/B1 + elevation scale markings.
 shaft = empty("Shaft", parent=root, c=shaft_collection)
-near_labels = ("B1  -40M", "-20M", "L1  00M", "-60M")
-far_labels = ("SEC B1", "SHAFT 01", "SEC L1", "CORE", "LEVEL")
+near_labels = ("B1  -60M", "-30M", "L1  00M", "L2  +50M")
+far_labels = {0: "SHAFT 01", 2: "SECTOR B1", 4: "SECTOR L2"}
 
 for name, y, pitch in (("ShaftLoopNear", -2.28, 2.0), ("ShaftLoopFar", -4.70, 1.6)):
     loop = empty(name, parent=shaft, c=shaft_collection)
@@ -438,9 +434,9 @@ for name, y, pitch in (("ShaftLoopNear", -2.28, 2.0), ("ShaftLoopFar", -4.70, 1.
                   cyan if ("B1" in tag or "L1" in tag) else white,
                   shaft_collection, loop, rear=True, spacing=1.10)
         else:
-            # Far parallax depth callout on alternating ribs for layered spatial motion.
-            if i % 2 == 0:
-                ftag = far_labels[(i // 2) % len(far_labels)]
+            # A layer must repeat at exactly 8 m, including its stencils.
+            ftag = far_labels.get(i % count)
+            if ftag:
                 parts("Shaft far stencil band", (.68, y + .112, z + .68), (.34, .012, .082), shadow)
                 label(f"ShaftFar_{i}", ftag, (.68, y + .130, z + .68), .088, white,
                       shaft_collection, loop, rear=True, spacing=1.14)
@@ -521,7 +517,11 @@ def reveal_corridor():
     stage("Server corridor end gate", (0, 7.41, 1.13), (.625, .04, 1.065), shadow, bevel=.034)
     stage("Corridor end gate light", (0, 7.335, 2.13), (.57, .022, .025), cyan, bevel=.006)
     # Sized to fit cleanly inside the 1.25 m corridor end door panel with wide left/right margins.
-    label("Corridor destination", "B1  /  SERVER CORE", (0, 7.358, 1.78), .076, white, preview, spacing=1.06)
+    stage("Corridor destination plaque", (0, 7.356, 1.79), (.54, .015, .096), armour, bevel=.009)
+    inscription = label("Corridor destination", "B1 / SERVER CORE", (0, 7.338, 1.79), .109,
+                        white, preview, spacing=1.06)
+    bpy.context.view_layer.update()
+    assert .80 < inscription.dimensions.x < 1.01
     for side in (-1, 1):
         stage("Corridor outer lining", (side * 1.56, 4.66, 1.33), (.10, 3.25, 1.36), charcoal)
         stage("Corridor deck channel", (side * .955, 4.66, .009), (.057, 3.09, .008), shadow)
@@ -564,7 +564,7 @@ scene.world.use_nodes = True
 scene.world.node_tree.nodes["Background"].inputs[0].default_value = (.06, .08, .11, 1)
 scene.world.node_tree.nodes["Background"].inputs[1].default_value = .14
 scene.render.engine = "CYCLES"
-scene.cycles.samples = 36
+scene.cycles.samples = 24
 scene.cycles.use_denoising = True
 scene.cycles.transparent_max_bounces = 4
 scene.render.resolution_x = 1600
@@ -582,10 +582,22 @@ bpy.ops.wm.save_as_mainfile(filepath=str(blend_path.resolve()), compress=True)
 
 # Merge disposable export meshes by material and transform owner to cut browser draw calls.
 bpy.context.view_layer.layer_collection.children[preview.name].exclude = True
+join([bpy.data.objects["Light_Status"], bpy.data.objects["Panel status pip"]], "Light_Status")
 groups = defaultdict(list)
+preserved = {"Screen_Floor", "Screen_Status", "Light_Status", "Glass_Rear_L", "Glass_Rear_R"}
+depsgraph = bpy.context.evaluated_depsgraph_get()
 for collection in (cab_collection, shaft_collection, landing_collection):
-    for obj in collection.objects:
-        if obj.type == "MESH" and obj.name not in {"Screen_Floor", "Light_Status", "Glass_Rear_L", "Glass_Rear_R"}:
+    for obj in list(collection.objects):
+        if obj.type == "FONT":
+            # The saved source keeps the editable type. Tessellate only the export copy.
+            mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(depsgraph))
+            copied = bpy.data.objects.new(obj.name + " Mesh", mesh)
+            collection.objects.link(copied)
+            copied.parent = obj.parent
+            copied.matrix_basis = obj.matrix_basis.copy()
+            obj.hide_set(True)
+            obj = copied
+        if obj.type == "MESH" and obj.name not in preserved and not obj.name.startswith(("Btn_Floor_", "Light_Floor_")):
             groups[(obj.parent.name, obj.data.materials[0].name)].append(obj)
 for (parent, material), objects in groups.items():
     for obj in objects:
@@ -614,7 +626,8 @@ if render_dirs:
         scene.frame_set(frame)
         assert abs(abs(bpy.data.objects["DoorCab_L"].location.x) - (.411 if frame == 1 else 1.247)) < .001
         if frame != 1:
-            bpy.data.objects["Light_Status"].data.materials[0] = bpy.data.materials["light_telemetry_cyan"]
+            for name in ("Light_Status", "Panel status pip"):
+                bpy.data.objects[name].data.materials[0] = bpy.data.materials["light_telemetry_cyan"]
         scene.camera = bpy.data.objects[camera_name]
         scene.render.filepath = str((render_dir / filename).resolve())
         bpy.ops.render.render(write_still=True)

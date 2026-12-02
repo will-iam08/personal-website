@@ -1,3 +1,4 @@
+import { L2, L2_Y } from './l2'
 import type { ChapterId, Floor, PortfolioContent, Project, StationId } from '@/types/portfolio'
 import { content as defaultContent } from '@/content'
 import type { LabData } from './labModel'
@@ -409,8 +410,9 @@ export function computeWorldLayout(content: PortfolioContent, lab: LabData | nul
     if (!stationMap[s.id]) stationMap[s.id] = s
   }
 
-  const sampleFloorY = (_x: number, _z: number, currentY: number): number => {
+  const sampleFloorY = (x: number, _z: number, currentY: number): number => {
     if (currentY < -110.0) return BASEMENT_Y
+    if (currentY < 0 && x > 300) return L2_Y
     if (currentY < 0) return LAB_Y
     return ROOF_Y
   }
@@ -479,6 +481,10 @@ export function resolvePlayerHorizontal(
       // Rooftop Forecourt bounds (doorway X ∈ [-2.05, +2.05] lets player walk up to Z = 2.6!)
       if (cx < -11.4 || cx > 11.4 || cz > 11.75) return true
       if (cz < 2.55) return true
+    } else if (inLab && cx > 300) {
+      // L2 observation deck (registry in l2.ts: procedural or observatory.glb)
+      const b = L2.bounds
+      if (cx < b.minX || cx > b.maxX || cz < b.minZ || cz > b.maxZ) return true
     } else if (inLab) {
       // Grand Two-Hall Starship Lab bounds (X ∈ [-13.6, +13.6], Z ∈ [-11.5, +25.5])
       const lb = layout.labBounds
@@ -488,7 +494,8 @@ export function resolvePlayerHorizontal(
       if (cx < -6.85 || cx > 6.85 || cz < layout.basementEndZ + 0.4 || cz > 4.05) return true
     }
 
-    for (const box of layout.colliders) {
+    const boxes = inLab && cx > 300 ? L2.colliders : layout.colliders
+    for (const box of boxes) {
       if (maxY <= box.minY || minY >= box.maxY) continue
       const closestX = Math.max(box.minX, Math.min(cx, box.maxX))
       const closestZ = Math.max(box.minZ, Math.min(cz, box.maxZ))

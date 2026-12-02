@@ -22,6 +22,10 @@ export const CAB_LOOK_DOOR = new THREE.Vector3(0, 1.78, -1.3)
 export const CAB_EYE_REAR = new THREE.Vector3(0, 1.65, -0.25)
 export const CAB_LOOK_REAR = new THREE.Vector3(0, 1.6, 1.335)
 
+export type ElevFloor = 'basement' | 'main' | 'l2'
+export const ELEV_LEVEL: Record<ElevFloor, number> = { basement: 0, main: 1, l2: 2 }
+export const ELEV_CODE: Record<ElevFloor, string> = { basement: 'B1', main: 'L1', l2: 'L2' }
+
 export interface RideState {
   /** 'select' = standing in the cab with the floor panel open (doors open), 'reopen' = current floor picked (doors close + reopen),
    *  'ride' = the 4.0 s ride */
@@ -30,7 +34,7 @@ export interface RideState {
   enterT: number
   /** where the visitor stepped into the cab (used when they walk out again) */
   origin: PlayerPose
-  originFloor: Floor
+  originFloor: ElevFloor
   /** visual ride time the cab renders (set by the player controller from phase + t) */
   vt: number
   t: number
@@ -166,7 +170,7 @@ function createFloorScreenRig(): FloorScreenRig {
     g.fillText(floorCode, 92, 46)
 
     // Subtitle label
-    const sub = floorCode === 'B1' ? 'SERVER CORE' : 'MAIN LAB'
+    const sub = floorCode === 'B1' ? 'SERVER CORE' : floorCode === 'L2' ? 'OBSERVATORY' : 'MAIN LAB'
     g.fillStyle = accent
     g.font = '700 13px "Silkscreen", monospace'
     g.fillText(sub, 94, 83)
@@ -253,9 +257,9 @@ export const ElevatorCab: React.FC<{
           const tuneMat = (m: THREE.Material) => {
             const std = m as THREE.MeshStandardMaterial
             if (!std.isMeshStandardMaterial) return
-            std.envMapIntensity = 0.72
-            if (std.emissiveIntensity > 1.05) {
-              std.emissiveIntensity *= 0.62
+            std.envMapIntensity = 0.35
+            if (std.emissiveIntensity > 0.9) {
+              std.emissiveIntensity *= 0.4
             }
           }
           if (Array.isArray(mesh.material)) mesh.material.forEach(tuneMat)
@@ -392,9 +396,9 @@ export const ElevatorCab: React.FC<{
     const r = rideRef.current
     const active = r !== null
 
-    if (cabinLight.current) cabinLight.current.intensity = active ? 24 : 0
-    if (thresholdLight.current) thresholdLight.current.intensity = active ? 7 : 0
-    if (shaftLight.current) shaftLight.current.intensity = active ? 12 : 0
+    if (cabinLight.current) cabinLight.current.intensity = active ? 5 : 0
+    if (thresholdLight.current) thresholdLight.current.intensity = active ? 1.6 : 0
+    if (shaftLight.current) shaftLight.current.intensity = active ? 4 : 0
 
     if (!r) {
       if (portalLight.current) portalLight.current.intensity = 0
@@ -496,10 +500,10 @@ export const ElevatorCab: React.FC<{
     const reveal = idle ? doorOpenAmt : t >= RIDE_T.openStart ? doorOpenAmt : 0
     if (portalLight.current) {
       portalLight.current.color.setHex(r.destFloor === 'basement' ? 0x28c8f5 : 0xffd2a0)
-      portalLight.current.intensity = reveal * 18
+      portalLight.current.intensity = reveal * 3.2
     }
     if (portalMatRef.current) {
-      portalMatRef.current.color.setHex(r.destFloor === 'basement' ? 0x0b2c40 : 0x262e3d)
+      portalMatRef.current.color.setHex(r.destFloor === 'basement' ? 0x06151f : 0x121821)
       portalMatRef.current.opacity = reveal > 0.01 ? 0.96 : 0
     }
   })

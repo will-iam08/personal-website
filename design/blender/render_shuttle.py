@@ -93,6 +93,8 @@ def render(name, mode, position, target, lens):
     pilot = bpy.data.objects["Pilot"]
     pilot.parent = bpy.data.objects["PilotSeat"]
     pilot.location = (0,0,0)
+    if mode not in ("landed","cabin"):
+        schedule_take(takes,"RampOpen",150)
     if mode in ("flight","eye_level","folding"):
         schedule_take(takes,"WingsFold" if mode == "folding" else "WingsDeploy",1)
         schedule_take(takes,"GearUp",1)

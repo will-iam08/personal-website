@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react'
 
-type FloorChoice = 'main' | 'basement' | 'leave'
+type FloorChoice = 'main' | 'l2' | 'basement' | 'leave'
 
 const ROWS: Array<{ id: FloorChoice; code: string; en: string; zh: string }> = [
+  { id: 'l2', code: 'L2', en: 'Observatory', zh: '观星台' },
   { id: 'main', code: 'L1', en: 'Main Lab', zh: '主层实验室' },
   { id: 'basement', code: 'B1', en: 'Server Room', zh: '服务器机房' },
   { id: 'leave', code: '◀', en: 'Step out', zh: '走出电梯' },
@@ -11,20 +12,20 @@ const ROWS: Array<{ id: FloorChoice; code: string; en: string; zh: string }> = [
 /**
  * Floor-select panel shown while the visitor stands in the cab (PlayerController ride phase 'select').
  * Mouse/touch: hover + click. Keyboard: W/S or arrows to aim, E/Enter to press, Esc/Q to step out (1/2 jump straight to a floor).
- * The mezzanine is not reachable from the lift yet, so it has no button.
+ * L2 is the observation deck.
  */
 export const ElevatorPanel: React.FC<{ locale: 'en' | 'zh' }> = ({ locale }) => {
   const [open, setOpen] = useState(false)
-  const [current, setCurrent] = useState<'main' | 'basement'>('main')
+  const [current, setCurrent] = useState<'main' | 'l2' | 'basement'>('main')
   const [aim, setAim] = useState(0)
 
   useEffect(() => {
     const onPanel = (ev: Event) => {
-      const d = (ev as CustomEvent<{ open: boolean; current: 'main' | 'basement' }>).detail
+      const d = (ev as CustomEvent<{ open: boolean; current: 'main' | 'l2' | 'basement' }>).detail
       setOpen(!!d?.open)
       if (d?.open) {
         setCurrent(d.current)
-        setAim(d.current === 'main' ? 1 : 0)
+        setAim(ROWS.findIndex((r) => r.id === d.current))
       }
     }
     window.addEventListener('pw:elevator-panel', onPanel)
@@ -45,7 +46,8 @@ export const ElevatorPanel: React.FC<{ locale: 'en' | 'zh' }> = ({ locale }) => 
       else if (e.code === 'KeyS' || e.code === 'ArrowDown') { eat(); setAim((a) => (a + 1) % ROWS.length) }
       else if (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'Space') { eat(); pick(ROWS[aim].id) }
       else if (e.code === 'Digit1') { eat(); pick('main') }
-      else if (e.code === 'Digit2') { eat(); pick('basement') }
+      else if (e.code === 'Digit2') { eat(); pick('l2') }
+      else if (e.code === 'Digit3') { eat(); pick('basement') }
       else if (e.code === 'Escape' || e.code === 'KeyQ') { eat(); pick('leave') }
     }
     window.addEventListener('keydown', onKey, true)

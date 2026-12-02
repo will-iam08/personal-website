@@ -20,6 +20,7 @@ import { LabTowerAndStations } from './LabTowerAndStations'
 import { LabNpcs } from './LabNpcs'
 import { ElevatorCab, type RideState } from './ElevatorRide'
 import { ElevatorPanel } from './ElevatorPanel'
+import { ObservatoryL2, ObservatoryOverlay } from './ObservatoryL2'
 import { loadLabModel, type LabData } from './labModel'
 
 /** Imperative helper matching `src/state/world-events.ts` (`pw:world-teleport`). */
@@ -424,6 +425,7 @@ export const World: React.FC<WorldProps> = ({
             </Suspense>
 
             <ElevatorCab rideRef={rideRef} reducedMotion={reducedMotion} />
+            <ObservatoryL2 poseRef={playerPoseRef} screen={screen} reducedMotion={reducedMotion} />
 
             <PlayerController
               layout={layout}
@@ -462,6 +464,7 @@ export const World: React.FC<WorldProps> = ({
           />
 
           <ElevatorPanel locale={locale} />
+          <ObservatoryOverlay locale={locale} reducedMotion={reducedMotion} />
 
           {/* Elevator Ride Transition Veil */}
           <div

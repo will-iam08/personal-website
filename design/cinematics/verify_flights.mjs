@@ -284,6 +284,12 @@ for (const name of ['flight_in','flight_out']) {
   const cine = loadCinematic(name)
   const sampler = new CineSampler(cine, resolve)
   const inFlight = name === 'flight_in'
+  const eyeHeights = inFlight
+    ? [[2.45833,1.92],[16.20833,1.95],[18.625,2.35],[19.29167,2.37]]
+    : [[2.25,1.92],[16.33333,1.61],[18.45833,2.37]]
+  for (const [time, height] of eyeHeights)
+    assert(Math.abs(sampler.sample(time,samplerState).camPos.y-height) < .00015,
+      `${name} eye height at ${time}s must include the seat anchor exactly once`)
   assert.equal(cine.version, 1)
   assert.equal(cine.space, 'opening')
   assert(cine.duration >= 18 && cine.duration <= 22)

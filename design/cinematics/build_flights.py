@@ -234,6 +234,63 @@ def key_camera(eye, look, rows, original_seat):
         interp(item.animation_data.action)
 
 
+def sample_frames(scene, path, eye, look, beats):
+    frames = set(range(1, scene.frame_end+1, 6)) | {scene.frame_end}
+    for obj in (path, eye, look, eye.data):
+        if obj.animation_data and obj.animation_data.action:
+            frames.update(round(p.co.x) for c in obj.animation_data.action.fcurves for p in c.keyframe_points)
+    for beat in beats:
+        if beat.get("name") in ("shuttle-land", "shuttle-takeoff"):
+            frame = round(beat["t"]*scene.render.fps)+1
+            frames.update(range(max(1,frame-7), min(scene.frame_end,frame+7)+1))
+    return sorted(frames)
+
+
+def at_seat(off):
+    return (Vector(off)-Vector(SEAT)).length < .14 and 1.6 < off[1] < 2.06
+
+
+def smoothstep(value):
+    u = max(0,min(1,value))
+    return u*u*(3-2*u)
+
+
+def key_touchdown_eye(scene, path, eye, look, beats, inbound):
+    # The seated approach is 0.50 m below the standing eye. Stand by the time the ramp opens.
+    stand = 17.51 if inbound else 17.26
+    approach = stand-2.65
+    frames = sample_frames(scene,path,eye,look,beats)
+    samples = []
+    for frame in frames:
+        t = round((frame-1)/scene.render.fps,5)
+        drop = -.50*smoothstep((t-approach)/1.20)*(1-smoothstep((t-stand)/1.10))
+        if not drop:
+            samples.append((frame,0,0))
+            continue
+        scene.frame_set(frame)
+        shuttle_local = path.matrix_world.inverted()
+        off = shuttle_local @ eye.matrix_world.translation
+        if at_seat(to_three(off)):
+            samples.append((frame,0,0))
+            continue
+        target = shuttle_local @ look.matrix_world.translation
+        eye_z,look_z = (round(round(z,4)+drop,4)-z for z in (off.z,target.z))
+        samples.append((frame,eye_z,look_z))
+
+    active = [i for i,(_,a,b) in enumerate(samples) if a or b]
+    assert active, "Touchdown eye-height curve has no samples"
+    window = samples[max(0,active[0]-1):active[-1]+2]
+    for axis,obj in enumerate((eye,look),1):
+        # Delta Location layers the stand-up over the editable position and gaze tracks.
+        curve = obj.animation_data.action.fcurves.new("delta_location",index=2,action_group="Touchdown eye height")
+        for row in window:
+            point = curve.keyframe_points.insert(row[0],row[axis],options={"FAST"})
+            point.interpolation = "BEZIER"
+            point.handle_left_type = point.handle_right_type = "AUTO_CLAMPED"
+        curve.update()
+    mark(scene,"Stand from seat",stand)
+
+
 def preview_environment(layout):
     scene = bpy.context.scene
     backdrop = coll("Skyline · opening-space reference")
@@ -349,6 +406,7 @@ def author(scene_name):
     rows = [(t,off,target,max(fov, 56+10*max(0,1-abs(t-throttle-.18)/1.1)))
             for t,off,target,fov in rows]
     key_camera(eye, look, rows, original_seat)
+    key_touchdown_eye(scene,path,eye,look,events(inbound),inbound)
     track = eye.constraints.new("TRACK_TO")
     track.target, track.track_axis, track.up_axis = look, "TRACK_NEGATIVE_Z", "UP_Y"
     track.use_target_z = True
@@ -394,16 +452,8 @@ def export():
         marker = next((m for m in scene.timeline_markers if m.name.startswith(f"{index+1:02d} ")), None)
         if marker is not None:
             beat["t"] = round((marker.frame-1) / scene.render.fps, 5)
-    frame_numbers = set(range(1, scene.frame_end + 1, 6)) | {scene.frame_end}
-    for obj in (path, eye, look, eye.data):
-        if obj.animation_data and obj.animation_data.action:
-            frame_numbers.update(round(p.co.x) for c in obj.animation_data.action.fcurves for p in c.keyframe_points)
-    for beat in beat_list:
-        if beat.get("name") in ("shuttle-land", "shuttle-takeoff"):
-            f = round(beat["t"]*scene.render.fps)+1
-            frame_numbers.update(range(max(1,f-7), min(scene.frame_end,f+7)+1))
     keyframes = []
-    for f in sorted(frame_numbers):
+    for f in sample_frames(scene,path,eye,look,beat_list):
         scene.frame_set(f)
         ship_local = path.matrix_world.inverted()
         q = TO_THREE @ path.matrix_world.to_quaternion() @ TO_THREE.inverted()
@@ -413,7 +463,7 @@ def export():
         offset = off
         if f == 1:
             offset = "CamRampTop" if name == "flight_in" else "CamRampBottom"
-        elif (Vector(off) - Vector(SEAT)).length < .14 and 1.6 < off[1] < 2.06:
+        elif at_seat(off):
             offset = {"anchor": "CamSeat", "add": [round(a-b,6) for a,b in zip(off,SEAT)]}
         keyframes.append({"t":round((f-1)/scene.render.fps,5),
             "shuttle":{"pos":to_three(path.matrix_world.translation),"quat":[round(v,8) for v in (q.x,q.y,q.z,q.w)]},
@@ -426,9 +476,15 @@ def export():
     assert keyframes[0]["shuttle"]["pos"] == list(STATION if name == "flight_in" else LAB)
     assert keyframes[-1]["t"] == duration and all(0 <= b["t"] <= duration for b in beat_list)
     destination = HERE / (name + ".json")
-    blocks = [json.dumps(k, ensure_ascii=False, separators=(",",":")) for k in keyframes]
-    encoded = json.dumps({**data, "keyframes": "__KEYS__"}, ensure_ascii=False, indent=2)
-    destination.write_text(encoded.replace('"__KEYS__"', "[\n    " + ",\n    ".join(blocks) + "\n  ]") + "\n")
+
+    def compact(value):
+        return json.dumps(value,ensure_ascii=False,separators=(",",":"))
+
+    encoded = json.dumps({**data,"keyframes":"__KEYS__","events":"__EVENTS__","end":"__END__"},
+                         ensure_ascii=False,indent=2)
+    for tag, records in (("__KEYS__",keyframes),("__EVENTS__",data["events"])):
+        encoded = encoded.replace(compact(tag),"[\n    "+",\n    ".join(map(compact,records))+"\n  ]")
+    destination.write_text(encoded.replace('"__END__"',compact(end))+"\n")
 
 
 if __name__ == "__main__":

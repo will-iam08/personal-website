@@ -5,6 +5,7 @@ import type { ChapterId, Floor, Screen, StationId } from '@/types/portfolio'
 import { useAppStore } from '@/state'
 import {
   getEyeHeightForY,
+  BASEMENT_LANDING_POSE,
   getFloorForPose,
   LAB_PLAYER_SCALE,
   LAB_SCALE,
@@ -22,11 +23,15 @@ import {
   CAB_EYE_REAR,
   CAB_LOOK_DOOR,
   CAB_LOOK_REAR,
+  ELEV_CODE,
+  ELEV_LEVEL,
+  type ElevFloor,
   ELEVATOR_ORIGIN,
   RIDE_T,
   rideTravelProgress,
   type RideState,
 } from './ElevatorRide'
+import { isL2Pos, L2, scopeState } from './l2'
 import type { MobileInputState } from './MobileControls'
 import { createPlayerModelResources } from './playerModel'
 
@@ -331,7 +336,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       if (rideRef.current) return
       clearFocusImmediate()
       onInteractRef.current('trapdoor')
-      const here = floorRef.current === 'basement' ? 'basement' : 'main'
+      const here: ElevFloor = floorRef.current === 'basement' ? 'basement' : isL2Pos(poseRef.current.x) ? 'l2' : 'main'
       rideRef.current = {
         phase: 'select',
         enterT: 0,
@@ -340,10 +345,10 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         vt: 0,
         t: 0,
         dest: poseRef.current,
-        destFloor: here,
-        dir: here === 'main' ? -1 : 1,
-        fromLabel: here === 'main' ? 'L1' : 'B1',
-        toLabel: here === 'main' ? 'L1' : 'B1',
+        destFloor: here === 'basement' ? 'basement' : 'main',
+        dir: here === 'basement' ? 1 : -1,
+        fromLabel: ELEV_CODE[here],
+        toLabel: ELEV_CODE[here],
         sfxCloseFired: false,
         sfxFlipFired: false,
         sfxOpenFired: false,
@@ -487,7 +492,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     }
     const onElevatorPick = (ev: Event) => {
       const r = rideRef.current
-      const choice = (ev as CustomEvent<{ choice: 'main' | 'basement' | 'leave' }>).detail?.choice
+      const choice = (ev as CustomEvent<{ choice: ElevFloor | 'leave' }>).detail?.choice
       if (!r || r.phase !== 'select' || !choice) return
       const closePanel = () => window.dispatchEvent(new CustomEvent('pw:elevator-panel', { detail: { open: false, current: r.originFloor } }))
       if (choice === 'leave') {
@@ -505,22 +510,21 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         window.dispatchEvent(new CustomEvent('pw:sfx', { detail: 'ramp-close' }))
         return
       }
-      const dest = resolveTeleportPose(layoutRef.current, 'trapdoor', r.originFloor)
-      if (!dest) return
+      const dest = choice === 'basement' ? BASEMENT_LANDING_POSE : choice === 'l2' ? L2.spawn : layoutRef.current.labElevator
       closePanel()
       if (reducedMotionRef.current) {
         rideRef.current = null
         applyTeleportRef.current(dest)
         return
       }
-      const down = choice === 'basement'
+      const down = ELEV_LEVEL[choice] < ELEV_LEVEL[r.originFloor]
       r.phase = 'ride'
       r.t = 0
       r.dest = dest
-      r.destFloor = down ? 'basement' : 'main'
+      r.destFloor = choice === 'basement' ? 'basement' : 'main'
       r.dir = down ? -1 : 1
-      r.fromLabel = down ? 'L1' : 'B1'
-      r.toLabel = down ? 'B1' : 'L1'
+      r.fromLabel = ELEV_CODE[r.originFloor]
+      r.toLabel = ELEV_CODE[choice]
       r.sfxCloseFired = r.sfxFlipFired = r.sfxOpenFired = false
     }
     window.addEventListener(WORLD_TELEPORT_EVENT, onTeleport)
@@ -698,6 +702,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
 
     // ── v4: every non-play screen is driven by the station opening director (src/world/opening) ──
     if (screen !== 'play') {
+      scopeState.active = false
       if (rideRef.current) {
         rideRef.current = null
         window.dispatchEvent(new CustomEvent('pw:elevator-panel', { detail: { open: false, current: 'main' } }))
@@ -705,6 +710,19 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       }
       if (fpRootRef.current) fpRootRef.current.visible = false
       rainStretchRef.current = 1
+      return
+    }
+
+    // ── L2 telescope eyepiece: ObservatoryL2 owns the eye + look target while active ──
+    if (scopeState.active && !rideRef.current) {
+      if (fpRootRef.current) fpRootRef.current.visible = false
+      camera.up.set(0, 1, 0)
+      camera.position.copy(scopeState.eye)
+      camera.lookAt(scopeState.look)
+      if (perspCamera.isPerspectiveCamera && Math.abs(perspCamera.fov - 40) > 0.05) {
+        perspCamera.fov = 40
+        perspCamera.updateProjectionMatrix()
+      }
       return
     }
 

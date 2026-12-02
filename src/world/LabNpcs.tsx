@@ -392,7 +392,7 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
     const t = tickRef.current
     const px = poseRef.current.x
     const pz = poseRef.current.z
-    const playerInLab = poseRef.current.y < 0 && poseRef.current.y >= -110.0
+    const playerInLab = poseRef.current.y < 0 && poseRef.current.y >= -110.0 && poseRef.current.x < 300
 
     let nearestTalking: NpcDef | null = null
     let bestDist = 6.0 * LAB_SCALE * 0.8
