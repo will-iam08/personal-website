@@ -29,6 +29,7 @@ export type CineEvent =
   | { t: number; type: 'caption'; speaker: string; en: string; zh: string; kind?: 'comms' | 'voice'; hold?: number }
   | { t: number; type: 'ramp'; value: 'open' | 'close' }
   | { t: number; type: 'gear'; value: 'up' | 'down' }
+  | { t: number; type: 'wings'; value: 'deploy' | 'fold' }
   | { t: number; type: 'shake'; amp: number; dur: number }
   | { t: number; type: 'pilot'; clip: string }
   | { t: number; type: 'light'; cabin: number }

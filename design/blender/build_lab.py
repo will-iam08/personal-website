@@ -8,35 +8,40 @@ import random
 import sys
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bl_common import coll, cube, cyl, empty, mat, prism, reset, sphere, to_coll
+from bl_common import clip, coll, cube, cyl, empty, mat, mute_clips, reset, sphere, to_coll
 from bl_environment import area, bake, camera, compositor, export, lighting, merge_live, render, save
 
 reset()
-lighting(strength=.12)
+bpy.context.scene.render.fps=30
+lighting((.22,.23,.28), strength=.06)
 compositor()
 rng = random.Random(127)
-shell = mat("Ceramic graphite", (.12, .145, .17), .18, .43)
-panel = mat("Powder-coated titanium", (.27, .315, .33), .18, .48)
-ivory = mat("Warm structural enamel", (.49, .48, .43), .10, .43)
-black = mat("Recessed basalt", (.031, .039, .051), .12, .60)
-slate = mat("Cast deck", (.102, .131, .155), .16, .36)
-deck_inlay = mat("Deck interlocks", (.16, .20, .21), .11, .33)
-brass = mat("Anodized brass", (.29, .16, .048), .25, .33)
-fabric = mat("Lounge textile", (.105, .038, .064), .00, .76)
-leaf = mat("Biophilic display", (.037, .23, .14), .08, .48)
-teal = mat("Instrument display", (.01, .107, .13), .08, .31, (.012, .067, .082), .9)
-wine = mat("Arcade lacquer", (.255, .021, .07), .12, .44)
-glass = mat("Smoked guard glass", (.06, .24, .28), .16, .26, (.021, .073, .085), .6, .23)
-cyan = mat("Cyan guide light", (.03, .63, .85), 0, .28, (.02, .61, .87), 3.4)
-amber = mat("Amber guide light", (.95, .39, .06), 0, .33, (.95, .34, .04), 3)
-pink = mat("Magenta guide light", (.79, .06, .28), 0, .34, (.82, .015, .23), 2.5)
-white = mat("Frosted lamp", (.76, .83, .82), 0, .33, (.74, .88, 1), 3.2)
-ink = mat("Wayfinding paint", (.49, .64, .65), 0, .64, (.30, .45, .47), .7)
-sky = mat("Viewport standby", (.011, .028, .08), 0, .37, (.013, .027, .082), 1.3)
-paint = (shell, panel, ivory, black, slate, deck_inlay, brass, fabric, leaf, wine)
+def swatch(hex_value):
+    rgb = [int(hex_value[i:i+2],16) / 255 for i in (0,2,4)]
+    return tuple(((c+.055)/1.055)**2.4 if c>.04045 else c/12.92 for c in rgb)
+
+
+shell = mat("Charcoal bulkhead", swatch("252C36"), .28, .44)
+infill = mat("Acoustic infill", swatch("353A43"), .04, .79)
+panel = mat("Brushed titanium", swatch("6E757B"), .55, .34)
+ivory = mat("Dark structural alloy", swatch("424B57"), .58, .34)
+black = mat("Recessed basalt", swatch("242933"), .08, .70)
+slate = mat("Honed slate deck", swatch("252B32"), .20, .27)
+deck_inlay = mat("Honed deck variation", swatch("2C333C"), .26, .31)
+brass = mat("Anodized bronze", swatch("947044"), .57, .37)
+fabric = mat("Charcoal woven fabric", swatch("2D3138"), .00, .80)
+leaf = mat("Oxide green", swatch("2C483B"), .08, .66)
+teal = mat("Smoked instrumentation", swatch("0C1820"), .15, .28, swatch("13303E"), .52)
+glass = mat("Smoked guard glass", swatch("26424B"), .16, .15, alpha=.24)
+cyan = mat("Ion cyan", swatch("19C8F0"), 0, .28, swatch("19C8F0"), 2.85)
+amber = mat("Safety amber", swatch("E87A14"), 0, .33, swatch("E87A14"), 2.8)
+white = mat("Frosted neutral lamp", swatch("DCDFDD"), 0, .33, swatch("DDE7EC"), 3.0)
+ink = mat("Etched wayfinding", swatch("CFD5D8"), 0, .64, swatch("A9B8BD"), .85)
+slot_lamp = mat("Shielded tungsten", swatch("B69368"), 0, .54, swatch("FFC390"), .78)
+sky = mat("Dusk behind observation glass", swatch("2D4054"), 0, .40, swatch("22394D"), .9)
 section = coll("Architecture / atrium")
 anchors = coll("GLB anchors and collision")
 shots = coll("Render-only atmosphere")
@@ -84,7 +89,8 @@ def marker(name, position, facing=None, **extras):
 
 def station(name, stand, target, eye=None, radius=3.35):
     marker("Station_" + name, stand, target, radius=radius)
-    marker("Focus_" + name, eye or (stand[0], stand[1], stand[2] + 2.45))
+    eye_x,eye_y,_ = eye or stand
+    marker("Focus_" + name, (eye_x,eye_y,stand[2]+1.65))
     marker("FocusLook_" + name, target)
 
 
@@ -149,16 +155,14 @@ for i in range(-3, 4):
     x = i*5.6
     for y in range(-29, 23, 5):
         box("Sandblasted floor plate", (x,y,.006), (2.77,2.465,.006), slate if (i+y)%4 else deck_inlay)
-    for y in (-23.5, -20.0, -16.5, -13.0, -9.5):
-        box("Runway stencil mark", (x,y,.016), (.058,.32,.006), ink)
-for x in (-3.85,3.85,-16.8,16.8):
-    for y in range(-30,21,3):
-        box("Flush direction light", (x,y,.014), (.035,1.17,.012), amber if abs(x)<6 else cyan)
+for x in (-4.05,4.05):
+    for y in range(-30,21,5):
+        box("Recessed walkway marker", (x,y,.014), (.048,.14,.012), brass)
 for s in (-1,1):
     collision(f"SideWall_{s}", (s*19.05,-5,2.2), (.63,28.65,2.2))
     for y in (-27,-16,-6.5,3,12,21.0):
         x = s*18.8
-        box("Recessed wall cassette", (x,y,4.85), (.4,3.55,4.8), panel, .12)
+        box("Recessed acoustic cassette", (x,y,4.85), (.4,3.55,4.8), infill, .12)
         box("Kick plate", (s*18.34,y,.33), (.12,3.5,.33), shell, .04)
         box("Wall return sleeve", (s*18.36,y,8.5), (.13,3.5,.62), black)
         box("Wall wash", (s*18.19,y,8.02), (.061,3.43,.045), cyan)
@@ -166,7 +170,7 @@ for s in (-1,1):
             box("Cassette vent", (s*18.31,y+offset,6.97), (.05,.40,.48), shell)
             for row in range(4):
                 box("Vent vane", (s*18.24,y+offset,6.68+row*.18), (.034,.35,.023), black)
-    for y in (-16.4,-6,4.7,15.5):
+    for y in (-16.4,-7.75,7.6,17.75):
         x = s*16.91
         rod("Load bearing raked spine", (x,y,0), (s*17.4,y,10.4), .64, ivory, .77)
         rod("Upper arch knee", (s*17.4,y,10.4),(s*13,y,21.9),.54, ivory, .70)
@@ -175,13 +179,14 @@ for s in (-1,1):
         rod("Upper strip", (s*16.73,y,10.4),(s*12.45,y,21.75),.040,cyan)
         box("Column shoe", (x,y,.24), (.89,.93,.24), black,.08)
         collision(f"Pillar_{s}_{y}", (x,y,2.25), (.91,.96,2.25))
-    box("Observation mezzanine deck", (s*15.35,4.8,8.72), (3.3,18.65,.26), panel,.08)
-    box("Observation edge band", (s*12.04,4.8,8.78), (.16,18.65,.22), black)
-    box("Observation linear floor light", (s*11.86,4.8,8.82), (.035,18.65,.025), amber)
-    for y in range(-13, 23, 4):
+    box("Observation mezzanine deck", (s*15.35,2.2,8.72), (3.3,16.05,.26), panel,.08)
+    box("Observation edge band", (s*12.04,2.2,8.78), (.16,16.05,.22), black)
+    box("Observation terminal stanchion", (s*14.0,18.21,9.51), (1.95,.075,.53), glass)
+    box("Observation terminal header", (s*14.0,18.21,10.06), (1.95,.072,.05), panel)
+    for y in range(-13, 17, 4):
         box("Balustrade smoke glass", (s*12.07,y+1.87,9.48), (.026,1.87,.49), glass)
         box("Balustrade stanchion", (s*12.06,y,9.53), (.052,.056,.54), panel)
-    box("Mezzanine rail cap", (s*12.06,4.69,10.07), (.06,18.55,.045), ivory)
+    box("Mezzanine rail cap", (s*12.06,2.2,10.07), (.06,16.05,.045), panel)
     for y in (-20,-25.5,-31):
         box("Arrival transverse light", (s*8.9,y,8.82), (7.5,.07,.035), white)
 for i in range(25):
@@ -205,13 +210,13 @@ for x in (-6.5, 6.5):
         for k in range(7):
             box("Louver edge", (x,y+(k-3)*.91,23.26), (2.42,.043,.028), white)
 # Entrance frames retain the clear walk-through in front of the exit sill.
-for x in (-7.1,7.1):
+for x in (-15.2,15.2):
     box("Compression arch foot", (x,-15,3.68), (.53,.82,3.68), panel,.09)
-    rod("Shoulder chamfer", (x,-15,7.3), (x*.77,-15,8.64), .42, ivory,.78)
-    box("Arrival reveal strip", (x*.926,-15.85,3.54), (.047,.028,3.45),amber)
+    rod("Shoulder chamfer", (x,-15,7.3), (x*.88,-15,8.64), .42, ivory,.78)
+    box("Arrival reveal strip", (x*.966,-15.85,5.04), (.046,.028,2.1),amber)
     collision(f"EntryArch_{x}",(x,-15,2.2),(.58,.86,2.2))
-box("Arrival lintel", (0,-15,8.65), (5.68,.81,.28), ivory,.05)
-box("Arrival lintel light", (0,-15.84,8.46), (5.4,.058,.045), cyan)
+box("Arrival lintel", (0,-15,8.65), (13.38,.81,.28), shell,.05)
+box("Arrival lintel light", (0,-15.84,8.37), (4.5,.058,.041), amber)
 label("W.LI LAB  /  RESEARCH ATRIUM", (0,-15.89,8.55), .36, ink)
 label("01   RESEARCH FLOOR", (0,23.16,17.7), 1.35, ink)
 
@@ -230,57 +235,64 @@ marker("Spawn_ExitDoor", (0,-32.67,0),(0,-34,0))
 station("exit", (0,-31.2,0), (0,exit_y+.515,2.42), radius=2)
 
 # Reception and the two direct-action desks.
-box("Reception console pedestal", (-4.5,-25, .61), (1.93,.57,.61), black,.11)
-box("Reception faceted worktop", (-4.5,-25,1.21), (2.15,.74,.16), ivory,.13)
-box("Embedded reception glass", (-4.5,-25.05,1.384), (1.25,.50,.022), teal,.02)
-box("Reception kick light", (-4.5,-25.59,.34), (1.75,.029,.035), cyan)
-label("RECEPTION", (-4.5,-25.755,1.119), .21, ink)
-collision("Reception", (-4.5,-25,.71), (2.15,.75,.71))
-station("lectern", (-4.5,-27.55,0), (-4.5,-25.3,1.37), radius=2.7)
+box("Reception console pedestal", (-4.5,-25,.53), (1.25,.48,.53), shell,.11)
+box("Reception faceted worktop", (-4.5,-25,1.13), (1.54,.60,.065), panel,.065)
+box("Embedded reception glass", (-4.5,-25.05,1.203), (.91,.36,.010), teal,.02)
+box("Reception label inset", (-4.5,-25.513,.77), (1.09,.031,.20), black,.027)
+label("RECEPTION", (-4.5,-25.549,.695), .238)
+box("Reception kick reveal", (-4.5,-25.48,.265), (.98,.024,.010), brass)
+collision("Reception", (-4.5,-25,.61), (1.56,.61,.61))
+station("lectern", (-4.5,-27.12,0), (-4.5,-25.3,1.20), radius=2.6)
 for s, id_, sign in [(-1,"resume-chest","RESUME LOCKER"),(1,"contact-desk","COMMS TERMINAL")]:
     x,y = s*11.7,-29
-    box(sign, (x,y,1.28), (1.43,.62,1.28), shell,.12)
-    box(sign+" inset", (x,y-.62,1.42), (1.14,.045,.88), black,.055)
-    box(sign+" controls", (x,y-.674,1.63), (.71,.034,.24), teal)
-    box(sign+" pilot light", (x,y-.683,1.93), (.93,.024,.025), amber if s<0 else cyan)
-    label(sign, (x,y-.683,2.24), .22)
+    box(sign, (x,y,.89), (1.04,.47,.89), shell,.075)
+    box(sign+" inset", (x,y-.466,1.13), (.93,.042,.53), black,.038)
+    box(sign+" controls", (x,y-.513,1.20), (.68,.026,.17), teal)
+    box(sign+" pilot light", (x,y-.518,1.43), (.79,.015,.018), amber if s<0 else cyan)
+    label(sign, (x,y-.524,1.52), .17)
     for i in range(5):
-        box("Contact pads", (x+(i-2)*.22,y-.676,1.16), (.068,.024,.04), ink)
-    collision(id_, (x,y,1.3),(1.45,.66,1.3))
-    station(id_, (x,y-2.15,0),(x,y-.68,1.63),radius=2.45)
+        box("Contact pads", (x+(i-2)*.22,y-.516,.95), (.041,.012,.020), ink)
+    collision(id_, (x,y,.90),(1.05,.53,.90))
+    station(id_, (x,y-2.15,0),(x,y-.52,1.20),radius=2.45)
 
 # Electronics bench with a physical scope, board assemblies and soldering stand.
-bx, by = 11.3,-11.6
-box("ESD worktop", (bx,by,1.21), (3.35,1,.13), panel,.09)
-for x in (bx-2.87,bx+2.87):
-    box("Steel drawer stack", (x,by,.55), (.41,.88,.55), shell,.07)
+bx, by = 10.8,-11.5
+box("ESD worktop", (bx,by,1.15), (1.92,.63,.05), panel,.055)
+box("Black dissipative bench mat",(bx-.48,by-.17,1.206),(.94,.38,.006),black,.014)
+for x in (bx-1.52,bx+1.52):
+    box("Steel drawer stack", (x,by,.54), (.32,.53,.54), shell,.04)
     for q in range(4):
-        box("Drawer pull", (x,by-.903,.23+q*.22), (.19,.03,.022), ink)
-box("Perforated electronics backplane", (bx,by+.8,2.44), (3.25,.09,1.2), black,.045)
-box("Illuminated task bar", (bx,by+.37,3.29), (3.13,.33,.065), white)
-label("ELECTRONICS / ESD", (bx,by+.69,3.48), .33)
-for i in range(16):
-    for j in range(4):
-        box("Pegboard hole", (bx+(i-7.5)*.36,by+.698,2.46+j*.16), (.022,.013,.022), panel)
-sx, sy = bx+1.8,by+.22
-box("Oscilloscope body", (sx,sy,1.85), (.86,.49,.50), ivory,.065)
-box("Oscilloscope bezel", (sx-.16,sy-.50,1.87), (.60,.035,.35), black)
-quad("Screen_scope", (sx-.16,sy-.545,1.87),1.14,.64,teal)
-points=[(sx-.69+i*.044,sy-.548,1.87+.16*math.sin(i*.52)*(.7+.3*math.cos(i*.23))) for i in range(25)]
+        box("Drawer pull", (x,by-.546,.21+q*.22), (.14,.023,.014), panel)
+box("Perforated electronics backplane", (bx,by+.58,1.84), (1.89,.062,.64), black,.045)
+box("Task light baffle", (bx,by+.31,2.49), (1.82,.28,.092), ivory,.031)
+box("Illuminated task bar", (bx,by+.29,2.387), (1.69,.15,.018), white)
+label("ELECTRONICS / ESD", (bx,by+.014,2.437), .165)
+for i in range(10):
+    for j in range(3):
+        box("Pegboard index", (bx+(i-4.5)*.33,by+.514,1.94+j*.12), (.010,.008,.010), panel)
+sx, sy = bx+.84,by+.05
+rod("Monitor arm riser",(bx+.87,by+.37,1.20),(bx+.92,by+.37,1.61),.032,panel)
+rod("Monitor hinge arm",(bx+.92,by+.37,1.61),(sx,sy+ .22,1.54),.028,panel)
+box("Compact oscilloscope body", (sx,sy,1.50), (.37,.18,.23), ivory,.031)
+box("Oscilloscope bezel", (sx-.04,sy-.185,1.52), (.283,.016,.192), black)
+quad("Screen_scope", (sx-.055,sy-.205,1.53),.50,.31,teal,live=True)
+section,workbench = shots,section
+points=[(sx-.29+i*.019,sy-.209,1.53+.064*math.sin(i*.52)*(.7+.3*math.cos(i*.23))) for i in range(25)]
 for a,b in zip(points,points[1:]):
-    rod("Scope waveform",a,b,.012,cyan)
+    rod("Scope waveform",a,b,.004,cyan)
+section=workbench
 for i in range(3):
-    column("Scope dial", (sx+.58,sy-.531,1.61+i*.22), .062,.081,brass,10).rotation_euler.x=math.pi/2
-for offset, wide in [(-1.8,.55),(-.65,.46),(.38,.27)]:
-    box("PCB" if offset!=-.65 else "Breadboard", (bx+offset,by-.39,1.38), (wide,.29,.035),leaf if offset!=-.65 else ivory)
+    column("Scope dial", (sx+.305,sy-.190,1.40+i*.10), .027,.031,brass,10).rotation_euler.x=math.pi/2
+for offset, wide in [(-1.14,.20),(-.56,.23),(-.03,.11)]:
+    box("Breadboard" if offset==-.56 else "PCB", (bx+offset,by-.28,1.222), (wide,.15,.013),panel if offset==-.56 else leaf)
     for i in range(7):
-        for y in (-.50,-.29):
-            box("Board pin", (bx+offset+(i-3)*wide*.24,by+y,1.426),(.022,.024,.012),brass)
-    box("Controller package", (bx+offset,by-.40,1.444),(wide*.37,.13,.028),black)
-rod("Soldering iron stand",(bx-2.58,by+.02,1.38),(bx-2.36,by+.05,2.05),.035,brass)
-rod("Soldering iron",(bx-2.76,by-.10,1.78),(bx-2.13,by-.10,2.03),.045,black)
-collision("ElectronicsBench",(bx,by,1.66),(3.39,1.03,1.66))
-station("bench",(bx,by-3.12,0),(bx+.55,by-.26,1.75),(bx-.5,by-5.2,2.73))
+        for y in (-.37,-.21):
+            box("Board pin", (bx+offset+(i-3)*wide*.24,by+y,1.24),(.010,.014,.005),brass)
+    box("Controller package", (bx+offset,by-.29,1.248),(wide*.37,.06,.012),black)
+rod("Soldering iron stand",(bx-1.58,by+.02,1.20),(bx-1.47,by+.05,1.49),.018,brass)
+rod("Soldering iron",(bx-1.63,by-.04,1.40),(bx-1.25,by-.04,1.49),.022,black)
+collision("ElectronicsBench",(bx,by,1.26),(1.94,.66,1.26))
+station("bench",(bx,by-2.52,0),(bx+.17,by-.16,1.50),(bx-.21,by-3.39,1.65))
 
 # Awards lounge.
 ax,ay = -11.9,-10.75
@@ -296,46 +308,73 @@ for k in range(3):
     box("Showcase footlight", (x,ay-.83,1.302),(.67,.026,.016),amber)
 label("SELECTED AWARDS", (ax,ay-.27,3.7), .38)
 collision("AwardsShelf", (ax,ay-.26,2.1),(3.17,1.04,2.1))
-for x, y in ((-14.95,-17.3),(-8.53,-16.5)):
-    box("Lounge sofa base", (x,y,.25),(1.85,.68,.24),black,.11)
-    box("Lounge sofa back", (x,y+.51,.83),(1.83,.25,.47),fabric,.14)
+for x, y in ((-17.2,-17.9),(-17.2,-20.7)):
+    for side in (-1,1):
+        box("Brushed sofa legs",(x+side*.83,y,.12),(.042,.34,.12),panel)
+    box("Lounge sofa base", (x,y,.282),(1.08,.41,.068),black,.06)
+    box("Lounge sofa back", (x,y+.33,.60),(1.04,.092,.22),fabric,.079)
     for k in (-1,0,1):
-        box("Modular lounge cushion", (x+k*1.14,y,.54),(.54,.58,.14),fabric,.10)
+        box("Modular lounge cushion", (x+k*.63,y,.389),(.30,.37,.061),fabric,.048)
     for s in (-1,1):
-        box("Lounge sofa armrest", (x+s*1.71,y,.76),(.15,.65,.20),shell,.09)
-    collision(f"Lounge_{x}", (x,y,.66),(1.9,.8,.66))
-box("Low lounge table pedestal", (-12.1,-18.4,.25),(1.04,.38,.25),shell,.08)
-box("Low lounge table top", (-12.1,-18.4,.51),(1.22,.49,.09),brass,.08)
-collision("LoungeTable",(-12.1,-18.4,.31),(1.23,.50,.31))
-for x,y in ((-16,-11),(-7.65,-11.4),(13.7,-29.1),(7.85,-17.3)):
-    column("Plant pot", (x,y,.38),.37,.75,shell,8,.56)
+        box("Lounge sofa armrest", (x+s*1.045,y,.487),(.055,.37,.13),fabric,.035)
+    collision(f"Lounge_{y}", (x,y,.41),(1.11,.43,.41))
+box("Low lounge table pedestal", (-17.2,-19.31,.21),(.54,.26,.21),shell,.04)
+box("Low lounge table top", (-17.2,-19.31,.44),(.67,.33,.044),brass,.025)
+collision("LoungeTable",(-17.2,-19.31,.25),(.68,.34,.25))
+for x,y in ((-16.7,-11.05),(-7.48,-11.28),(14.1,-29.3)):
+    column("Cast planter", (x,y,.32),.31,.64,shell,8,.37)
     for i in range(9):
         a=i*2.39996
-        p=(x+.53*math.cos(a),y+.53*math.sin(a),1.48+rng.random()*.85)
-        tip=sphere("Long leaves",p,(.12,.08,.42),leaf,c=section,seg=6,rings=4)
+        p=(x+.35*math.cos(a),y+.35*math.sin(a),.86+rng.random()*.36)
+        tip=sphere("Long leaves",p,(.07,.031,.22),leaf,c=section,seg=6,rings=4)
         tip.rotation_euler=(.55,0,a)
-        rod("Leaf stem", (x,y,.74),p,.017,leaf)
-    collision(f"Planter_{x}", (x,y,1.1),(.60,.60,1.1))
+        rod("Leaf stem", (x,y,.64),p,.009,leaf)
+    collision(f"Planter_{x}", (x,y,.74),(.39,.39,.74))
 station("awards",(ax,ay-3.1,0),(ax,ay-.75,2.12),(ax+.6,ay-5.65,2.75))
 
 section = coll("Atrium exhibits")
-# The display itself stays blank for the live projects canvas.
-for x,w,m in [(-13.15,6.7,cyan),(0,15.25,amber),(13.15,6.7,cyan)]:
-    pos = (x,23.19,7.65)
-    fascia("Mag-lev project display" if x==0 else "City observation port", pos, w,5.68,m)
+# Screen quads preserve the canvas contract. Standby art is visible only in Blender.
+for x,w,h,z in [(-10.75,6.1,4.5,2.90),(0,6.30,3.38,2.39),(10.75,6.1,4.5,2.90)]:
     id_ = ("viewport_L" if x<0 else "viewport_R") if x else "project-screen"
-    quad("Screen_"+id_, (x,23.05,7.65),w,5.68,sky if x else teal,live=True)
-    for s in (-1,1):
-        box("Display mounting plate",(x+s*w*.35,23.21,4.46),(.14,.13,.28),shell,.04)
-    label("PROJECT INDEX" if x==0 else "CITY OBSERVATION", (x,23.018,11.03),.42)
-station("project-screen",(0,13,0),(0,23.05,7.65),(0,11.2,4.9),radius=4.1)
+    name = "Recessed city viewport" if x else "Project index display"
+    fascia(name, (x,22.93,z),w,h,cyan if x else amber)
+    quad("Screen_"+id_, (x,22.79,z),w,h,sky if x else teal,live=True)
+    if x:
+        for u in (-1,1):
+            box("Viewport pressure mullion",(x+u*w/6,22.48,z),(.065,.31,h*.50),ivory,.03)
+        for u in (-1,1):
+            box("Deep viewport jamb",(x+u*(w/2+.16),22.49,z),(.15,.43,h*.54),panel,.08)
+    header = z+h/2+.24
+    box("Inset display header",(x,22.58,header),(w/2+.16,.25,.17),shell,.04)
+    label("PROJECT INDEX" if x==0 else "CITY OBSERVATION", (x,22.315,header-.104),.333)
+    section,exhibits=shots,section
+    if x:
+        for i in range(17):
+            u=x+(i-8)*.345
+            tall=rng.uniform(.4,1.9)
+            v=z-h/2+tall/2
+            box("Observation skyline tower",(u,22.76,v),(.154,.018,tall/2),black)
+            for floor in range(int(tall/.135)):
+                if rng.random()>.35:
+                    glow=amber if i%5==0 else ink
+                    box("Observation city light",(u,22.734,z-h/2+.076+floor*.137),(.052,.006,.013),glow)
+    else:
+        label("W.LI LAB  /  PROJECT TELEMETRY", (0,22.774,3.50),.22,ink)
+        label("AWAITING PROJECT FEED", (0,22.774,1.67),.24,ink)
+        box("Display standby line",(0,22.772,3.36),(2.84,.012,.013),cyan)
+        points=[(-2.42+i*.145,22.772,2.52+math.sin(i*.43)*.24+math.cos(i*.69)*.14)
+                for i in range(34)]
+        for a,b in zip(points,points[1:]):
+            rod("Standby telemetry trace",a,b,.009,cyan)
+    section=exhibits
+station("project-screen",(0,18.22,0),(0,22.79,2.39),radius=4.1)
 # Original wireframe core, suspended rings and photon-emitter table.
 hy=5
-column("Hologram service base", (0,hy,.24),2.42,.48,black,12)
-column("Hologram chamfered plinth", (0,hy,.65),1.66,.52,shell,12,2.22)
-column("Hologram counter bevel", (0,hy,1.06),2.28,.32,ivory,12,2.43)
-column("Smoked optical glass", (0,hy,1.23),2.18,.04,teal,12)
-ring("Table status ring", (0,hy,1.26),2.19,.044,cyan,12)
+column("Hologram service base", (0,hy,.17),2.39,.34,black,32,2.28)
+column("Hologram machined plinth", (0,hy,.60),1.73,.67,ivory,32,1.91)
+column("Hologram counter bevel", (0,hy,1.063),2.13,.244,panel,32,2.40)
+column("Smoked optical glass", (0,hy,1.193),2.24,.026,teal,32)
+ring("Table status ring", (0,hy,1.215),2.20,.023,cyan,32)
 for k in range(12):
     a=k*math.tau/12
     box("Emitter fin",(2.27*math.cos(a),hy+2.27*math.sin(a),.93),(.052,.134,.21),brass,angle=a)
@@ -353,13 +392,18 @@ for i in range(12):
         rod("Projected geodesic",p,q,.018,cyan)
     for j,(x,y,z) in enumerate(points[1:4]):
         sphere("Tracking point",(x,y,z),(.062,)*3,white if (i+j)%3 else amber,c=section,seg=6,rings=3)
-for r,z,m in [(3.54,13.0,cyan),(4.26,13.27,amber),(4.62,13.48,ivory)]:
-    ring("Suspended atrium instrument", (0,hy,z),r,.038 if m!=ivory else .124,m,24)
-for x in (-4.42,4.42):
-    rod("Suspension cable",(x,hy,13.55),(x,hy,23.89),.036,panel)
+for radius,depth,z,m in [(3.6,.31,23.26,ivory),(3.11,.04,23.04,panel),(2.94,.030,22.99,white)]:
+    bpy.ops.mesh.primitive_torus_add(major_radius=radius,minor_radius=depth,
+                                    major_segments=56,minor_segments=6,location=(0,hy,z))
+    oculus=bpy.context.object
+    oculus.name="Ceiling oculus"
+    oculus.data.materials.append(m)
+    for face in oculus.data.polygons:
+        face.use_smooth=True
+    to_coll(oculus,section)
 marker("Holo_Center",(0,hy,4.25))
 collision("HoloPlinth",(0,hy,.65),(2.44,2.44,.65))
-station("skills",(0,1.0,0),(0,hy,3.67),(0,-.65,3.85),radius=3.3)
+station("skills",(0,1.65,0),(0,hy,2.60),(0,-1.1,1.65),radius=3.3)
 
 # Compact sidewall galleries, each oriented towards the player.
 section = coll("Gallery / movie, exercise and hiking")
@@ -374,18 +418,22 @@ def gallery_box(name, center, offsets, half, m, bevel=0):
 movie = (side[0],12.2,0)
 gym = (side[0],3.22,0)
 hike = (side[0],-4.0,0)
-for title,center,w,m in [("01 / FILM",movie,4.0,pink),("02 / TRAINING",gym,5.1,amber),
-                         ("03 / TRAILS",hike,4.8,cyan)]:
-    gallery_box(title,center,(0,.05,2.63),(w/2+.17,.22,2.62),black,.08)
-    gallery_box("Gallery trim",center,(0,-.23,4.55),(w/2,.034,.035),m)
-    label(title,local(center,angle,(0,-.253,4.72)),.37,ink,angle)
-    collision(title.split()[-1] + "Wall", (center[0]-.035,center[1],2.6), (.32,w/2+.19,2.6))
+for title,center in [("01 / FILM",movie),("02 / TRAINING",gym),("03 / TRAILS",hike)]:
+    gallery_box("Dark recessed alcove",center,(0,.15,1.48),(1.87,.34,1.48),black,.08)
+    gallery_box("Alcove lintel",center,(0,-.074,2.72),(1.87,.36,.24),ivory,.065)
+    gallery_box("Inset tungsten lamp",center,(0,.035,2.443),(1.52,.12,.008),slot_lamp,.007)
+    gallery_box("Dark sign inlay",center,(0,-.439,2.71),(1.12,.012,.115),black,.015)
+    label(title,local(center,angle,(0,-.450,2.65)),.201,ink,angle)
+    for s in (-1,1):
+        gallery_box("Alcove jamb",center,(s*1.79,-.06,1.22),(.14,.37,1.22),panel,.05)
+    collision(title.split()[-1] + "Wall",(center[0]+.06,center[1],1.48),(.42,1.90,1.48))
 
 # Original geometric fan art: a distant star, a ship silhouette and an anonymous astronaut.
 movie_bg = mat("Poster ink / midnight", (.035,.021,.11),0,.65,(.019,.022,.104),.65)
 movie_sun = mat("Poster ink / rust", (.66,.129,.028),0,.62,(.49,.067,.013),.7)
 movie_suit = mat("Poster ink / bone", (.68,.60,.48),0,.67,(.40,.28,.18),.5)
-gallery_box("Movie print mount", movie,(0,-.264,2.61),(1.34,.038,1.72),pink,.02)
+gallery_section,section=section,coll("Gallery / editable movie print")
+gallery_box("Movie print mount", movie,(0,-.264,2.61),(1.34,.038,1.72),panel,.02)
 gallery_box("Original geometric movie poster", movie,(0,-.307,2.61),(1.28,.026,1.66),movie_bg)
 sun = column("Dimming star",local(movie,angle,(.31,-.339,2.89)),.79,.012,movie_sun,24)
 sun.rotation_euler.y=math.pi/2
@@ -403,94 +451,152 @@ for u,v,hw,hh in [( .83,2.84,.25,.026),(.86,2.88,.12,.047),( .77,2.79,.12,.02)]:
     gallery_box("Distant ship silhouette",movie,(u,-.362,v),(hw,.015,hh),movie_bg)
 label("PROJECT HAIL MARY",local(movie,angle,(0,-.357,3.98)),.197,movie_suit,angle)
 label("FAN ART / 2026",local(movie,angle,(0,-.354,1.09)),.121,ink,angle)
-gpos=local(movie,angle,(1.51,-.65,0))
-gallery_box("Popcorn stand",movie,(1.51,-.65,.39),(.31,.35,.39),shell,.035)
-column("Popcorn carton", (gpos[0],gpos[1],.976),.12,.34,wine,8,.19)
-for i in range(9):
-    sphere("Popcorn kernel",(gpos[0]+rng.uniform(-.12,.12),gpos[1]+rng.uniform(-.12,.12),1.17+rng.random()*.06),
-           (.048,)*3,movie_suit,c=section,seg=6,rings=3)
-collision("PopcornStand",(gpos[0],gpos[1],.61),(.37,.33,.61))
-station("hobbies",(-14.1,12.2,0),(-17.3,12.2,2.67),(-12.5,12.1,3.02))
+poster_transform=(Matrix.Translation((movie[0]+.20,movie[1],1.51))
+                  @ Matrix.Scale(.53,4)
+                  @ Matrix.Translation((-movie[0],-movie[1],-2.61)))
+bpy.context.view_layer.update()
+for obj in section.objects:
+    obj.matrix_world=poster_transform @ obj.matrix_world
+section=gallery_section
+station("hobbies",(-14.1,12.2,0),(-17.31,12.2,1.62),(-14.2,12.1,1.65))
 
-gallery_box("Gym rack stand",gym,(0,-.78,.61),(2.11,.46,.61),shell,.07)
-for side_ in (-1,1):
-    gallery_box("Gym rack rail",gym,(0,-.82+side_*.31,1.08),(2.09,.063,.078),panel)
-for i in range(5):
-    u=(i-2)*.81
-    p = local(gym,angle,(u,-.8,1.33))
-    r = .20+i*.025
-    for s in (-1,1):
-        pos=(p[0],p[1]+s*.22,p[2])
-        c = column("Hex dumbbell cast iron", pos,r,.14,black,6)
-        c.rotation_euler.x=math.pi/2
-    rod("Dumbbell knurled grip",(p[0],p[1]-.20,p[2]),(p[0],p[1]+.20,p[2]),.045,brass)
-gallery_box("Exercise bench legs",gym,(0,-2.5,.32),(1.21,.22,.32),shell,.05)
-gallery_box("Exercise bench pad",gym,(0,-2.5,.68),(1.36,.34,.092),fabric,.065)
-label("FREE WEIGHTS",local(gym,angle,(0,-.252,2.7)),.42,ink,angle)
-collision("GymRack",(-16.92,3.22,.80),(.49,2.14,.80))
-collision("GymBench",(-15.2,3.22,.40),(.35,1.37,.40))
-station("gym",(-13.75,3.12,0),(-16.92,3.22,1.27),(-12.3,2.75,2.95))
+gallery_box("Inset rubber gym mat",gym,(0,-1.37,.023),(1.60,1.09,.013),fabric,.027)
+for s in (-1,1):
+    rod("Angled rack standard",local(gym,angle,(s*.92,-1.07,.045)),
+        local(gym,angle,(s*.92,-.74,.855)),.034,panel)
+for tier,rail_z in enumerate((.43,.82)):
+    d=-.93+.19*tier
+    gallery_box("Dumbbell tier",gym,(0,d,rail_z),(1.04,.22,.034),panel,.013)
+    for i in range(5):
+        p=local(gym,angle,((i-2)*.386,d,rail_z+.11))
+        r=.067+i*.011
+        for s in (-1,1):
+            c=column("Hex dumbbell cast iron",(p[0]+s*.126,p[1],p[2]),r,.075,black,6)
+            c.rotation_euler.y=math.pi/2
+        rod("Chrome dumbbell handle",(p[0]-.115,p[1],p[2]),(p[0]+.115,p[1],p[2]),.022,panel)
+for s in (-1,1):
+    gallery_box("Weight bench steel legs",gym,(s*.47,-1.94,.20),(.042,.20,.20),panel,.018)
+gallery_box("Leather weight bench pad",gym,(0,-1.94,.42),(.64,.23,.03),fabric,.026)
+gallery_box("Training equipment tag",gym,(0,-.251,1.39),(.598,.025,.105),shell,.016)
+label("FREE WEIGHTS",local(gym,angle,(0,-.280,1.35)),.133,ink,angle)
+collision("GymRack",(-16.85,3.22,.48),(.33,1.07,.48))
+collision("GymBench",(-15.76,3.22,.225),(.24,.65,.225))
+station("gym",(-14.3,3.22,0),(-16.67,3.22,1.47),(-13.20,3.22,1.65))
 
-gallery_box("Hiking model plinth",hike,(0,-1.03,.56),(1.78,.76,.56),shell,.07)
-gallery_box("Hiking model terrain tray",hike,(0,-1.03,1.17),(1.86,.87,.065),brass,.055)
-mountain = [(-1.55,.05,.12),(-1.03,.24,1.08),(-.67,.25,.77),(-.17,.12,1.89),
-            (.38,.25,1.31),(.81,.12,.96),(1.45,.04,.16)]
-for i in range(len(mountain)-1):
-    a,b=(local(hike,angle,(u,v-1.04,1.24+z)) for u,v,z in mountain[i:i+2])
-    front=local(hike,angle,((mountain[i][0]+mountain[i+1][0])*.5,-1.76,1.24))
-    back=local(hike,angle,((mountain[i][0]+mountain[i+1][0])*.5,-.33,1.24))
-    for p,q in ((a,b),(a,front),(front,b),(a,back),(back,b)):
-        rod("Relief model contour",p,q,.022,cyan if i%3 else amber)
-label("TRAIL RELIEF",local(hike,angle,(0,-.253,3.68)),.36,ink,angle)
-collision("HikingPlinth",(-16.67,-4,1.32),(.90,1.90,1.32))
-station("hiking",(-13.8,-4.0,0),(-16.51,-4.0,2.19),(-12.1,-3.4,3.2))
+gallery_box("Hiking model plinth",hike,(0,-.91,.44),(1.00,.53,.44),shell,.045)
+gallery_box("Model terrain inlay",hike,(0,-.91,.90),(1.07,.57,.026),brass,.025)
+terrain=[]
+cols, rows=23, 15
+for row in range(rows):
+    v=(row/(rows-1)-.5)*1.03
+    for col in range(cols):
+        u=(col/(cols-1)-.5)*2.01
+        f=max(0,1-(u/1.07)**4)*max(0,1-(v/.56)**4)
+        height=max(.54*math.exp(-((u+.29)**2/.19+(v-.17)**2/.052)),
+                   .40*math.exp(-((u-.34)**2/.13+(v+.04)**2/.038)))
+        terrain.append(Vector(local(hike,angle,(u,v-.91,.929+f*height))))
+triangles=[]
+for row in range(rows-1):
+    for col in range(cols-1):
+        j=row*cols+col
+        triangles.extend(((j,j+1,j+cols+1),(j,j+cols+1,j+cols)))
+mesh=bpy.data.meshes.new("Sculpted basalt relief")
+mesh.from_pydata(terrain,[],triangles)
+relief=bpy.data.objects.new("Sculpted basalt relief",mesh)
+section.objects.link(relief)
+mesh.materials.append(black)
+for level in (1.00,1.09,1.18,1.27,1.36):
+    verts=[]
+    faces=[]
+    for tri in triangles:
+        edges=[(terrain[a],terrain[b]) for a,b in zip(tri,(tri[1],tri[2],tri[0]))]
+        pts=[a.lerp(b,(level-a.z)/(b.z-a.z)) for a,b in edges if (a.z<level)!=(b.z<level)]
+        if len(pts)==2 and (pts[1]-pts[0]).length>.005:
+            a,b=pts
+            side=Vector((b.y-a.y,a.x-b.x,0)).normalized()*.004
+            lift=Vector((0,0,.009))
+            base=len(verts)
+            verts.extend((a-side+lift,b-side+lift,b+side+lift,a+side+lift))
+            faces.append(tuple(range(base,base+4)))
+    mesh=bpy.data.meshes.new("Elevation contour")
+    mesh.from_pydata(verts,[],faces)
+    obj=bpy.data.objects.new("Elevation contour",mesh)
+    section.objects.link(obj)
+    mesh.materials.append(amber)
+collision("HikingPlinth",(-16.79,-4,.71),(.59,1.09,.71))
+station("hiking",(-14.49,-4.0,0),(-16.50,-4.0,1.18),(-14.43,-4.0,1.65))
 
 section = coll("Gallery / signal wall, arcade and lift")
 angle = -math.pi / 2
 right = (17.8,0,0)
 signal = (right[0],13.4,0)
-fascia("Signal Wall", local(signal,angle,(0,0,3.25)),5.8,3.35,cyan,angle)
-collision("SignalWall",(17.8,13.4,3.25),(.17,3.08,1.84))
-quad("Screen_signal",local(signal,angle,(0,-.16,3.25)),5.75,3.24,teal,angle)
-label("SIGNAL WALL",local(signal,angle,(0,-.163,4.34)),.57,ink,angle)
+fascia("Signal Wall",local(signal,angle,(0,0,1.82)),4.03,2.23,cyan,angle)
+gallery_box("Physical signal-wall header",signal,(0,-.057,3.22),(2.19,.11,.17),shell,.04)
+label("SIGNAL WALL",local(signal,angle,(0,-.176,3.145)),.269,ink,angle)
+collision("SignalWall",(17.8,13.4,1.80),(.21,2.2,1.60))
+quad("Screen_signal",local(signal,angle,(0,-.16,1.82)),4.03,2.23,teal,angle,live=True)
+section,wall=shots,section
 for j in range(4):
-    for k in range(4):
-        u=(k-1.5)*1.38
-        gallery_box("Receiver tile",signal,(u,-.18,3.85-j*.57),(.62,.024,.22),black)
-        gallery_box("Receiver status",signal,(u-.39,-.211,3.85-j*.57),(.071,.014,.017),cyan if (j+k)%3 else amber)
-        gallery_box("Receiver spectrum",signal,(u+.09,-.209,3.85-j*.57),(.22,.011,.012),ink)
-station("sign-wall",(13.9,13.4,0),(17.6,13.4,3.29),(11.9,13.4,3.55))
+    for k in range(3):
+        u=(k-1)*1.28
+        gallery_box("Standby receiver tile",signal,(u,-.179,2.47-j*.41),(.56,.018,.138),black)
+        gallery_box("Standby receiver status",signal,(u-.39,-.201,2.47-j*.41),(.063,.01,.013),cyan if (j+k)%3 else amber)
+        gallery_box("Standby receiver spectrum",signal,(u+.09,-.201,2.47-j*.41),(.17,.009,.010),ink)
+section=wall
+station("sign-wall",(13.03,13.4,0),(17.62,13.4,2.15))
 
 arc = (16.32,5.4,0)
-gallery_box("Tennis arcade side shells",arc,(0,0,1.4),(1.09,.65,1.40),wine,.12)
-gallery_box("Tennis arcade recessed CRT",arc,(0,-.67,1.87),(.87,.077,.63),black,.06)
-quad("Screen_tennis",local(arc,angle,(0,-.753,1.88)),1.60,1.05,teal,angle)
-for y in (-.43,.43):
-    gallery_box("Court baseline",arc,(0,-.759,1.88+y),(.70,.008,.014),ink)
-for x in (-.70,.70,0):
-    gallery_box("Court sideline",arc,(x,-.761,1.88),(.014,.008,.44),ink)
-for u,v in ((-.45,.17),(.53,-.14)):
-    gallery_box("Arcade paddle",arc,(u,-.77,1.88+v),(.025,.008,.115),cyan)
-gallery_box("Arcade ball",arc,(.12,-.77,1.91),(.035,.008,.035),amber)
-gallery_box("Arcade marquee",arc,(0,-.66,2.68),(1.02,.065,.19),pink)
-label("TENNIS  /  01",local(arc,angle,(0,-.742,2.59)),.243,ink,angle)
-gallery_box("Tennis control panel",arc,(0,-.8,1.15),(1.04,.43,.085),panel,.06)
-for x in (-.60,.55,.73):
-    column("Arcade control",local(arc,angle,(x,-.9,1.275)),.076,.065,amber if x<0 else pink,12)
-collision("TennisArcade",(16.04,5.4,1.43),(.94,1.12,1.43))
-station("tennis",(12.94,5.4,0),(15.55,5.4,1.92),(11.65,5.2,2.44))
+gallery_box("Tennis lower chassis",arc,(0,0,.48),(.39,.31,.48),ivory,.050)
+gallery_box("Tennis upper chassis",arc,(0,.074,1.33),(.39,.234,.45),ivory,.050)
+gallery_box("Tennis arcade recessed CRT",arc,(0,-.164,1.40),(.336,.048,.226),black,.038)
+quad("Screen_tennis",local(arc,angle,(0,-.215,1.40)),.58,.366,teal,angle,live=True)
+section,arcade=shots,section
+for y in (-.127,.127):
+    gallery_box("Court baseline",arc,(0,-.220,1.40+y),(.235,.004,.006),ink)
+for x in (-.235,.235,0):
+    gallery_box("Court sideline",arc,(x,-.221,1.40),(.006,.004,.127),ink)
+for u,v in ((-.15,.05),(.17,-.046)):
+    gallery_box("Arcade paddle",arc,(u,-.225,1.40+v),(.011,.004,.034),cyan)
+gallery_box("Arcade ball",arc,(.065,-.226,1.42),(.013,.004,.013),amber)
+section=arcade
+gallery_box("Tennis marquee",arc,(0,-.184,1.70),(.355,.042,.072),shell,.02)
+label("TENNIS / 01",local(arc,angle,(0,-.232,1.674)),.104,ink,angle)
+gallery_box("Tennis control ledge",arc,(0,-.231,1.055),(.388,.25,.042),panel,.025)
+for x in (-.20,.16,.25):
+    column("Arcade control",local(arc,angle,(x,-.32,1.106)),.027,.024,amber if x<0 else cyan,12)
+collision("TennisArcade",(16.19,5.4,.89),(.36,.408,.89))
+station("tennis",(13.87,5.4,0),(16.10,5.4,1.41),(13.66,5.4,1.65))
 
 lx,ly=16.35,-3.4
 lift=(lx,ly,0)
-gallery_box("Elevator housing",lift,(0,0,2.73),(2.56,1.04,2.73),shell,.19)
-gallery_box("Elevator entrance recess",lift,(0,-1.07,2.09),(1.99,.16,2.09),black,.12)
+gallery_box("Lift vestibule rear",lift,(0,.96,1.55),(1.57,.14,1.55),black,.051)
+gallery_box("Lift vestibule roof",lift,(0,.02,2.59),(1.76,1.05,.135),ivory,.065)
+gallery_box("Lift top frieze",lift,(0,-1.03,2.49),(1.81,.19,.17),shell,.055)
+gallery_box("Lift vestibule raised sill",lift,(0,-.08,.02),(2.11,1.06,.022),panel)
+gallery_box("Recessed lift ceiling lamp",lift,(0,.06,2.442),(.54,.44,.014),white)
 for s in (-1,1):
-    gallery_box("Elevator sliding leaf",lift,(s*.85,-1.16,2.08),(.821,.14,2.07),panel,.068)
-    gallery_box("Elevator guide",lift,(s*1.82,-1.285,2.08),(.061,.036,2.08),amber)
-    gallery_box("Elevator grab rail",lift,(s*.12,-1.32,1.98),(.037,.032,.53),amber)
-label("LIFT  /  SERVER CORE",local(lift,angle,(0,-1.14,4.74)),.38,ink,angle)
-collision("ElevatorHousing",(lx-.18,ly,2.47),(1.24,2.56,2.47))
-station("trapdoor",(12.6,ly,0),(15.03,ly,2.08),radius=2.9)
+    gallery_box("Lift armour pocket",lift,(s*1.34,-1.041,1.155),(.515,.15,1.155),shell,.08)
+    gallery_box("Lift pocket interior",lift,(s*1.40,.10,1.21),(.260,.89,1.21),ivory,.055)
+    gallery_box("Lift guide lamp",lift,(s*.936,-1.198,1.20),(.024,.017,.42),amber,.012)
+    door=empty("LabDoor_L" if s<0 else "LabDoor_R",local(lift,angle,(s*.411,-.91,.02)),c=section)
+    runtime.append(door)
+    leaf=gallery_box("Lift sliding door leaf",lift,(s*.411,-.91,1.165),(.409,.047,1.145),panel,.035)
+    seal=gallery_box("Lift join reveal",lift,(s*.06,-.969,1.155),(.023,.013,.98),ivory,.009)
+    handle=gallery_box("Lift door interlock",lift,(s*.148,-.968,1.155),(.017,.017,.21),amber,.008)
+    for part in (leaf,seal,handle):
+        part.parent=door
+        part.location-=door.location
+        runtime.append(part)
+    offset=door.location.y
+    opened=offset-s*.836
+    clip(door,"DoorsOpen",[(1,{("location",1):offset}),(5,{("location",1):offset}),
+                            (29,{("location",1):opened+s*.061}),(37,{("location",1):opened})])
+    clip(door,"DoorsClose",[(1,{("location",1):opened}),(7,{("location",1):opened+s*.021}),
+                             (33,{("location",1):offset+s*.009}),(37,{("location",1):offset})])
+    door.location.y=offset
+label("LIFT  /  SERVER CORE",local(lift,angle,(0,-1.228,2.423)),.230,ink,angle)
+collision("ElevatorHousing",(lx-.16,ly,1.36),(1.06,1.86,1.36))
+station("trapdoor",(12.82,ly,0),(15.42,ly,1.48),radius=2.9)
 marker("Spawn_Elevator",(12.1,ly,0),(0,0,0))
 
 for npc,points in {
@@ -502,70 +608,102 @@ for npc,points in {
 }.items():
     for i,(x,y) in enumerate(points,1):
         marker(f"NPC_{npc}_{i}",(x,y,0))
-marker("Light_Hologram",(0,5,4.2), color="#50DCFF", intensity=24, distance=10)
-marker("Light_Arrival",(0,-23.5,5.0), color="#FFD299", intensity=36, distance=16)
-marker("Light_Gallery",(-13.5,6,5.0),color="#73CFFF",intensity=18,distance=11)
+for n,position,color,power,reach in [
+    ("Hologram",(0,4,5.2),"#B4DDEA",198,14),
+    ("Arrival",(-1.7,-23.5,4.35),"#FFD09D",145,16),
+    ("Project",(0,20.45,5.7),"#BDD4EA",195,12),
+    ("Reception",(-4.8,-26,3.04),"#FFC195",55,10),
+    ("Bench",(9.95,-12.62,2.81),"#CDE6EE",73,9),
+    ("Awards",(-11.9,-13.3,3.7),"#FFD1A8",102,9),
+    ("Film",(-15.82,12.2,3.04),"#FFC38C",70,9),
+    ("Gym",(-15.1,4.6,2.37),"#FFD1A8",45,9),
+    ("Terrain",(-15.6,-4.0,3.13),"#FFD1A8",70,9),
+    ("Signal",(15.15,12.75,4.7),"#CADCEE",108,10),
+    ("Lift",(13.6,-3.4,3.44),"#FFD2A3",76,9),
+]:
+    marker("Light_"+n,position,color=color,intensity=power,distance=reach)
 
 section = coll("Basement / server core")
-box("Server core floor", (0,7.7,-60.24),(7.5,12.2,.24),slate)
-box("Server core ceiling", (0,7.7,-54.77),(7.5,12.2,.21),black)
+for s in (-1,1):
+    box("Raised server floor", (s*3.94,7.7,-60.16),(3.56,12.2,.16),slate)
+box("Central cable trench", (0,7.7,-60.17),(.46,12.3,.061),black)
+box("Recessed cable tray lamp", (0,7.7,-60.096),(.054,11.9,.013),amber)
+for i in range(102):
+    box("Perforated trench cover", (0,-4.32+i*.237,-60.015),(.397,.084,.015),ivory)
+box("Server core ceiling", (0,7.7,-56.44),(7.5,12.2,.16),black)
 for x in (-7.33,7.33):
-    box("Server core pressure shell", (x,7.7,-57.38),(.17,12.2,2.63),shell)
-    collision(f"BasementSide_{x}",(x,7.7,-57.4),(.17,12.2,2.6))
-box("Core entry wall", (0,-4.42,-57.45),(7.5,.15,2.55),shell)
-collision("BasementSouth", (0,-4.42,-57.45),(7.5,.15,2.55))
-box("Core vent corridor sealed", (0,19.75,-57.47),(7.5,.15,2.53),black)
-collision("BasementNorth", (0,19.75,-57.47),(7.5,.15,2.53))
-for x in (-3.55,3.55):
-    box("Raised server aisle edge", (x,7.7,-59.983),(.032,11.8,.015),cyan)
-for y in (-2,3.2,9,14.8,18):
-    box("Server room light bar", (0,y,-55), (7.15,.06,.034),white)
-    area("Server pool",(0,y,-55.1),(0,y,-60),1900,(.31,.51,1),6,1)
+    box("Server room acoustic liner",(x,7.7,-58.30),(.177,12.2,1.7),infill)
+    collision(f"BasementSide_{x}",(x,7.7,-58.30),(.18,12.2,1.70))
+box("Core entry wall", (0,-4.42,-58.30),(7.5,.15,1.70),shell)
+collision("BasementSouth", (0,-4.42,-58.30),(7.5,.15,1.70))
+box("Core vent corridor sealed", (0,19.75,-58.30),(7.5,.15,1.70),black)
+collision("BasementNorth", (0,19.75,-58.30),(7.5,.15,1.70))
+for s in (-1,1):
+    for x in (1.23,2.14,5.0):
+        rod("Overhead coolant conduit",(s*x,-4.3,-56.74),(s*x,19.54,-56.74),.062,panel)
+    for y in (-3.05,.85,6.05,11.92,17.8):
+        rod("Steel bulkhead post",(s*6.92,y,-60),(s*6.92,y,-57.95),.116,ivory,.19)
+        rod("Chamfered bulkhead shoulder",(s*6.92,y,-57.95),(s*5.90,y,-56.73),.116,ivory,.19)
+        box("Restrained overhead task lamp",(s*4.92,y+.40,-56.94),(.21,.47,.025),white,.023)
+for y in (-2.5,1.3,6.6,12.6,17.9):
+    box("Rib and cable tray mount", (0,y-.38,-56.76),(6.01,.17,.17),ivory,.035)
+    box("Baffled downlight casing", (0,y,-56.79),(1.81,.25,.124),shell,.04)
+    box("Recessed server room lamp", (0,y,-56.924), (1.67,.18,.015),white)
+    area("Server corridor pool",(0,y,-56.97),(0,y,-60),375,(.62,.75,1),3.35,.33)
+    marker("Light_B1_" + str(y),(0,y,-57.04),color="#C1D6EA",intensity=67,distance=8)
 for i in range(6):
     s=(-1,1)[i%2]
     x,y=s*5.8,3.2+i//2*5.8
     angle=s*-math.pi/2
     rack=(x,y,-60)
-    gallery_box("Server rack chassis",rack,(0,0,1.85),(1.43,1.07,1.85),shell,.09)
-    gallery_box("Server rack fascia",rack,(0,-1.09,1.84),(1.26,.06,1.66),black,.055)
-    for k in range(11):
-        gallery_box("Hot-swappable network tray",rack,(0,-1.159,.48+k*.259),(1.14,.036,.092),panel,.02)
-        for q in (-.82,-.52,.75):
-            quad("Server status",local(rack,angle,(q,-1.202,.48+k*.259)),.138,.032,
+    gallery_box("42U server rack chassis",rack,(0,0,1.10),(.375,.46,1.10),shell,.049)
+    gallery_box("Smoked perforated server rack fascia",rack,(0,-.46,1.088),(.332,.025,.982),black,.027)
+    for k in range(14):
+        z=.212+k*.118
+        gallery_box("Hot-swappable network tray",rack,(0,-.487,z),(.274,.014,.037),panel,.009)
+        for q in (-.204,.216):
+            quad("Server blade status",local(rack,angle,(q,-.505,z)),.025,.014,
                  amber if (i+k)%4==0 else cyan,angle,named=False)
-    label(f"BAY   {i+1:02d}",local(rack,angle,(0,-1.12,3.96)),.355,ink,angle)
-    collision(f"ServerRack_{i+1}",(x,y,-58.15),(1.08,1.44,1.85))
-    station(f"bay_{i+1}",(s*1.8,y-.45,-60),(s*4.62,y,-58.1), (s*1.8,y-.45,-58.35))
-label("SERVER CORE   /   B1", (0,19.57,-55.8),.51)
-box("Service tunnel shutter", (0,19.48,-58.18),(1.9,.15,1.82),panel,.12)
-for j in range(8):
-    box("Tunnel shutter rib",(0,19.30,-59.74+j*.44),(1.83,.04,.038),black)
-label("UNDER CONSTRUCTION", (0,19.22,-57.98),.268,amber)
-collision("CoreTunnelShutter",(0,19.46,-58.18),(1.92,.18,1.82))
-box("Auxiliary elevator bulkhead", (0,-4.19,-58.18),(1.73,.14,1.82),panel,.09)
-label("LIFT / ATRIUM", (0,-4.00,-56.04),.298,ink,math.pi)
+    gallery_box("Flush rack ID slot",rack,(0,-.473,2.038),(.290,.019,.074),ivory,.008)
+    label(f"BAY {i+1:02d}",local(rack,angle,(0,-.495,2.009)),.092,ink,angle)
+    collision(f"ServerRack_{i+1}",(x,y,-58.9),(.51,.39,1.1))
+    station(f"bay_{i+1}",(s*2.25,y-.29,-60),(s*5.29,y,-58.59))
+label("SERVER CORE   /   B1", (0,19.19,-56.97),.32)
+box("Sector 05 heavy blast shutter", (0,19.48,-58.67),(1.91,.15,1.33),ivory,.12)
+for s in (-1,1):
+    rod("Sector 05 frame haunch",(s*2.11,19.23,-60),(s*2.11,19.23,-57.92),.081,shell)
+    rod("Sector 05 frame bevel",(s*2.11,19.23,-57.92),(s*1.60,19.23,-57.23),.081,shell)
+    box("Hazard stanchion", (s*2.38,18.47,-59.46),(.070,.072,.54),panel,.028)
+    box("Hazard stanchion band", (s*2.38,18.47,-59.22),(.076,.078,.076),amber)
+for j in range(6):
+    box("Tunnel shutter rib",(0,19.30,-59.76+j*.42),(1.83,.04,.025),black)
+box("Sector 05 backlit header",(0,19.22,-58.25),(1.40,.075,.17),black,.024)
+label("SECTOR 05 / UNDER CONSTRUCTION", (0,19.14,-58.27),.153,ink)
+collision("CoreTunnelShutter",(0,19.46,-58.67),(1.93,.18,1.33))
+box("Auxiliary elevator bulkhead", (0,-4.19,-58.69),(1.16,.14,1.30),panel,.08)
+label("LIFT / ATRIUM", (0,-4.00,-57.15),.267,ink,math.pi)
 box("Lift threshold", (0,-4.0,-59.98),(1.62,.13,.015),amber)
 marker("Spawn_Basement",(0,-1.8,-60),(0,5,-60))
-station("tunnel",(0,17.1,-60),(0,19.22,-58.17),radius=2.6)
-station("trapdoor_basement",(0,-2.5,-60),(0,-3.93,-58.1),radius=2.1)
+station("tunnel",(0,17.1,-60),(0,19.14,-58.25),radius=2.6)
+station("trapdoor_basement",(0,-2.5,-60),(0,-3.93,-58.69),radius=2.1)
 
-# Broad keys and narrow practicals. Cycles lighting is baked into the runtime meshes.
+# Render keys complement the practical positions exported as Light_*.
 for x in (-8.1,8.1):
     for y in (-8.8,5.7,17.8):
-        area("Cool atrium downlight",(x,y,22.85),(x*.44,y-1,0),16700,(.37,.63,1),5.5,2.8)
+        area("Neutral atrium downlight",(x,y,22.85),(x*.44,y-1,0),16100,(.61,.75,1),5.5,2.8)
 for s in (-1,1):
     for y in (-12,-3,5.7,14,21):
-        area("Mezzanine gallery wash",(s*12.7,y,8.68),(s*18.2,y,2),1975,(.33,.58,1),4.5,1.9)
-    area("Approach amber wash",(s*6,-26,8.4),(s*4,-20,0),8500,(1,.62,.28),6.5,3)
-    area("Arrival ceiling bounce",(s*11,-24.4,8.5),(s*15,-21,0),6200,(.45,.63,1),8,3.5)
+        area("Mezzanine gallery wash",(s*12.7,y,8.68),(s*18.2,y,2),1700,(.73,.79,.96),4.5,1.9)
+    area("Approach amber wash",(s*6,-26,8.4),(s*4,-20,0),3350,(1,.55,.31),6.5,3)
+    area("Arrival ceiling bounce",(s*11,-24.4,8.5),(s*15,-21,0),2300,(.59,.73,.87),8,3.5)
 area("Entrance reveal",(0,-30.4,6.95),(0,-32.9,2.55),6240,(1,.34,.09),5,1.7)
-area("Holo table pool",(0,4.5,11.7),(0,5,0),7700,(.16,.58,1),5.5,5.5)
-area("Project wall wash",(0,18.8,16.0),(0,22.7,7),10700,(.32,.54,.98),12,2)
+area("Centered oculus key",(0,5,22.87),(0,5,0),25400,(.68,.86,1),3.1,3.1)
+area("Project wall wash",(0,18.8,11.1),(0,22.6,3),9200,(.57,.70,.93),12,2)
 area("Awards shelf uplighting",(-11.9,-13.35,3.75),(-11.9,-11.2,2.1),1720,(1,.54,.23),3.9,.45)
-area("Electronics task lamps",(11.3,-12.8,3.65),(11.3,-11.6,1.2),950,(.55,.77,1),5.0,.80)
-area("Movie frame pool",(-14.5,12.0,5.47),(-17.5,12.2,2.6),755,(1,.24,.49),3,1.2)
-area("Gym frame pool",(-14.6,3.22,5.2),(-17.5,3.22,2.1),1200,(1,.67,.34),3.8,1.5)
-area("Trail frame pool",(-13.9,-5.1,5.25),(-17.2,-4.0,1.5),1300,(.20,.69,1),3.7,1.5)
+area("Reception tungsten pool",(-4.9,-27.6,4.05),(-4.5,-25.1,.72),505,(1,.64,.39),2.7,1.0)
+area("Electronics task lamps",(10.45,-12.42,3.11),(10.8,-11.6,1.2),420,(.68,.82,1),3.2,.67)
+for y in (12.2,3.22,-4):
+    area("Warm alcove key",(-15.75,y,3.31),(-17.35,y,1.31),405,(1,.64,.40),2.05,.85)
 
 # Narrow, render-only shafts use real volume scattering. Their GLB counterparts
 # are transparent low-opacity shells, preserving the silhouettes without real-time lights.
@@ -581,8 +719,8 @@ scatter.inputs["Density"].default_value=.026
 scatter.inputs["Anisotropy"].default_value=.26
 output=tree.nodes.new("ShaderNodeOutputMaterial")
 tree.links.new(scatter.outputs["Volume"],output.inputs["Volume"])
-for x,y in ((-7.4,-7.4),(4.5,6.2),(8.9,15.8)):
-    a,b=Vector((x,y+.8,23.05)),Vector((x-2.7,y-4.2,1.0))
+for x,y in ((0,5),):
+    a,b=Vector((x,y,22.94)),Vector((x,y,1.22))
     for m,c in ((beam_mat,section),(volume,shots)):
         obj=cyl("Louver shaft",(a+b)/2,2.44,(a-b).length,m,c=c,verts=10,r2=.39)
         obj.rotation_euler=(a-b).to_track_quat("Z","Y").to_euler()
@@ -590,22 +728,28 @@ for x,y in ((-7.4,-7.4),(4.5,6.2),(8.9,15.8)):
         if m == beam_mat:
             runtime.append(obj)
 
-atrium=camera("01 / Atrium", (1.2,-13.2,4.35), (0,6,9.25), 18)
-hobbies=camera("02 / Hobbies",(-8.6,-8.7,3.53),(-17.6,5.9,2.74), 23)
-basement=camera("03 / Server core",(0,-3.63,-57.56),(0,14.2,-57.1), 24)
-arrival=camera("04 / Arrival",(0.2,-31.35,3.34),(0,-13.2,4.5),20)
+atrium=camera("01 / Atrium", (.4,-13.15,1.65), (0,6.5,10.8), 16)
+hobbies=camera("02 / Hobbies",(-9.65,-8.1,1.65),(-17.4,4.18,1.47), 19)
+basement=camera("03 / Server core",(0,-3.63,-58.35),(0,14.2,-58.28), 23)
+arrival=camera("04 / Arrival",(0.2,-29.8,1.65),(0,-13.2,3.5),19)
+signage=camera("05 / Observation signs",(0,10.55,1.65),(0,22.8,3.38),17)
+signalcam=camera("06 / Signal Wall",(13.03,13.4,1.65),(17.62,13.4,2.15),28)
+elevatorcam=camera("07 / Lift threshold",(12.22,-4.64,1.65),(15.42,-3.4,1.63),27)
 scene=bpy.context.scene
-scene.view_settings.exposure=-1.45
-for light in bpy.data.lights:
-    light.energy *= .62
+scene.view_settings.exposure=-.77
+mute_clips()
+scene.frame_set(1)
 scene.camera=atrium
 save("lab")
 
 if "--render-only" in sys.argv:
     render(atrium,"lab_atrium")
     render(hobbies,"lab_hobby_corner")
-    render(basement,"lab_basement", size=(1280,720), samples=16)
-    render(arrival,"lab_arrival", size=(1280,720), samples=16)
+    render(basement,"lab_basement", samples=16)
+    render(arrival,"lab_arrival", samples=16)
+    render(signage,"lab_observation", samples=16)
+    render(signalcam,"lab_signal", samples=16)
+    render(elevatorcam,"lab_lift", samples=16)
     sys.exit()
 
 # Convert label outlines and batch the export by material. Separating B1 keeps
@@ -629,13 +773,11 @@ for obj in editable:
 for below,objects in zones.items():
     family="Basement" if below else "Atrium"
     bpy.context.view_layer.update()
-    bake_parts=[obj for obj in objects if obj.data.materials[0] in paint
-                and (sorted(obj.dimensions)[1] * max(obj.dimensions) > .69
-                     or obj.name.startswith(("Hot-swappable", "Plaque")))]
+    bake_parts=[obj for obj in objects if obj.data.materials[0] == infill]
     # Ignore extra geometry from bevel modifiers on the low-poly export copies.
     for obj in bake_parts:
         obj.modifiers.clear()
-    baked=bake(bake_parts, family + "_BakedDiffuse")
+    baked=bake(bake_parts, family + "_Acoustic_AO", ao=True)
     static=[obj for obj in objects if obj not in bake_parts]
     batches=[baked]
     by_material = {}
@@ -645,10 +787,6 @@ for below,objects in zones.items():
             obj.data.uv_layers.remove(uv)
         by_material.setdefault(obj.data.materials[0], []).append(obj)
     for m, parts in by_material.items():
-        if m in paint:
-            bsdf=m.node_tree.nodes["Principled BSDF"]
-            bsdf.inputs["Emission Color"].default_value=bsdf.inputs["Base Color"].default_value
-            bsdf.inputs["Emission Strength"].default_value=.18
         batch=merge_live(parts,family+" / "+m.name)
         batches.append(batch)
     if below:
@@ -660,5 +798,5 @@ for below,objects in zones.items():
             obj.parent=root
     runtime.extend(batches)
 
-export("lab",runtime)
+export("lab",runtime,animation=True)
 

@@ -136,3 +136,19 @@ Do not bake the project screen's content — it changes.
 and `COL_*` boxes at that height (they are picked by y). Until this lands the basement stays procedural.
 
 **Budget.** lab.glb ≤ ~1.5 MB uncompressed; textures ≤ 1024 px; no Draco/meshopt (ask Opus first); baked lighting should read correctly with the existing ACES tone mapping, bloom (threshold 1.0 outdoors, 1.5 indoors) and no real-time lights beyond `Light_<n>`.
+
+## 7. Elevator (`public/models/elevator.glb`)
+
+The `Elevator` root is at the centre of the cab’s walking surface. Author and place it at scale 1 in metres. Three.js uses +X right, +Y up, −Z toward the doorway and +Z toward the rear window. In Blender, +Z is up and +Y faces the doorway. Mount `Elevator` at `ELEVATOR_ORIGIN` `(0, −400, 0)` in the ride scene. The cab has about 2.4 m clear width at the wall liners, 2.5 m clear depth and 2.56 m minimum headroom under the practicals. Its 1.65 × 2.30 m doorway clears the floor at local z ≈ −1.34.
+
+| Exact node | Runtime use |
+| --- | --- |
+| `CamElevator` | Cab-local eye `(0.05, 1.65, 0.85)`. `CamElevatorLook` looks through the front door and `CamElevatorLookRear` looks through the rear window. Use a more central eye position when framing the rear window during the ride. |
+| `Screen_Floor` | Single inward-facing quad above the cab door with full 0..1 UVs. Replace its material with the live `L1`/`B1` canvas in sRGB with `flipY = false`. |
+| `DoorCab_L`, `DoorCab_R` | Cab door slide pivots at the bottom centres of the leaves. Each travels 0.836 m outward on local X, from ±0.411 m to ±1.247 m. The file rests closed. |
+| `DoorOutside_Main`, `DoorOutside_Basement` | Standalone landing-door modules parked at GLB scene x = 5 m and 9 m. Mount each module’s origin at its landing sill and align its −Z axis toward the landing. Each contains animated `_L` and `_R` leaves with the same travel as the cab. |
+| `Glass_Rear_L`, `Glass_Rear_R` | Smoked, alpha-blended rear viewport at z ≈ +1.33 m with an inward-facing surface. |
+| `ShaftLoopNear`, `ShaftLoopFar` | Vertical tiled steel ribs and cyan/amber marker lights behind the viewport. Offset each group along local Y using positive modulo 8 m. Apply signed travel upward on descent and downward on ascent. Give the far group a smaller travel factor for parallax. Hold both groups still when reduced motion is active. |
+| `Light_Cabin`, `Light_Threshold`, `Light_Status` | The first two are cab-local point-light anchors. The third is the header’s emissive strip. Clone its material before changing its colour so the jamb lights keep their own amber. |
+
+`DoorsClose` and `DoorsOpen` each last 1.20 s and include the six X-slide tracks for the cab and both landing modules. For a mixer rooted at a cloned module, keep only the tracks whose node names belong to that module. Scrub the appropriate clip from 0 to its full duration with linear beat progress to retain the authored ease. With timed playback, use `action.setDuration(0.70)` for closing and `action.setDuration(0.60)` for opening, clamp each one-shot, and stop the previous action before starting the next. The 4.0 s storyboard closes at 0.0–0.7 s, moves the shaft at 0.7–2.9 s, settles at 2.9–3.4 s and opens at 3.4–4.0 s. Runtime controls direction, camera motion, status colour, floor labels and the destination reveal. The corridor shown in the open-door preview is a Blender-only set.

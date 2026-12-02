@@ -7,6 +7,7 @@ import {
   getEyeHeightForY,
   getFloorForPose,
   LAB_PLAYER_SCALE,
+  LAB_SCALE,
   resolvePlayerHorizontal,
   resolveTeleportPose,
   ROOF_Y,
@@ -16,6 +17,16 @@ import {
   type StationAnchor,
   type WorldLayout,
 } from './layout'
+import {
+  CAB_EYE,
+  CAB_EYE_REAR,
+  CAB_LOOK_DOOR,
+  CAB_LOOK_REAR,
+  ELEVATOR_ORIGIN,
+  RIDE_T,
+  rideTravelProgress,
+  type RideState,
+} from './ElevatorRide'
 import type { MobileInputState } from './MobileControls'
 import { createPlayerModelResources } from './playerModel'
 
@@ -31,6 +42,14 @@ const FLY_IN_DURATION = 5.0
 const FOCUS_EASE_DURATION = 0.8
 const AUTO_FOCUS_IDLE_SEC = 0.6
 const INTERACT_SWING_DURATION = 0.28
+const FRONT_LOOK_PITCH = Math.atan2(
+  CAB_LOOK_DOOR.y - CAB_EYE.y,
+  Math.hypot(CAB_LOOK_DOOR.x - CAB_EYE.x, CAB_LOOK_DOOR.z - CAB_EYE.z),
+)
+const REAR_LOOK_PITCH = Math.atan2(
+  CAB_LOOK_REAR.y - CAB_EYE_REAR.y,
+  Math.hypot(CAB_LOOK_REAR.x - CAB_EYE_REAR.x, CAB_LOOK_REAR.z - CAB_EYE_REAR.z),
+)
 
 function cubicEaseInOut(k: number): number {
   return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2
@@ -49,6 +68,8 @@ interface PlayerControllerProps {
   raycastWorldRef: React.RefObject<THREE.Group | null>
   focusedStationRef: React.MutableRefObject<StationId | null>
   nearStationRef: React.MutableRefObject<StationId | null>
+  rideRef: React.MutableRefObject<RideState | null>
+  rideFadeRef?: React.RefObject<HTMLDivElement | null>
   onFocusChange: (id: StationId | null) => void
   onNearChange: (id: StationId | null) => void
   onInteractStation: (id: StationId) => void
@@ -88,6 +109,8 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   raycastWorldRef,
   focusedStationRef,
   nearStationRef,
+  rideRef,
+  rideFadeRef,
   onFocusChange,
   onNearChange,
   onInteractStation,
@@ -163,6 +186,8 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   const frozen = paused || screen !== 'play'
   const frozenRef = useRef(frozen)
   frozenRef.current = frozen
+  const reducedMotionRef = useRef(reducedMotion)
+  reducedMotionRef.current = reducedMotion
   const layoutRef = useRef(layout)
   layoutRef.current = layout
   const onFocusRef = useRef(onFocusChange)
@@ -179,7 +204,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   onTransitionEndRef.current = onTransitionEnd
 
   const computeFreeEyeAndLook = (p: PlayerPose): { eye: THREE.Vector3; look: THREE.Vector3 } => {
-    const eh = getEyeHeightForY(p.y)
+    const eh = getEyeHeightForY(p.y, layoutRef.current.hasLabModel)
     const eye = new THREE.Vector3(p.x, p.y + eh, p.z)
     const lx = -Math.sin(p.yaw) * Math.cos(p.pitch)
     const ly = Math.sin(p.pitch)
@@ -302,12 +327,35 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       return
     }
     if (id === 'trapdoor') {
+      // v5: the visitor steps into the cab and chooses the floor on the panel (DOM overlay in World.tsx)
+      if (rideRef.current) return
+      clearFocusImmediate()
       onInteractRef.current('trapdoor')
-      const targetPose = resolveTeleportPose(layoutRef.current, 'trapdoor', floorRef.current)
-      if (targetPose) {
-        onFlashRef.current?.()
-        applyTeleport(targetPose)
+      const here = floorRef.current === 'basement' ? 'basement' : 'main'
+      rideRef.current = {
+        phase: 'select',
+        enterT: 0,
+        origin: { ...poseRef.current },
+        originFloor: here,
+        vt: 0,
+        t: 0,
+        dest: poseRef.current,
+        destFloor: here,
+        dir: here === 'main' ? -1 : 1,
+        fromLabel: here === 'main' ? 'L1' : 'B1',
+        toLabel: here === 'main' ? 'L1' : 'B1',
+        sfxCloseFired: false,
+        sfxFlipFired: false,
+        sfxOpenFired: false,
+        endFired: false,
       }
+      if (document.pointerLockElement) document.exitPointerLock()
+      if (nearStationRef.current !== null) {
+        nearStationRef.current = null
+        onNearRef.current(null)
+      }
+      window.dispatchEvent(new CustomEvent('pw:elevator-panel', { detail: { open: true, current: here } }))
+      window.dispatchEvent(new CustomEvent('pw:sfx', { detail: 'ramp-open' }))
       return
     }
     const anchor = layoutRef.current.stationMap[id]
@@ -331,23 +379,25 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     onInteractRef.current(id)
   }
 
-  const handlePrimaryInteractKeyOrTap = () => {
+  const handlePrimaryInteractKeyOrTap = (): boolean => {
+    if (rideRef.current) return true
     if (activeFocusRef.current) {
       unfocusStation()
-      return
+      return true
     }
     if (floorRef.current === 'rooftop') {
       if (poseRef.current.z < 7.2 && Math.abs(poseRef.current.x) < 3.6) {
         enterLabFromRooftop()
-        return
+        return true
       }
     }
     const near = nearStationRef.current
     if (near) {
       executeStationTrigger(near)
-    } else {
-      swingTimerRef.current = INTERACT_SWING_DURATION
+      return true
     }
+    swingTimerRef.current = INTERACT_SWING_DURATION
+    return false
   }
 
   const focusOnRef = useRef(focusOnStation)
@@ -356,6 +406,8 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   unfocusRef.current = unfocusStation
   const execTriggerRef = useRef(executeStationTrigger)
   execTriggerRef.current = executeStationTrigger
+  const applyTeleportRef = useRef(applyTeleport)
+  applyTeleportRef.current = applyTeleport
   const primaryInteractRef = useRef(handlePrimaryInteractKeyOrTap)
   primaryInteractRef.current = handlePrimaryInteractKeyOrTap
 
@@ -419,6 +471,10 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     const onTeleport = (ev: Event) => {
       const detail = (ev as CustomEvent<TeleportDetail>).detail
       if (!detail?.target) return
+      if (detail.target === 'trapdoor') {
+        execTriggerRef.current('trapdoor')
+        return
+      }
       const pose = resolveTeleportPose(layoutRef.current, detail.target, floorRef.current)
       const stationAnchor = layoutRef.current.stationMap[detail.target] ?? null
       if (pose) applyTeleport(pose, stationAnchor)
@@ -426,11 +482,56 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     const onPrimaryInteractEvent = () => {
       primaryInteractRef.current()
     }
+    const onElevatorRideEvent = () => {
+      execTriggerRef.current('trapdoor')
+    }
+    const onElevatorPick = (ev: Event) => {
+      const r = rideRef.current
+      const choice = (ev as CustomEvent<{ choice: 'main' | 'basement' | 'leave' }>).detail?.choice
+      if (!r || r.phase !== 'select' || !choice) return
+      const closePanel = () => window.dispatchEvent(new CustomEvent('pw:elevator-panel', { detail: { open: false, current: r.originFloor } }))
+      if (choice === 'leave') {
+        closePanel()
+        rideRef.current = null
+        if (rideFadeRef?.current) rideFadeRef.current.style.opacity = '0.88'
+        applyTeleportRef.current(r.origin)
+        window.setTimeout(() => { if (rideFadeRef?.current) rideFadeRef.current.style.opacity = '0' }, 60)
+        return
+      }
+      if (choice === r.originFloor) {
+        // current floor: the doors close and reopen
+        r.phase = 'reopen'
+        r.enterT = 0
+        window.dispatchEvent(new CustomEvent('pw:sfx', { detail: 'ramp-close' }))
+        return
+      }
+      const dest = resolveTeleportPose(layoutRef.current, 'trapdoor', r.originFloor)
+      if (!dest) return
+      closePanel()
+      if (reducedMotionRef.current) {
+        rideRef.current = null
+        applyTeleportRef.current(dest)
+        return
+      }
+      const down = choice === 'basement'
+      r.phase = 'ride'
+      r.t = 0
+      r.dest = dest
+      r.destFloor = down ? 'basement' : 'main'
+      r.dir = down ? -1 : 1
+      r.fromLabel = down ? 'L1' : 'B1'
+      r.toLabel = down ? 'B1' : 'L1'
+      r.sfxCloseFired = r.sfxFlipFired = r.sfxOpenFired = false
+    }
     window.addEventListener(WORLD_TELEPORT_EVENT, onTeleport)
     window.addEventListener('pw:world-primary-interact', onPrimaryInteractEvent)
+    window.addEventListener('pw:world-elevator-ride', onElevatorRideEvent)
+    window.addEventListener('pw:elevator-pick', onElevatorPick)
     return () => {
       window.removeEventListener(WORLD_TELEPORT_EVENT, onTeleport)
       window.removeEventListener('pw:world-primary-interact', onPrimaryInteractEvent)
+      window.removeEventListener('pw:world-elevator-ride', onElevatorRideEvent)
+      window.removeEventListener('pw:elevator-pick', onElevatorPick)
     }
   }, [])
 
@@ -454,8 +555,10 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       }
 
       if (e.code === 'KeyE' || e.code === 'Enter') {
-        e.preventDefault()
-        primaryInteractRef.current()
+        if (primaryInteractRef.current()) {
+          e.preventDefault()
+          e.stopImmediatePropagation()
+        }
         return
       }
 
@@ -595,8 +698,114 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
 
     // ── v4: every non-play screen is driven by the station opening director (src/world/opening) ──
     if (screen !== 'play') {
+      if (rideRef.current) {
+        rideRef.current = null
+        window.dispatchEvent(new CustomEvent('pw:elevator-panel', { detail: { open: false, current: 'main' } }))
+        if (rideFadeRef?.current) rideFadeRef.current.style.opacity = '0'
+      }
       if (fpRootRef.current) fpRootRef.current.visible = false
       rainStretchRef.current = 1
+      return
+    }
+
+    // ── v5: 4.0 s Elevator Ride Scene (`public/models/elevator.glb` at ELEVATOR_ORIGIN) ──
+    const ride = rideRef.current
+    if (ride) {
+      if (fpRootRef.current) fpRootRef.current.visible = false
+      const dtc = Math.min(dt, 0.05)
+      if (!paused) {
+        ride.enterT += dtc
+        if (ride.phase === 'ride') ride.t += dtc
+      }
+      // visual ride time for the cab: select = doors open; reopen = close (0..0.7) then open (3.3..3.9); ride = real time
+      let rt = ride.t
+      if (ride.phase === 'select') {
+        ride.vt = 0
+        rt = 0
+      } else if (ride.phase === 'reopen') {
+        const u = Math.min(1, ride.enterT / 1.3)
+        ride.vt = u < 0.5 ? (u / 0.5) * RIDE_T.closeEnd : RIDE_T.openStart + ((u - 0.5) / 0.5) * (RIDE_T.openEnd - RIDE_T.openStart)
+        rt = 0
+        if (u >= 1) {
+          ride.phase = 'select'
+          ride.enterT = 2
+        }
+      } else {
+        ride.vt = ride.t
+      }
+
+      if (ride.phase === 'ride' && !ride.sfxCloseFired) {
+        ride.sfxCloseFired = true
+        window.dispatchEvent(new CustomEvent('pw:sfx', { detail: 'ramp-close' }))
+      }
+      if (ride.phase === 'ride' && !ride.sfxFlipFired && rt >= RIDE_T.flip) {
+        ride.sfxFlipFired = true
+        window.dispatchEvent(new CustomEvent('pw:sfx', { detail: 'dialog-blip' }))
+      }
+      if (ride.phase === 'ride' && !ride.sfxOpenFired && rt >= RIDE_T.openStart) {
+        ride.sfxOpenFired = true
+        window.dispatchEvent(new CustomEvent('pw:sfx', { detail: 'ramp-open' }))
+      }
+
+      // 0.00–1.05s: face closing doors & Screen_Floor; 1.05–1.55s: pan to rear window;
+      // 1.55–2.35s: watch shaft struts rush past; 2.35–2.95s: pan back to Screen_Floor (flipped) + DoorsOpen
+      let rearMix = 0
+      if (!reducedMotion) {
+        if (rt > 1.05 && rt < 1.55) {
+          rearMix = cubicEaseInOut((rt - 1.05) / 0.5)
+        } else if (rt >= 1.55 && rt <= 2.35) {
+          rearMix = 1
+        } else if (rt > 2.35 && rt < 2.95) {
+          rearMix = 1 - cubicEaseInOut((rt - 2.35) / 0.6)
+        }
+      }
+
+      lerpEyeRef.current.lerpVectors(CAB_EYE, CAB_EYE_REAR, rearMix).add(ELEVATOR_ORIGIN)
+
+      // stepping in: the first 1.3 s walk through the doorway into the cab (eased, slight head bob)
+      if (ride.phase === 'select' && ride.enterT < 1.3 && !reducedMotion) {
+        const k = cubicEaseInOut(Math.min(1, ride.enterT / 1.3))
+        lerpEyeRef.current.z -= (1 - k) * 3.0
+        lerpEyeRef.current.y += Math.sin(ride.enterT * 11) * 0.012 * (1 - k)
+      }
+      const { speedNorm } = rideTravelProgress(rt)
+      if (!reducedMotion && speedNorm > 0.002) {
+        const w = rt * 44
+        lerpEyeRef.current.x += Math.sin(w * 1.7) * 0.003 * speedNorm
+        lerpEyeRef.current.y += Math.sin(w * 2.3 + 0.8) * 0.005 * speedNorm
+      }
+
+      const rideYaw = -Math.PI * rearMix - mt.tx * 0.22
+      const ridePitch = FRONT_LOOK_PITCH + (REAR_LOOK_PITCH - FRONT_LOOK_PITCH) * rearMix - mt.ty * 0.12
+
+      camera.position.copy(lerpEyeRef.current)
+      camera.rotation.order = 'YXZ'
+      camera.rotation.set(ridePitch, rideYaw, 0)
+      currentLookRef.current.set(
+        camera.position.x - Math.sin(rideYaw) * Math.cos(ridePitch) * 4,
+        camera.position.y + Math.sin(ridePitch) * 4,
+        camera.position.z - Math.cos(rideYaw) * Math.cos(ridePitch) * 4,
+      )
+      if (perspCamera.isPerspectiveCamera && Math.abs(perspCamera.fov - PLAY_BASE_FOV) > 0.05) {
+        perspCamera.fov = PLAY_BASE_FOV
+        perspCamera.updateProjectionMatrix()
+      }
+
+      if (rideFadeRef?.current) {
+        const fadeIn = ride.enterT < 0.3 && ride.phase !== 'reopen' ? 1 - ride.enterT / 0.3 : 0
+        const fadeOut = ride.phase === 'ride' && rt > 3.82 ? Math.min(1, (rt - 3.82) / 0.18) : 0
+        rideFadeRef.current.style.opacity = String(Math.max(fadeIn, fadeOut) * 0.88)
+      }
+
+      if (ride.phase === 'ride' && rt >= RIDE_T.end && !ride.endFired) {
+        ride.endFired = true
+        const destPose = ride.dest
+        rideRef.current = null
+        applyTeleport(destPose)
+        if (rideFadeRef?.current) {
+          rideFadeRef.current.style.opacity = '0'
+        }
+      }
       return
     }
 
@@ -654,7 +863,9 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     }
 
     const inLab = pose.y < 0 && pose.y >= -110.0
-    const worldScale = inLab ? LAB_PLAYER_SCALE : 1.0
+    // the authored lab.glb is real-scale metres: human eye, speed, collider and bob there; the procedural lab keeps its 2.28x scaled player
+    const labScaled = inLab && !layout.hasLabModel
+    const worldScale = labScaled ? LAB_PLAYER_SCALE : 1.0
     let realHorizSpeed = 0
     let isSprintingNow = false
 
@@ -679,8 +890,8 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       }
 
       const sprinting = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && forwardInput > 0.1
-      const baseSpeed = inLab ? 11.0 : 4.8
-      const sprintSpeed = inLab ? 19.5 : 7.0
+      const baseSpeed = labScaled ? 11.0 : 4.8
+      const sprintSpeed = labScaled ? 19.5 : 7.0
       const targetMaxSpeed = sprinting ? sprintSpeed : baseSpeed
 
       const fwdX = -Math.sin(pose.yaw)
@@ -696,7 +907,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       const jumpPressed = keys.has('Space') || mobile.jumpQueued
       mobile.jumpQueued = false
       if (jumpPressed && groundedRef.current) {
-        velYRef.current = 5.8 * (inLab ? 1.4 : 1.0)
+        velYRef.current = 5.8 * (labScaled ? 1.4 : 1.0)
         groundedRef.current = false
       }
 
@@ -724,7 +935,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
 
       const groundY = layout.sampleFloorY(pose.x, pose.z, pose.y)
       if (!groundedRef.current) {
-        velYRef.current -= 18.0 * (inLab ? 1.5 : 1.0) * dt
+        velYRef.current -= 18.0 * (labScaled ? 1.5 : 1.0) * dt
         pose.y += velYRef.current * dt
         if (pose.y <= groundY) {
           pose.y = groundY
@@ -748,9 +959,14 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         return
       }
       // 2) Lab Front Hall Exit Door -> Flash & Return to Rooftop!
-      if (floorRef.current === 'main' && pose.z > 24.85 && Math.abs(pose.x) < 3.2) {
-        exitLabToRooftop()
-        return
+      if (floorRef.current === 'main') {
+        const exitDoor = layout.labExitDoor
+        const exitX = exitDoor ? exitDoor[0] : 0
+        const exitZ = exitDoor ? exitDoor[2] - 0.8 : 24.85 * LAB_SCALE
+        if (pose.z > exitZ && Math.abs(pose.x - exitX) < 3.2) {
+          exitLabToRooftop()
+          return
+        }
       }
 
       // Nearest station anchor check (`< 3.4` units) + `0.6s` idle auto-focus
@@ -820,7 +1036,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     const swingPulse = swingTimerRef.current > 0 ? Math.sin(swingProgress * Math.PI) : 0
 
     // ── First-person camera (third person was removed in v5) ──
-    const eyeHeight = getEyeHeightForY(pose.y)
+    const eyeHeight = getEyeHeightForY(pose.y, layout.hasLabModel)
     const eyeX = pose.x
     const eyeY = pose.y + eyeHeight
     const eyeZ = pose.z

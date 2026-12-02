@@ -62,6 +62,7 @@ export interface WorldLayout {
   labBounds: LabBounds
   labEntry: PlayerPose
   labElevator: PlayerPose
+  labExitDoor: [number, number, number] | null
   bayPlacements: BayPlacement[]
   tunnelProject: Project | undefined
   basementEndZ: number
@@ -132,8 +133,8 @@ export const OUTDOOR_SPAWN: PlayerPose = ROOFTOP_SPAWN
 export const BASEMENT_LANDING_POSE: PlayerPose = {
   x: 0,
   y: BASEMENT_Y,
-  z: 1.8,
-  yaw: 0,
+  z: 0.6,
+  yaw: Math.PI, // face +Z: the basement elevator door (trapdoor anchor at z = 3.0)
   pitch: 0,
 }
 
@@ -155,8 +156,9 @@ export function getFloorForPose(_x: number, y: number, _z: number): Floor {
   return getFloorForY(y)
 }
 
-export function getEyeHeightForY(y: number): number {
-  return y < 0 && y >= -110.0 ? LAB_EYE_HEIGHT : PLAYER_EYE_HEIGHT
+/** `humanLab` = the authored lab.glb is in real metres, so the visitor keeps the 1.65 m eye height there too. */
+export function getEyeHeightForY(y: number, humanLab = false): number {
+  return y < 0 && y >= -110.0 && !humanLab ? LAB_EYE_HEIGHT : PLAYER_EYE_HEIGHT
 }
 
 function makePoseFacing(
@@ -371,6 +373,17 @@ export function computeWorldLayout(content: PortfolioContent, lab: LabData | nul
       radius: 3.4,
       autoFocus: false,
     },
+    {
+      id: 'trapdoor',
+      floor: 'basement',
+      anchor: [0, BASEMENT_Y, 3.0],
+      eye: [0, BASEMENT_Y + PLAYER_EYE_HEIGHT, 2.2],
+      look: [0, BASEMENT_Y + 1.65, 3.85],
+      focusPos: [0, BASEMENT_Y + 1.65, 3.85],
+      standPose: makePoseFacing(0, BASEMENT_Y, 3.0, 0, 3.85, -0.02),
+      radius: 3.6,
+      autoFocus: false,
+    },
   ]
 
   if (lab) {
@@ -378,8 +391,8 @@ export function computeWorldLayout(content: PortfolioContent, lab: LabData | nul
       const st = stations[i]
       const d = lab.stations[st.id]
       if (!d || st.floor !== 'main' || !d.anchor) continue
-      const eye = d.eye ?? ([d.anchor[0], d.anchor[1] + LAB_EYE_HEIGHT, d.anchor[2]] as [number, number, number])
-      const look = d.look ?? ([d.anchor[0] - Math.sin(d.yaw) * 6, d.anchor[1] + LAB_EYE_HEIGHT, d.anchor[2] - Math.cos(d.yaw) * 6] as [number, number, number])
+      const eye = d.eye ?? ([d.anchor[0], d.anchor[1] + PLAYER_EYE_HEIGHT, d.anchor[2]] as [number, number, number])
+      const look = d.look ?? ([d.anchor[0] - Math.sin(d.yaw) * 6, d.anchor[1] + PLAYER_EYE_HEIGHT, d.anchor[2] - Math.cos(d.yaw) * 6] as [number, number, number])
       stations[i] = {
         ...st,
         anchor: d.anchor,
@@ -393,7 +406,7 @@ export function computeWorldLayout(content: PortfolioContent, lab: LabData | nul
   }
   const stationMap: Record<string, StationAnchor> = {}
   for (const s of stations) {
-    stationMap[s.id] = s
+    if (!stationMap[s.id]) stationMap[s.id] = s
   }
 
   const sampleFloorY = (_x: number, _z: number, currentY: number): number => {
@@ -410,6 +423,7 @@ export function computeWorldLayout(content: PortfolioContent, lab: LabData | nul
       : { minX: -13.6 * S, maxX: 13.6 * S, minZ: -11.5 * S, maxZ: 25.55 * S },
     labEntry: lab?.entry ?? LAB_ENTRY_SPAWN,
     labElevator: lab?.elevator ?? UPSTAIRS_RETURN_POSE,
+    labExitDoor: lab?.exitDoor ?? null,
     bayPlacements,
     tunnelProject,
     basementEndZ,
@@ -431,6 +445,7 @@ export function getStationAnchors(
     Pick<StationAnchor, 'id' | 'floor' | 'anchor' | 'eye' | 'look' | 'autoFocus'>
   > = {}
   for (const st of layout.stations) {
+    if (out[st.id]) continue
     out[st.id] = {
       id: st.id,
       floor: st.floor,
@@ -454,8 +469,8 @@ export function resolvePlayerHorizontal(
   playerY: number,
 ): [number, number] {
   const inLab = playerY < 0 && playerY >= -110.0
-  const radius = inLab ? 0.55 : PLAYER_RADIUS
-  const height = inLab ? 4.2 : PLAYER_HEIGHT
+  const radius = inLab && !layout.hasLabModel ? 0.55 : PLAYER_RADIUS
+  const height = inLab && !layout.hasLabModel ? 4.2 : PLAYER_HEIGHT
   const minY = playerY + 0.15
   const maxY = playerY + height
 

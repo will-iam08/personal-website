@@ -524,8 +524,8 @@ export const projects: Project[] = [
       zh: '机房封锁通道已预留，等待即将上线的计算机工程、固件与软件新作。',
     },
     summary: {
-      en: 'This server-room corridor is data-driven: adding one entry in `src/content/projects.ts` automatically mounts a new data-shard tab and powers on a new server-room bay. Check back soon, or transmit a note on the Signal Wall upstairs.',
-      zh: '本机房通道采用数据驱动架构：只需在 `src/content/projects.ts` 新增一条配置，实验室终端便会自动挂载新章节并点亮一座机房展台。欢迎常回来看看，或在楼上信号留言墙发送信号。',
+      en: 'This server-room corridor is data-driven: adding one entry in `src/content/projects.ts` automatically mounts a new data-shard tab and powers on a new server-room bay. Check back soon, or leave a note on the Sign Wall upstairs.',
+      zh: '本机房通道采用数据驱动架构：只需在 `src/content/projects.ts` 新增一条配置，实验室终端便会自动挂载新章节并点亮一座机房展台。欢迎常回来看看，或在楼上访客留言墙留下签名。',
     },
     role: {
       en: 'Next Lab Deployment',

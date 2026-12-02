@@ -6,6 +6,15 @@ import { LAB_Y, type AABB, type PlayerPose } from './layout'
  * Optional authored lab (public/models/lab.glb, Astra). Contract: design/cinematics/CONTRACT.md §6.
  * Everything here is read from named nodes; when the file is missing or invalid `loadLabModel()` resolves null and the procedural lab ships.
  */
+/**
+ * The authored `Basement` group (server room, at glb y = -60) is hidden while the procedural basement meshes + collision are active.
+ * Flip to true once the code reads the basement's stations/colliders from lab.glb (Station_bay_<n>, COL_Basement*, Spawn_Basement).
+ */
+export const AUTHORED_BASEMENT = false
+
+/** emissive intensity scale for the authored neon/lamp materials (KHR_materials_emissive_strength 2-3 reads washed out through bloom) */
+const NEON_SCALE = 0.62
+
 export interface LabStationData {
   anchor: [number, number, number]
   yaw: number
@@ -23,6 +32,8 @@ export interface LabData {
   elevator: PlayerPose | null
   exitDoor: [number, number, number] | null
   holo: [number, number, number] | null
+  /** true when the baked atlas can actually be drawn (the meshes carry UVs); false = interim flat shading + real-time lights */
+  baked: boolean
   lights: Array<{ pos: [number, number, number]; color: number; intensity: number; distance: number }>
   npcPaths: Record<string, Array<[number, number]>>
   screens: Record<string, THREE.Mesh>
@@ -44,7 +55,50 @@ const poseOf = (o: THREE.Object3D, pitch = -0.05): PlayerPose => {
 }
 const norm = (n: string) => n.replace(/\./g, '_')
 
+/**
+ * The two baked atlases (Atrium_/Basement_BakedDiffuse) carry the Cycles lighting in their EMISSIVE texture (white emissive, near-black base).
+ * Draw them unlit with that texture so the bake reads exactly like the stills; keep the authored neon materials emissive, a bit softer.
+ */
+function prepareLabMaterials(root: THREE.Object3D): boolean {
+  const cache = new Map<THREE.Material, THREE.Material>()
+  let bakedOk = true
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (!mesh.isMesh) return
+    const swap = (m: THREE.Material): THREE.Material => {
+      const std = m as THREE.MeshStandardMaterial
+      if (!std.isMeshStandardMaterial) return m
+      const hit = cache.get(m)
+      if (hit) return hit
+      let out: THREE.Material = m
+      const bakedMesh = /BakedDiffuse/.test(std.name) && !!std.emissiveMap
+      const hasUv = !!mesh.geometry.attributes.uv
+      if (bakedMesh && !hasUv) {
+        // lab.glb v1 exports the baked hull without UVs (atlas cannot be mapped): flat cool-grey shading, lit by the real-time lights
+        bakedOk = false
+        out = new THREE.MeshStandardMaterial({ name: std.name, color: 0x8196ad, roughness: 0.62, metalness: 0.06, envMapIntensity: 0.7, side: std.side })
+      } else if (bakedMesh) {
+        const map = std.emissiveMap!
+        map.colorSpace = THREE.SRGBColorSpace
+        out = new THREE.MeshBasicMaterial({ name: std.name, map, side: std.side })
+      } else if (std.emissiveIntensity > 1.01 || /light|lamp/i.test(std.name)) {
+        std.emissiveIntensity *= NEON_SCALE
+        std.envMapIntensity = 0.6
+      } else {
+        std.envMapIntensity = 0.5
+      }
+      cache.set(m, out)
+      return out
+    }
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(swap) : swap(mesh.material)
+  })
+  const bsm = root.getObjectByName('Basement')
+  if (bsm) bsm.visible = AUTHORED_BASEMENT
+  return bakedOk
+}
+
 export function extractLab(root: THREE.Object3D): LabData | null {
+  const baked = prepareLabMaterials(root)
   root.position.set(0, LAB_Y, 0)
   root.updateMatrixWorld(true)
   const byName = new Map<string, THREE.Object3D>()
@@ -52,7 +106,7 @@ export function extractLab(root: THREE.Object3D): LabData | null {
     if (o.name) byName.set(norm(o.name), o)
   })
   const data: LabData = {
-    root, stations: {}, colliders: [], bounds: null, entry: null, elevator: null, exitDoor: null, holo: null,
+    root, baked, stations: {}, colliders: [], bounds: null, entry: null, elevator: null, exitDoor: null, holo: null,
     lights: [], npcPaths: {}, screens: {}, stationProxies: [],
   }
   const box = new THREE.Box3()
@@ -80,9 +134,11 @@ export function extractLab(root: THREE.Object3D): LabData | null {
       data.stations[id] = { ...prev, look: l }
       data.stationProxies.push({ id, pos: l })
     } else if (n.startsWith('Light_')) {
+      const pos = worldPos(o)
+      if (!AUTHORED_BASEMENT && pos[1] < LAB_Y - 30) return
       const u = o.userData as { color?: string; intensity?: number; distance?: number }
       data.lights.push({
-        pos: worldPos(o),
+        pos,
         color: u.color ? parseInt(String(u.color).replace('#', ''), 16) : 0xcfeaff,
         intensity: Number(u.intensity) || 6,
         distance: Number(u.distance) || 24,
@@ -121,7 +177,9 @@ export async function loadLabModel(): Promise<LabData | null> {
     const ct = head.headers.get('content-type') || ''
     if (!head.ok || ct.includes('text/html')) return null
     const gltf = await new GLTFLoader().loadAsync('/models/lab.glb')
-    return extractLab(gltf.scene)
+    const d = extractLab(gltf.scene)
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__lab = d
+    return d
   } catch {
     return null
   }

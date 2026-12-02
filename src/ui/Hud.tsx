@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { content } from '@/content'
 import { requestWorldTeleport, selectPaused, ui as uiText, useAppStore } from '@/state'
-import type { StationId, UIStringKey } from '@/types/portfolio'
+import type { UIStringKey } from '@/types/portfolio'
 import { INFO_STATIONS } from './Info'
 import { play, useS, useX } from './hooks'
 import type { XKey } from './strings'
@@ -51,8 +51,7 @@ export function Hud({ leaving }: { leaving: boolean }) {
       case 1: play('chest-open'); st.openModal('resume'); break
       case 2: {
         play('trapdoor')
-        if (st.floor === 'basement') requestWorldTeleport('lectern' as StationId)
-        else requestWorldTeleport('trapdoor')
+        requestWorldTeleport('trapdoor')
         break
       }
       case 3: play('click'); st.openModal('guestbook'); break

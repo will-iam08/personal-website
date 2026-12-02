@@ -25,6 +25,37 @@ def segment(name, start, end, radii, material, parent, group, sides=12):
                axis.to_track_quat("Z", "Y").to_euler(), radii[1])
 
 
+def profile(name, rows, material, parent, group, *, center=(0,0,0), axis=None, opening=False, sides=20):
+    """Tailored elliptical cross sections. Open fronts keep a continuous draped coat."""
+    bm = bmesh.new()
+    basis = axis.to_track_quat("Z","Y") if axis is not None else None
+    rings = []
+    for z,width,depth,offset,gap in rows:
+        row = []
+        for j in range(sides+int(opening)):
+            angle = math.pi/2+gap+(math.tau-2*gap)*j/sides
+            fold = 1+(.042*math.sin(7*angle+z*28)+.017*math.sin(11*angle-z*13)) if opening else 1
+            point = Vector((width*math.cos(angle)*fold,offset+depth*math.sin(angle)*fold,z))
+            row.append(bm.verts.new(basis @ point if basis else point))
+        rings.append(row)
+    if not opening:
+        bm.faces.new(rings[0])
+        bm.faces.new(rings[-1][::-1])
+    for a,b in zip(rings,rings[1:]):
+        for j in range(sides):
+            k = (j+1)%len(a)
+            bm.faces.new((a[j],a[k],b[k],b[j]))
+    if not opening:
+        bmesh.ops.recalc_face_normals(bm,faces=bm.faces)
+    return finish(mesh_obj(name,bm,center),material,group,parent)
+
+
+def limb(name, start, end, slices, material, parent, group):
+    axis = Vector(end)-Vector(start)
+    rows = [(f*axis.length,x,y,0,0) for f,x,y in slices]
+    return profile(name,rows,material,parent,group,center=start,axis=axis,sides=14)
+
+
 def outfit(is_pilot):
     return {
         "shell": mat("uniform_shell", (.055, .098, .125) if is_pilot else (.73, .79, .79), rough=.78),
@@ -47,13 +78,16 @@ def face(head, base, m, group, is_pilot):
     def at(x, y, z):
         return Vector(base) + Vector((x, y, z))
 
-    ball("Face", at(0, .012, .104), (.091, .093, .126), m["skin"], head, group)
-    ball("Jaw", at(0, .036, .055), (.078, .075, .061), m["skin"], head, group)
-    ball("Nose", at(0, .106, .106), (.021, .027, .032), m["skin"], head, group)
-    ball("NoseTip", at(0, .129, .085), (.025, .017, .014), m["skin"], head, group)
+    profile("Contoured face",[(.007,.044,.051,.006,0),(.022,.062,.059,.029,0),
+        (.061,.077,.074,.026,0),(.102,.087,.083,.016,0),(.132,.088,.084,.006,0),
+        (.165,.091,.080,.005,0),(.200,.077,.067,.007,0),(.228,.028,.039,.006,0)],
+        m["skin"],head,group,center=base)
+    profile("Nasal ridge",[(.065,.014,.008,.105,0),(.079,.020,.021,.108,0),
+        (.096,.015,.018,.108,0),(.122,.012,.015,.093,0),(.137,.012,.010,.085,0)],
+        m["skin"],head,group,center=base,sides=12)
     jaw = empty("JawMotion", at(0, .07, .056), head, group, size=.02)
-    ball("Lips", at(0, .104, .045), (.031, .008, .006), m["skin_shade"], jaw, group)
-    ball("LowerLip", at(0, .106, .039), (.026, .009, .005), m["skin"], jaw, group)
+    ball("Lips", at(0, .104, .045), (.026, .006, .0038), m["skin_shade"], jaw, group)
+    ball("LowerLip", at(0, .106, .039), (.023, .007, .0037), m["skin"], jaw, group)
     bm = bmesh.new()
     crown = bm.verts.new((0, 0, .235))
     rows = []
@@ -75,10 +109,10 @@ def face(head, base, m, group, is_pilot):
             bm.faces.new((a[i], b[i], b[k], a[k]))
     finish(mesh_obj("Hair", bm, base), m["hair"], group, head)
     for s in (-1, 1):
-        ball(f"Ear{s}", at(.089*s, .006, .098), (.018, .022, .031), m["skin"], head, group)
-        ball(f"Eye{s}", at(.039*s, .092, .117), (.023, .012, .011), m["white"], head, group)
-        ball(f"Iris{s}", at(.039*s, .103, .117), (.010, .005, .010), m["iris"], head, group)
-        ball(f"Brow{s}", at(.04*s, .091, .139), (.027, .009, .006), m["hair"], head, group)
+        ball(f"Ear{s}", at(.089*s, .006, .098), (.014, .018, .026), m["skin"], head, group)
+        ball(f"Eye{s}", at(.039*s, .086, .118), (.022, .007, .0075), m["white"], head, group)
+        ball(f"Iris{s}", at(.039*s, .092, .118), (.007, .004, .007), m["iris"], head, group)
+        ball(f"Brow{s}", at(.04*s, .091, .139), (.025, .005, .004), m["hair"], head, group)
         if is_pilot:
             segment(f"Headset{s}", at(.101*s, -.01, .098), at(.113*s, -.01, .098),
                     (.032, .027), m["trim"], head, group)
@@ -103,15 +137,26 @@ def body(root, hip, m, group, is_pilot):
     x, y, z = hip
     torso = empty("Torso", hip, root, group, size=.1)
     ball("Pelvis", (x,y,z+.01), (.162,.104,.101), m["trousers"], root, group)
-    segment("FlightSuit" if is_pilot else "FieldCoat", (x,y,z+.068), (x,y,z+.385),
-            (.151,.197), m["shell"], torso, group, 16).scale = (1,.57,1)
-    ball("ShoulderYoke", (x,y,z+.387), (.209,.108,.083), m["shell"], torso, group)
-    ball("Collar", (x,y,z+.437), (.094,.076,.038), m["trim"], torso, group)
+    profile("Flight suit" if is_pilot else "Tapered shirt",[
+        (.012,.131,.088,-.008,0),(.088,.144,.084,-.008,0),(.166,.142,.082,0,0),
+        (.257,.166,.091,0,0),(.334,.184,.091,0,0),(.380,.192,.084,-.002,0),
+        (.414,.164,.078,-.003,0),(.449,.114,.065,0,0),(.470,.072,.059,0,0)],
+        m["shell" if is_pilot else "shirt"],torso,group,center=hip)
+    if not is_pilot:
+        profile("Field coat · one-piece drape",[
+            (-.230,.177,.123,-.007,.52),(-.199,.181,.119,-.007,.45),
+            (-.120,.176,.113,-.01,.29),(-.02,.164,.108,-.01,.18),(.12,.154,.096,0,.13),
+            (.244,.179,.106,0,.10),(.344,.203,.104,0,.20),(.397,.208,.095,0,.30),
+            (.431,.155,.084,0,.43),(.464,.087,.067,0,.60)],
+            m["shell"],torso,group,center=hip,opening=True,sides=32)
+    profile("Standing collar",[(.432,.087,.071,0,0),(.452,.091,.070,0,0),
+            (.475,.067,.059,0,0)],m["trim"],torso,group,center=hip,sides=16)
     segment("Neck", (x,y,z+.408), (x,y,z+.528), (.051,.046), m["skin"], torso, group, 12)
     panel_y = y + .105
     for s in (-1, 1):
-        cube(f"CollarFacing{s}", (x+s*.056, panel_y, z+.357), (.023,.008,.083), m["trim"], group, torso,
-             .008, 1, (0,.35*s,0))
+        if is_pilot:
+            cube(f"CollarFacing{s}", (x+s*.056,panel_y,z+.357),(.023,.008,.072),m["trim"],group,torso,
+                 .008,1,(0,.35*s,0))
         cube(f"Pocket{s}", (x+s*.106,panel_y-.012,z+.244), (.036,.013,.031), m["trim"], group, torso, .006, 1)
     cube("FrontClosure", (x,panel_y,z+.204), (.006,.004,.143), m["shirt"], group, torso)
     cube("CrewPatch", (x-.11,panel_y+.002,z+.35), (.037,.006,.016), m["patch"], group, torso, .004, 1)
@@ -127,9 +172,10 @@ def leg(label, hip, knee, ankle, parent, m, group):
     upper = empty("Leg" + label, hip, parent, group, size=.07)
     lower = empty("Knee" + label, knee, upper, group, size=.05)
     boot = empty("Ankle" + label, ankle, lower, group, size=.04)
-    segment("TrouserThigh" + label, hip, knee, (.09,.068), m["trousers"], upper, group)
-    ball("KneeJoint" + label, knee, (.067,.064,.073), m["trousers"], lower, group)
-    segment("TrouserShin" + label, knee, ankle, (.064,.041), m["trousers"], lower, group)
+    limb("Tailored thigh"+label,hip,knee,[(-.14,.079,.085),(.16,.095,.091),(.50,.081,.075),
+         (.87,.058,.057),(1.09,.048,.051)],m["trousers"],upper,group)
+    limb("Tailored trouser leg"+label,knee,ankle,[(-.14,.049,.049),(-.015,.059,.054),
+         (.25,.066,.057),(.57,.054,.051),(.94,.043,.044),(1.02,.039,.043)],m["trousers"],lower,group)
     x,y,z = ankle
     cube("Boot" + label, (x,y+.047,z-.022), (.066,.126,.052), m["boot"], group, boot, .033, 1)
     cube("BootSole" + label, (x,y+.05,z-.068), (.067,.13,.012), m["trim"], group, boot, .01, 1)
@@ -140,17 +186,30 @@ def arm(label, shoulder, elbow, wrist, parent, m, group, is_pilot):
     upper = empty("Arm" + label, shoulder, parent, group, size=.055)
     lower = empty("Elbow" + label, elbow, upper, group, size=.042)
     hand = empty("Wrist" + label, wrist, lower, group, size=.027)
-    ball("SleeveCap" + label, shoulder, (.074,.074,.075), m["shell"], upper, group)
-    segment("UpperSleeve" + label, shoulder, elbow, (.067,.049), m["shell"], upper, group)
-    ball("SleeveJoint" + label, elbow, (.05,.05,.059), m["shell"], lower, group)
-    segment("ForeSleeve" + label, elbow, wrist, (.051,.036), m["shell"], lower, group)
-    axis = (Vector(wrist) - Vector(elbow)).normalized()
-    segment("Cuff" + label, Vector(wrist)-axis*.054, Vector(wrist)+axis*.007, (.042,.037), m["trim"], lower, group)
-    at = Vector(wrist) + axis * .043
-    grip = ball("Grip" + label, at, (.037,.023,.052), m["trim"] if is_pilot else m["skin"], hand, group)
-    grip.rotation_euler = axis.to_track_quat("Z", "Y").to_euler()
-    ball("Thumb" + label, at + Vector((-.023 if label == "R" else .023,.009,.006)),
-         (.016,.023,.022), m["trim"] if is_pilot else m["skin"], hand, group)
+    limb("Shoulder sleeve"+label,shoulder,elbow,[(-.13,.055,.063),(.04,.073,.074),
+         (.28,.066,.064),(.68,.051,.053),(1.07,.040,.043)],m["shell"],upper,group)
+    limb("Forearm sleeve"+label,elbow,wrist,[(-.12,.038,.041),(.07,.046,.047),
+         (.28,.049,.048),(.56,.039,.037),(.83,.032,.032),(1.01,.028,.028)],m["shell"],lower,group)
+    axis = (Vector(wrist)-Vector(elbow)).normalized()
+    cuff_start = Vector(wrist)-axis*.052
+    cuff_end = Vector(wrist)+axis*.005
+    limb("Seamed cuff"+label,cuff_start,cuff_end,[(0,.033,.032),(.38,.034,.031),(1,.029,.028)],
+         m["trim"] if is_pilot else m["shell"],lower,group)
+    direction = axis.to_track_quat("Z","Y")
+    material = m["trim"] if is_pilot else m["skin"]
+    at = Vector(wrist)
+    limb("Palm"+label,at,at+axis*.071,[(0,.025,.017),(.32,.030,.019),(.74,.027,.016),(1,.023,.012)],
+         material,hand,group)
+    for j,length in enumerate((.041,.051,.046,.037)):
+        x = (j-1.5)*.014
+        curl = .025 if is_pilot else .014
+        a,b,c = [at+direction @ Vector(p) for p in
+                 ((x,0,.057),(x,-.006,.063+length*.55),(x*.92,-curl,.067+length))]
+        segment("Proximal phalanx"+label,a,b,(.009,.008),material,hand,group,9)
+        segment("Distal phalanx"+label,b,c,(.008,.006),material,hand,group,9)
+    sign = -1 if label=="R" else 1
+    a,b = [at+direction @ Vector(p) for p in ((sign*.025,-.007,.027),(sign*.036,-.018,.060))]
+    segment("Opposed thumb"+label,a,b,(.013,.010),material,hand,group,10)
     return upper, lower, hand
 
 
@@ -174,16 +233,24 @@ def build_pilot(group, m):
     shoulder, elbow, wrist = map(Vector, ((.185,-.017,.464), (.27,.198,.277), (.205,.581,.433)))
     right = arm("R", shoulder, elbow, wrist, pilot, m, group, True)
 
-    translations(torso, "Idle", [(1,(0,0,0)), (25,(0,-.003,.007)), (53,(0,0,0)), (73,(0,0,0))], True)
-    rotations(head, "Idle", [(1,(0,0,0)), (27,(.018,0,-.032)), (48,(.005,0,.018)), (73,(0,0,0))], True)
-    rotations(left[2], "Idle", [(1,(0,0,0)), (27,(0,.025,0)), (48,(0,-.018,0)), (73,(0,0,0))], True)
+    translations(torso,"Idle",[(1,(0,0,0)),(20,(0,-.002,.006)),(34,(.001,-.003,.010)),
+                 (52,(0,0,.003)),(73,(0,0,0))],True)
+    rotations(torso,"Idle",[(1,(0,0,0)),(30,(.010,-.008,.012)),(54,(-.006,.005,-.008)),(73,(0,0,0))],True)
+    rotations(head,"Idle",[(1,(0,0,0)),(19,(.012,0,-.018)),(33,(-.007,.006,-.032)),
+                 (52,(.017,-.012,.015)),(73,(0,0,0))],True)
+    for joint, sign in ((left[2],-1),(right[2],1)):
+        rotations(joint,"Idle",[(1,(0,0,0)),(24,(.012,sign*.039,.018)),(33,(0,sign*.017,0)),
+                    (50,(-.013,-sign*.021,0)),(73,(0,0,0))],True)
     for obj, turn in ((torso, -.22), (head, -.39)):
-        rotations(obj, "TurnToCabin", [(1,(0,0,0)), (11,(.01,0,turn*.4)), (24,(-.027,0,turn)), (37,(-.017,0,turn))])
+        rotations(obj, "TurnToCabin", [(1,(0,0,0)),(5,(.009,0,-turn*.07)),(11,(.013,0,turn*.39)),
+                                      (24,(-.020,0,turn*1.08)),(37,(-.017,0,turn))])
         rotations(obj, "TurnBack", [(1,(-.017,0,turn)), (10,(-.015,0,turn*.7)), (25,(0,0,0))])
 
     reach = []
-    for f, wrist_target in ((1,wrist), (10,wrist), (20,Vector((.463,.115,.324))),
-                            (32,Vector((.463,.265,.299))), (39,Vector((.463,.265,.299))), (53,wrist)):
+    for f, wrist_target in ((1,wrist),(6,wrist),(12,Vector((.355,.46,.41))),
+                            (19,Vector((.463,.115,.324))),(27,Vector((.467,.277,.301))),
+                            (34,Vector((.455,.250,.302))),(40,Vector((.465,.269,.300))),
+                            (46,Vector((.320,.411,.376))),(53,wrist)):
         a, b = (elbow-shoulder).length, (wrist-elbow).length
         reach_axis = (wrist_target-shoulder).normalized()
         dist = (wrist_target-shoulder).length
@@ -196,6 +263,10 @@ def build_pilot(group, m):
         reach.append((f, upper.to_euler(), lower.to_euler()))
     rotations(right[0], "ThrottlePush", [(f,r) for f,r,_ in reach])
     rotations(right[1], "ThrottlePush", [(f,r) for f,_,r in reach])
+    rotations(right[2],"ThrottlePush",[(1,(0,0,0)),(15,(-.14,.12,.06)),(26,(.05,.18,-.09)),
+                 (37,(-.04,.12,-.05)),(45,(.02,.08,0)),(53,(0,0,0))])
+    rotations(head,"ThrottlePush",[(1,(0,0,0)),(9,(-.11,0,.10)),(23,(-.080,.02,.072)),
+                 (37,(-.035,0,.030)),(53,(0,0,0))])
     return pilot
 
 
@@ -207,36 +278,37 @@ def build_researcher(group, m):
     for s, side in ((-1,"L"), (1,"R")):
         legs[side] = leg(side, (s*.096,0,1.015), (s*.102,.006,.555), (s*.108,0,.080), hips, m, group)
         arms[side] = arm(side, (s*.181,0,1.413), (s*.251,.014,1.159), (s*.262,.029,.93), torso, m, group, False)
-        # The split coat skirts follow the hips and leave room for the knees.
-        cube("FieldCoatSkirt" + side, (s*.080,-.013,1.001), (.092,.115,.152),
-             m["shell"], group, torso, .035, 1, (0,s*.10,0))
-
     translations(torso, "Idle", [(1,(0,0,0)), (31,(0,0,.007)), (73,(0,0,0))], True)
     rotations(head, "Idle", [(1,(0,0,0)), (28,(.017,0,.065)), (56,(-.014,.01,-.043)), (73,(0,0,0))], True)
     for side, phase in (("L",0), ("R",4)):
         for obj, angles in zip(legs[side], (
             (.45,.28,0,-.27,-.42,-.22,.04,.4),
-            (.06,.18,.19,.03,.10,.62,.82,.34),
+            (.13,.29,.20,.05,.11,.58,.76,.33),
             (-.37,-.36,-.17,.18,.25,-.20,-.51,-.61),
         )):
             rotations(obj, "Walk", [(1+i*3,(angles[(i+phase)%8],0,0)) for i in range(9)], True)
         rotations(arms[side][0], "Walk", [(1+i*3,(-.25*math.cos(math.pi*(i+phase)/4),0,0)) for i in range(9)], True)
     translations(hips, "Walk", [(1+i*3,(.018*math.sin(i*math.pi/4),0,-.04+.035*math.sin(i*math.pi/4)**2))
                                 for i in range(9)], True)
-    rotations(torso, "Walk", [(1+i*3,(.07,0,.087*math.cos(i*math.pi/4))) for i in range(9)], True)
+    rotations(hips,"Walk",[(1+i*3,(.014,.105*math.sin(i*math.pi/4),-.052*math.cos(i*math.pi/4)))
+                           for i in range(9)],True)
+    rotations(torso,"Walk",[(1+i*3,(.052,-.064*math.sin(i*math.pi/4),.175*math.cos(i*math.pi/4)))
+                            for i in range(9)],True)
+    rotations(head,"Walk",[(1+i*3,(-.017,.036*math.sin(i*math.pi/4),-.080*math.cos(i*math.pi/4)))
+                           for i in range(9)],True)
 
     right, left = arms["R"], arms["L"]
-    rotations(right[0], "Wave", [(1,(0,0,0)), (13,(.39,-.77,.15)), (23,(.46,-1.11,.13)),
+    rotations(right[0], "Wave", [(1,(0,0,0)),(8,(-.043,.06,.02)),(15,(.35,-.70,.14)),(23,(.46,-1.11,.13)),
                                  (59,(.43,-1.04,.14)), (73,(0,0,0))])
     rotations(right[1], "Wave", [(1,(0,0,0)), (13,(1.62,-.14,0)), (23,(1.82,-.22,0)),
                                  (59,(1.75,-.1,0)), (73,(0,0,0))])
     rotations(right[2], "Wave", [(1,(0,0,0)), (19,(0,0,-.37)), (27,(0,0,.35)), (35,(0,0,-.35)),
                                  (43,(0,0,.34)), (51,(0,0,-.29)), (60,(0,0,.18)), (73,(0,0,0))])
-    rotations(head, "Wave", [(1,(0,0,0)), (23,(.025,-.08,-.08)), (60,(.035,-.07,-.054)), (73,(0,0,0))])
+    rotations(head, "Wave", [(1,(0,0,0)),(8,(.073,-.023,-.071)),(23,(.025,-.08,-.08)),(60,(.035,-.07,-.054)),(73,(0,0,0))])
 
-    rotations(head, "Talk", [(1,(0,0,0)), (15,(-.059,0,-.073)), (25,(.085,-.032,.028)),
+    rotations(head, "Talk", [(1,(0,0,0)),(8,(.085,.012,-.041)),(15,(-.059,0,-.073)), (25,(.085,-.032,.028)),
                              (43,(-.046,.02,.075)), (55,(.075,0,-.065)), (73,(0,0,0))], True)
-    translations(jaw, "Talk", [(1+i*4,(0,0,-.009*amount))
+    translations(jaw, "Talk", [(1+i*4,(0,0,-.009*(amount if i>1 else 0)))
                               for i,amount in enumerate((0,1,.13,.48,0,.73,.28,0,.91,.34,.17,.68,.29,.85,.20,.77,.12,.29,0))], True)
     for armside, shift in ((right,0), (left,10)):
         rotations(armside[1], "Talk", [(1,(0,0,0)), (13+shift,(.28,0,0)), (26+shift,(.74,0,0)),
@@ -247,7 +319,7 @@ def build_researcher(group, m):
                                       (39,(.13,-.42*s,.19*s)), (55,(0,0,0))])
         rotations(parts[1], "Shrug", [(1,(0,0,0)), (15,(.76,-.12*s,-.15*s)), (29,(1.12,-.20*s,-.44*s)),
                                       (39,(.97,-.20*s,-.30*s)), (55,(0,0,0))])
-    translations(torso, "Shrug", [(1,(0,0,0)), (17,(0,0,.031)), (32,(0,0,.039)), (55,(0,0,0))])
+    translations(torso, "Shrug", [(1,(0,0,0)),(8,(.007,0,-.013)),(17,(.009,0,.028)),(32,(.003,0,.035)),(55,(0,0,0))])
     rotations(head, "Shrug", [(1,(0,0,0)), (26,(-.12,.11,-.12)), (39,(-.035,.08,-.09)), (55,(0,0,0))])
     return root
 

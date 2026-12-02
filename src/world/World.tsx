@@ -18,6 +18,8 @@ import {
 import { StationOpening } from './opening/StationOpening'
 import { LabTowerAndStations } from './LabTowerAndStations'
 import { LabNpcs } from './LabNpcs'
+import { ElevatorCab, type RideState } from './ElevatorRide'
+import { ElevatorPanel } from './ElevatorPanel'
 import { loadLabModel, type LabData } from './labModel'
 
 /** Imperative helper matching `src/state/world-events.ts` (`pw:world-teleport`). */
@@ -84,7 +86,7 @@ const AccessibleStationFallback: React.FC<
     { id: 'tennis', label: locale === 'zh' ? '网球街机' : 'Tennis Arcade' },
     { id: 'bench', label: locale === 'zh' ? '电子工作台' : 'Electronics Bench' },
     { id: 'awards', label: locale === 'zh' ? '奖项休息区' : 'Awards Lounge' },
-    { id: 'sign-wall', label: t(content.ui['station.signWall'], locale) || 'Signal Wall' },
+    { id: 'sign-wall', label: t(content.ui['station.signWall'], locale) || 'Sign Wall' },
     { id: 'lectern', label: t(content.ui['station.lectern'], locale) || 'Lab Terminal' },
     { id: 'resume-chest', label: t(content.ui['station.resumeChest'], locale) || 'Resume Locker' },
     { id: 'contact-desk', label: t(content.ui['station.contactDesk'], locale) || 'Comms Terminal' },
@@ -240,6 +242,9 @@ export const World: React.FC<WorldProps> = ({
   const raycastWorldRef = useRef<THREE.Group | null>(null)
   const focusedStationRef = useRef<StationId | null>(null)
   const nearStationRef = useRef<StationId | null>(null)
+  const rideRef = useRef<RideState | null>(null)
+  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__ride = rideRef
+  const rideFadeRef = useRef<HTMLDivElement | null>(null)
   const readyFiredRef = useRef<boolean>(false)
   const flashTimerRef = useRef<number | null>(null)
 
@@ -380,7 +385,8 @@ export const World: React.FC<WorldProps> = ({
                 boardingChoice={boardingChoice}
                 reducedMotion={reducedMotion}
                 poseRef={playerPoseRef}
-                labBaked={!!lab}
+                labBaked={!!lab?.baked}
+                labPresent={!!lab}
                 labLights={lab?.lights}
                 onModelsReady={fireReadyOnce}
                 onBoardingAsk={onBoardingAsk}
@@ -413,8 +419,11 @@ export const World: React.FC<WorldProps> = ({
               poseRef={playerPoseRef}
               onNearNpc={onNearNpc}
               npcPaths={lab?.npcPaths}
+              humanScale={!!lab}
             />
             </Suspense>
+
+            <ElevatorCab rideRef={rideRef} reducedMotion={reducedMotion} />
 
             <PlayerController
               layout={layout}
@@ -429,6 +438,8 @@ export const World: React.FC<WorldProps> = ({
               raycastWorldRef={raycastWorldRef}
               focusedStationRef={focusedStationRef}
               nearStationRef={nearStationRef}
+              rideRef={rideRef}
+              rideFadeRef={rideFadeRef}
               onFocusChange={handleFocusChange}
               onNearChange={handleNearChange}
               onInteractStation={handleInteractStation}
@@ -447,6 +458,22 @@ export const World: React.FC<WorldProps> = ({
               pointerEvents: 'none',
               background:
                 'radial-gradient(ellipse at center, transparent 60%, rgba(0, 0, 0, 0.62) 100%)',
+            }}
+          />
+
+          <ElevatorPanel locale={locale} />
+
+          {/* Elevator Ride Transition Veil */}
+          <div
+            ref={rideFadeRef}
+            aria-hidden
+            style={{
+              position: 'absolute',
+              inset: 0,
+              pointerEvents: 'none',
+              background: '#04070e',
+              opacity: 0,
+              transition: 'opacity 0.24s ease-out',
             }}
           />
 

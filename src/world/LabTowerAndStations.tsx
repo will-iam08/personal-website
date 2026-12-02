@@ -218,16 +218,66 @@ interface LabTowerAndStationsProps {
   reducedMotion: boolean
 }
 
-/** the authored lab: scene root + live screens + invisible click proxies at every FocusLook_<id> */
-const LabModelNode: React.FC<{ lab: LabData; projectShowcase: ProjectShowcaseController; viewportTex: THREE.Texture }> = ({ lab, projectShowcase, viewportTex }) => {
-  useEffect(() => {
-    const ps = lab.screens['project-screen']
-    if (ps) ps.material = projectShowcase.material
-    for (const k of ['viewport_L', 'viewport_R']) {
-      const m = lab.screens[k]
-      if (m) m.material = new THREE.MeshBasicMaterial({ map: viewportTex })
+/** Check whether a quad's top vertex (max Y) has UV v < 0.5 (glTF flipY=false convention) vs v > 0.5 (Three.js flipY=true). */
+function screenNeedsFlipYFalse(mesh: THREE.Mesh): boolean {
+  const pos = mesh.geometry?.attributes?.position
+  const uv = mesh.geometry?.attributes?.uv
+  if (!pos || !uv || pos.count < 3) return false
+  let maxY = -Infinity
+  let vAtMaxY = 1
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i)
+    if (y > maxY) {
+      maxY = y
+      vAtMaxY = uv.getY(i)
     }
-  }, [lab, projectShowcase, viewportTex])
+  }
+  return vAtMaxY < 0.5
+}
+
+/** the authored lab: scene root + live screens + invisible click proxies at every FocusLook_<id> */
+const LabModelNode: React.FC<{
+  lab: LabData
+  projectShowcase: ProjectShowcaseController
+  viewportTex: THREE.Texture
+  scopeTex: THREE.Texture
+  tennisTex: THREE.Texture
+  signalTex: THREE.Texture
+}> = ({ lab, projectShowcase, viewportTex, scopeTex, tennisTex, signalTex }) => {
+  useEffect(() => {
+    const disposables: Array<{ dispose: () => void }> = []
+    const applyScreen = (mesh: THREE.Mesh | undefined, tex: THREE.Texture, sharedMat?: THREE.Material) => {
+      if (!mesh) return
+      const flipFalse = screenNeedsFlipYFalse(mesh)
+      if (sharedMat && !flipFalse) {
+        mesh.material = sharedMat
+        return
+      }
+      let map = tex
+      if (flipFalse) {
+        const cloned = tex.clone()
+        cloned.flipY = false
+        cloned.colorSpace = THREE.SRGBColorSpace
+        cloned.needsUpdate = true
+        disposables.push(cloned)
+        map = cloned
+      }
+      const mat = new THREE.MeshBasicMaterial({ map, toneMapped: true })
+      disposables.push(mat)
+      mesh.material = mat
+    }
+
+    applyScreen(lab.screens['project-screen'], projectShowcase.texture, projectShowcase.material)
+    applyScreen(lab.screens['viewport_L'], viewportTex)
+    applyScreen(lab.screens['viewport_R'], viewportTex)
+    applyScreen(lab.screens['scope'], scopeTex)
+    applyScreen(lab.screens['tennis'], tennisTex)
+    applyScreen(lab.screens['signal'] ?? lab.screens['sign-wall'], signalTex)
+
+    return () => {
+      disposables.forEach((d) => d.dispose())
+    }
+  }, [lab, projectShowcase, viewportTex, scopeTex, tennisTex, signalTex])
   return (
     <group name="lab-model">
       <primitive object={lab.root} />
@@ -1043,34 +1093,37 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       if (mHolder) mHolder.remove(staticResources.mtnGroup)
       if (sHolder) sHolder.remove(staticResources.skillOrbitGroup)
     }
-  }, [staticResources])
+  }, [staticResources, lab])
 
-  // Live Signal Wall Canvas Texture (shows latest guestbook `signs` cleanly!)
+  // Live Sign Wall Canvas Texture (256x142 matching 4.03x2.23m lab.glb quad; shows latest guestbook `signs` cleanly!)
   const activeSigns = signs.length > 0 ? signs.slice(0, 4) : SEED_SIGNS
   const signalBoardTex = useMemo(() => {
     const c = document.createElement('canvas')
-    c.width = 96
-    c.height = 72
+    c.width = 256
+    c.height = 142
     const g = c.getContext('2d')
     if (g) {
       g.imageSmoothingEnabled = false
-      g.fillStyle = '#05060d'
-      g.fillRect(0, 0, 96, 72)
-      g.strokeStyle = '#00e5ff'
-      g.lineWidth = 1
-      g.strokeRect(0.5, 0.5, 95, 71)
-      g.fillStyle = '#00e5ff'
-      g.font = '700 8px "Silkscreen", monospace'
+      g.fillStyle = '#050810'
+      g.fillRect(0, 0, 256, 142)
+      g.strokeStyle = '#1cc8e8'
+      g.lineWidth = 2
+      g.strokeRect(2, 2, 252, 138)
+      g.fillStyle = '#0b1826'
+      g.fillRect(4, 4, 248, 22)
+      g.fillStyle = '#24d4f0'
+      g.font = '700 13px "Silkscreen", monospace'
       g.textBaseline = 'top'
-      g.fillText('SIGNAL WALL', 4, 4)
+      g.fillText('SIGN WALL', 10, 8)
       g.fillStyle = '#d8f6ff'
-      g.font = '9px "VT323", "Fusion Pixel", monospace'
+      g.font = '14px "VT323", "Fusion Pixel", monospace'
       activeSigns.forEach((sg, idx) => {
-        const line = `> ${sg.author.slice(0, 8)}: ${sg.message.slice(0, 12)}`
-        g.fillText(line, 4, 17 + idx * 11)
+        const line = `> ${sg.author.slice(0, 10)}: ${sg.message.slice(0, 28)}`
+        g.fillText(line, 10, 34 + idx * 21)
       })
-      g.fillStyle = '#ff2bd6'
-      g.fillText('> leave a signal_', 4, 61)
+      g.fillStyle = '#ff4ad8'
+      g.font = '13px "Silkscreen", monospace'
+      g.fillText('> sign the wall_', 10, 120)
     }
     return makePixelCanvasTexture(c)
   }, [activeSigns])
@@ -1248,8 +1301,11 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
 
       {/* ═══════════════ 2. GRAND TWO-HALL STARSHIP LAB (LAB_Y = -80.0) ═══════════════ */}
       {/* everything in this group is authored in the original lab units and scaled up by LAB_SCALE (see layout.ts) */}
-      {lab && <LabModelNode lab={lab} projectShowcase={projectShowcase} viewportTex={staticResources.viewportTex} />}
-      <group position={[0, LAB_Y * (1 - LAB_SCALE), 0]} scale={LAB_SCALE} name="lab-interior" visible={!lab}>
+      {lab?.holo && <group ref={skillOrbitGroupRef} position={lab.holo} />}
+      {lab && <LabModelNode lab={lab} projectShowcase={projectShowcase} viewportTex={staticResources.viewportTex} scopeTex={staticResources.scopeTex} tennisTex={staticResources.tennisTex} signalTex={signalBoardTex} />}
+      {/* procedural interior: only the fallback when lab.glb is absent */}
+      {!lab && (
+      <group position={[0, LAB_Y * (1 - LAB_SCALE), 0]} scale={LAB_SCALE} name="lab-interior">
       <mesh geometry={staticResources.ldGeo} material={staticResources.dMat} />
       <LabAtrium reducedMotion={reducedMotion} />
 
@@ -1625,6 +1681,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       </group>
 
       </group>
+      )}
 
       {/* ═══════════════ 3. SERVER-ROOM LAB BASEMENT (BASEMENT_Y = -140.0) ═══════════════ */}
       <group
@@ -1642,10 +1699,54 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
           offset={[0, 1.5, 0.15]}
           color="#8f6bff"
         />
-        <mesh position={[0, 1.5, 0]}>
-          <boxGeometry args={[2.4, 3.0, 0.5]} />
-          <meshBasicMaterial color="#090d1b" />
+        {/* B1 elevator: same door language as elevator.glb (dark frame, two steel leaves, amber jamb strips, header, call button) */}
+        <mesh position={[0, 1.5, 0.05]}>
+          <boxGeometry args={[2.9, 3.1, 0.3]} />
+          <meshStandardMaterial color="#1c2432" roughness={0.5} metalness={0.6} />
         </mesh>
+        <mesh position={[0, 1.2, 0.22]}>
+          <boxGeometry args={[1.75, 2.4, 0.06]} />
+          <meshBasicMaterial color="#05080e" />
+        </mesh>
+        {[-0.43, 0.43].map((x) => (
+          <mesh key={x} position={[x, 1.2, 0.29]}>
+            <boxGeometry args={[0.84, 2.36, 0.06]} />
+            <meshStandardMaterial color="#6d7c8f" roughness={0.38} metalness={0.7} emissive="#1a2a3a" emissiveIntensity={0.6} />
+          </mesh>
+        ))}
+        <mesh position={[0, 1.2, 0.33]}>
+          <boxGeometry args={[0.03, 2.36, 0.03]} />
+          <meshBasicMaterial color="#03060b" />
+        </mesh>
+        {[-0.95, 0.95].map((x) => (
+          <mesh key={x} position={[x, 1.25, 0.3]}>
+            <boxGeometry args={[0.07, 2.3, 0.05]} />
+            <meshBasicMaterial color="#e69b28" />
+          </mesh>
+        ))}
+        <mesh position={[0, 2.6, 0.33]}>
+          <boxGeometry args={[1.0, 0.26, 0.05]} />
+          <meshBasicMaterial color="#071626" />
+        </mesh>
+        <mesh position={[0, 2.6, 0.365]}>
+          <planeGeometry args={[0.9, 0.16]} />
+          <meshBasicMaterial color="#24c8e8" />
+        </mesh>
+        <group position={[1.7, 1.25, 0.2]}>
+          <mesh>
+            <boxGeometry args={[0.24, 0.52, 0.09]} />
+            <meshStandardMaterial color="#10161f" roughness={0.5} metalness={0.5} />
+          </mesh>
+          <mesh position={[0, 0.1, 0.055]}>
+            <boxGeometry args={[0.1, 0.1, 0.03]} />
+            <meshBasicMaterial color="#24c8e8" />
+          </mesh>
+          <mesh position={[0, -0.1, 0.055]}>
+            <boxGeometry args={[0.1, 0.1, 0.03]} />
+            <meshBasicMaterial color="#e69b28" />
+          </mesh>
+        </group>
+        <pointLight position={[0, 3.2, 1.4]} color="#9fdcff" intensity={14} distance={9} decay={1.8} />
         <HoloSignPlaque
           lines={
             locale === 'zh'
@@ -1653,8 +1754,8 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
               : ['ELEVATOR UP', 'Main Lab · Bridge', '[E] ASCEND']
           }
           accent="#8f6bff"
-          position={[0, 1.75, 0.28]}
-          scale={[1.75, 0.76]}
+          position={[0, 3.45, 0.3]}
+          scale={[1.6, 0.6]}
         />
       </group>
 

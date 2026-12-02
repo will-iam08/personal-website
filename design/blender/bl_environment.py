@@ -94,14 +94,14 @@ def merge_live(objects, label):
     return join(objects, label)
 
 
-def bake(objects, name, side=1024):
-    """Bake Cycles diffuse (albedo, direct and indirect) to a JPEG atlas.
+def bake(objects, name, side=1024, ao=False):
+    """Bake Cycles diffuse or ambient occlusion to a JPEG atlas.
 
     Operates on the export copies. The source blend keeps the editable parts,
     surface materials, and lighting rig.
     """
     scene = bpy.context.scene
-    scene.cycles.samples = 32
+    scene.cycles.samples = 16 if ao else 32
     obj = merge_live(objects, name)
     to_coll(obj, coll("Export lightmaps"))
     bpy.ops.object.select_all(action="DESELECT")
@@ -116,6 +116,8 @@ def bake(objects, name, side=1024):
     bpy.ops.object.mode_set(mode="OBJECT")
 
     image = bpy.data.images.new(name, width=side, height=side, alpha=False)
+    if ao:
+        image.colorspace_settings.name = "Non-Color"
     texnodes = []
     for material in set(obj.data.materials):
         node = material.node_tree.nodes.new("ShaderNodeTexImage")
@@ -125,7 +127,7 @@ def bake(objects, name, side=1024):
     scene.render.bake.use_pass_direct = True
     scene.render.bake.use_pass_indirect = True
     scene.render.bake.use_pass_color = True
-    bpy.ops.object.bake(type="DIFFUSE", margin=3)
+    bpy.ops.object.bake(type="AO" if ao else "DIFFUSE", margin=3)
     for material, node in texnodes:
         material.node_tree.nodes.remove(node)
 
@@ -133,28 +135,40 @@ def bake(objects, name, side=1024):
         jpg = str(Path(tmp) / f"{name}.jpg")
         image.file_format = "JPEG"
         image.filepath_raw = jpg
-        image.save(quality=84)
+        image.save(quality=72 if ao else 84)
         packed = bpy.data.images.load(jpg)
+        if ao:
+            packed.colorspace_settings.name = "Non-Color"
         packed.pack()
     bpy.data.images.remove(image)
 
-    runtime = bpy.data.materials.new(name)
+    runtime = obj.data.materials[0].copy() if ao else bpy.data.materials.new(name)
+    runtime.name = name
     runtime.use_nodes = True
     tree = runtime.node_tree
     bsdf = tree.nodes["Principled BSDF"]
-    bsdf.inputs["Base Color"].default_value = (.065, .065, .065, 1)
-    bsdf.inputs["Roughness"].default_value = .73
-    bsdf.inputs["Specular IOR Level"].default_value = .12
     node = tree.nodes.new("ShaderNodeTexImage")
     node.image = packed
-    tree.links.new(node.outputs["Color"], bsdf.inputs["Emission Color"])
-    bsdf.inputs["Emission Strength"].default_value = 1
+    if ao:
+        group=bpy.data.node_groups.get("glTF Material Output")
+        if group is None:
+            group=bpy.data.node_groups.new("glTF Material Output","ShaderNodeTree")
+            group.interface.new_socket(name="Occlusion",in_out="INPUT",socket_type="NodeSocketFloat")
+        settings=tree.nodes.new("ShaderNodeGroup")
+        settings.node_tree=group
+        tree.links.new(node.outputs["Color"],settings.inputs["Occlusion"])
+    else:
+        bsdf.inputs["Base Color"].default_value = (.065, .065, .065, 1)
+        bsdf.inputs["Roughness"].default_value = .73
+        bsdf.inputs["Specular IOR Level"].default_value = .12
+        tree.links.new(node.outputs["Color"], bsdf.inputs["Emission Color"])
+        bsdf.inputs["Emission Strength"].default_value = 1
     obj.data.materials.clear()
     obj.data.materials.append(runtime)
     for poly in obj.data.polygons:
         poly.material_index = 0
     for layer in list(obj.data.uv_layers):
-        if layer != uv:
+        if layer.name != "Lightmap":
             obj.data.uv_layers.remove(layer)
     return obj
 
@@ -168,6 +182,6 @@ def export(stem, objects, animation=False):
         use_selection=True, export_format="GLB", export_extras=True,
         export_materials="EXPORT", export_lights=False,
         export_image_format="AUTO", export_animations=animation,
-        export_animation_mode="NLA_TRACKS", export_yup=True,
+        export_animation_mode="NLA_TRACKS", export_anim_slide_to_zero=True, export_yup=True,
     )
 

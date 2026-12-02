@@ -36,6 +36,7 @@ interface Props {
   poseRef: React.MutableRefObject<PlayerPose>
   /** authored lab loaded: its lighting is baked, so the procedural interior lights are dimmed and its Light_<n> empties are used */
   labBaked?: boolean
+  labPresent?: boolean
   labLights?: Array<{ pos: [number, number, number]; color: number; intensity: number; distance: number }>
   onModelsReady: () => void
   onBoardingAsk?: () => void
@@ -65,7 +66,7 @@ const sfx = (name: string) => window.dispatchEvent(new CustomEvent('pw:sfx', { d
 
 export const StationOpening: React.FC<Props> = ({
   content, projectShowcase, screen, skipNonce, boardingChoice, reducedMotion, poseRef,
-  labBaked = false, labLights, onModelsReady, onBoardingAsk, onCaption, onTransitionEnd,
+  labBaked = false, labPresent = false, labLights, onModelsReady, onBoardingAsk, onCaption, onTransitionEnd,
 }) => {
   const { scene, camera } = useThree()
   const env = useNeonEnvironment()
@@ -111,7 +112,7 @@ export const StationOpening: React.FC<Props> = ({
     return pixTex(c)
   }, [])
   const outFog = useMemo(() => new THREE.FogExp2(OUT_FOG, 0.0036), [])
-  const inFog = useMemo(() => new THREE.FogExp2(0x070818, 0.011 / LAB_SCALE), [])
+  const inFog = useMemo(() => new THREE.FogExp2(labBaked ? 0x0b1220 : 0x070818, labBaked ? 0.0018 : 0.011 / LAB_SCALE), [labBaked])
   const inBg = useMemo(() => new THREE.Color(0x04050b), [])
   useEffect(() => {
     scene.background = sky
@@ -188,6 +189,16 @@ export const StationOpening: React.FC<Props> = ({
       hover.setEffectiveWeight(0)
     }
 
+    // folding wings (newer shuttle builds): WingsDeploy / WingsFold are one-shot clips played on `wings` events; absent clips are ignored
+    const wingClip = (n: string) => {
+      const c = clip(shuttleG.animations, n)
+      if (!c) return null
+      const a = shMixer.clipAction(c)
+      a.setLoop(THREE.LoopOnce, 1)
+      a.clampWhenFinished = true
+      return a
+    }
+    const wings = { deploy: wingClip('WingsDeploy'), fold: wingClip('WingsFold') }
     // always-on loops: engine glow pulse + nav-light blinking (clips exist in Astra's shuttle; ignored otherwise)
     for (const n of ['EngineGlow', 'NavBlink']) {
       const c = clip(shuttleG.animations, n)
@@ -200,7 +211,7 @@ export const StationOpening: React.FC<Props> = ({
     const anchorNode = (n: string) => shInner.getObjectByName(n)
     const thrust = [anchorNode('ThrustL'), anchorNode('ThrustR')].filter(Boolean) as THREE.Object3D[]
     return {
-      st, sh, lp, rs, shMixer, rsMixer, rsActs, rampClip, gearClip, hover, cabinLight, cockpitLight, thrust, shInner,
+      st, sh, lp, rs, shMixer, rsMixer, rsActs, rampClip, gearClip, hover, cabinLight, cockpitLight, thrust, shInner, wings,
       ramp: shInner.getObjectByName('Ramp'),
       gear: shInner.getObjectByName('Gear'),
     }
@@ -428,6 +439,7 @@ export const StationOpening: React.FC<Props> = ({
   const bloomRef = useRef<UnrealBloomPass | null>(null)
   const outLights = useRef<THREE.Group>(null)
   const mainLights = useRef<THREE.Group>(null)
+  const labLightsGroup = useRef<THREE.Group>(null)
   const baseLights = useRef<THREE.Group>(null)
   const tmp = useMemo(() => new THREE.Vector3(), [])
   const tmp2 = useMemo(() => new THREE.Vector3(), [])
@@ -518,14 +530,28 @@ export const StationOpening: React.FC<Props> = ({
     const s = st.current
     s.fast = props.current.reducedMotion
     s.asked = false
-    boardMode.current = 'arriving'
     m.sh.visible = true
     m.sh.scale.setScalar(1)
+    sfx('scene:station')
+    if (props.current.reducedMotion) {
+      m.sh.position.copy(STPAD)
+      m.sh.rotation.set(0, 0, 0)
+      setGear(1)
+      setRamp(1)
+      m.rs.visible = true
+      boardMode.current = 'boarding'
+      m.rs.position.copy(SPEECH_POS)
+      m.rs.rotation.set(0, Math.PI, 0)
+      rsClip('Talk')
+      go('ask')
+      fireAsk()
+      return
+    }
+    boardMode.current = 'arriving'
     setRamp(0)
     setGear(0)
     m.rs.visible = false
     rsClip('Idle')
-    sfx('scene:station')
     go('arrive')
   }
   const clearCaption = () => {
@@ -562,6 +588,14 @@ export const StationOpening: React.FC<Props> = ({
       if (e.type === 'ramp') c.rampV = e.value === 'open' ? 1 : 0
       else if (e.type === 'gear') c.gearV = e.value === 'down' ? 1 : 0
       else if (e.type === 'light') c.cabin = c.cabinTarget = e.cabin
+      else if (e.type === 'wings') {
+        const next = e.value === 'deploy' ? m.wings.deploy : m.wings.fold
+        ;(e.value === 'deploy' ? m.wings.fold : m.wings.deploy)?.stop()
+        if (next) {
+          next.reset().play()
+          next.time = next.getClip().duration
+        }
+      }
     }
     c.rampAnim = c.gearAnim = null
     c.offset = t * 1000 - (performance.now() - c.t0)
@@ -576,7 +610,7 @@ export const StationOpening: React.FC<Props> = ({
     m.sh.position.copy(LPAD)
     m.sh.rotation.set(0, Math.PI, 0)
     startCine('flight_out')
-    if (props.current.reducedMotion) applyCineSilently(st.current.cine!.sampler.cine.duration - 0.05)
+    if (props.current.reducedMotion) applyCineSilently(st.current.cine!.sampler.cine.duration)
     else if (s.pendingSkip) {
       s.pendingSkip = false
       applyCineSilently(Math.max(0, st.current.cine!.sampler.cine.duration - 2.5))
@@ -714,16 +748,18 @@ export const StationOpening: React.FC<Props> = ({
     // indoor / outdoor switch
     if (outdoor.current) outdoor.current.visible = !indoors
     rain.visible = !indoors
-    const inBasement = indoors && camera.position.y < -110
-    const inMain = indoors && !inBasement
+    const inElevator = indoors && camera.position.y < -300
+    const inBasement = indoors && camera.position.y < -110 && !inElevator
+    const inMain = indoors && camera.position.y >= -110
     if (outLights.current) outLights.current.visible = !indoors
     if (bloomRef.current) {
       // indoors the bright signage and plaques would wash out, so the glow is gentler
       const cab = st.current.inCabin
-      bloomRef.current.strength = indoors ? 0.12 : cab ? 0.16 : 0.5
-      bloomRef.current.threshold = indoors ? 1.5 : cab ? 1.8 : 1.0
+      bloomRef.current.strength = inElevator ? 0.14 : indoors ? (labBaked ? 0.1 : 0.12) : cab ? 0.16 : 0.5
+      bloomRef.current.threshold = inElevator ? 1.5 : indoors ? (labBaked ? 1.6 : 1.5) : cab ? 1.8 : 1.0
     }
-    if (mainLights.current) mainLights.current.visible = inMain
+    if (mainLights.current) mainLights.current.visible = inMain && !labBaked
+    if (labLightsGroup.current) labLightsGroup.current.visible = inMain
     if (baseLights.current) baseLights.current.visible = inBasement
     if (indoors) {
       if (scene.background !== inBg) scene.background = inBg
@@ -830,7 +866,7 @@ export const StationOpening: React.FC<Props> = ({
             startCine('flight_in')
             if (skipRest) {
               const d = st.current.cine!.sampler.cine.duration
-              applyCineSilently(reduce ? d - 0.05 : Math.max(0, d - 2.5))
+              applyCineSilently(reduce ? d : Math.max(0, d - 2.5))
             }
           }
         } else {
@@ -869,7 +905,14 @@ export const StationOpening: React.FC<Props> = ({
               c.captionClearAt = ct + (e.hold ?? 3.5)
             } else if (e.type === 'ramp') c.rampAnim = { from: c.rampV, to: e.value === 'open' ? 1 : 0, t: 0, dur: 1.3 }
             else if (e.type === 'gear') c.gearAnim = { from: c.gearV, to: e.value === 'down' ? 1 : 0, t: 0, dur: 1.0 }
-            else if (e.type === 'shake') c.shakes.push({ t: ct, amp: e.amp, dur: Math.max(0.2, e.dur) })
+            else if (e.type === 'wings') {
+              const next = e.value === 'deploy' ? m.wings.deploy : m.wings.fold
+              const prev = e.value === 'deploy' ? m.wings.fold : m.wings.deploy
+              if (next) {
+                prev?.stop()
+                next.reset().play()
+              }
+            } else if (e.type === 'shake') c.shakes.push({ t: ct, amp: e.amp, dur: Math.max(0.2, e.dur) })
             else if (e.type === 'light') c.cabinTarget = e.cabin
             else if (e.type === 'pilot' && pilot) {
               const next = pilot.acts[e.clip]
@@ -1043,12 +1086,14 @@ export const StationOpening: React.FC<Props> = ({
             [0xb8e4ff, 0, -3, 14.5, 260], [0xff2bd6, -12, -8, 5, 70], [0x00e5ff, 12, -8, 5, 70], [0xffb000, 0, 24, 6, 70],
           ] as const
         ).map(([c, x, z, h, i], k) => (
-          <pointLight key={k} color={c} intensity={i * LAB_SCALE * LAB_SCALE * (labBaked ? 0.25 : 0.9)} distance={30 * LAB_SCALE} decay={2} position={[x * LAB_SCALE, LAB_Y + h * LAB_SCALE, z * LAB_SCALE]} />
+          <pointLight key={k} color={labPresent && c !== 0xffb000 ? 0xbcd6f2 : c} intensity={i * LAB_SCALE * LAB_SCALE * (labBaked ? 0.25 : labPresent ? 0.7 : 0.9)} distance={30 * LAB_SCALE} decay={2} position={[x * LAB_SCALE, LAB_Y + h * LAB_SCALE, z * LAB_SCALE]} />
         ))}
       </group>
-      {labLights?.map((l, k) => (
-        <pointLight key={`ll${k}`} color={l.color} intensity={l.intensity} distance={l.distance} decay={2} position={l.pos} />
-      ))}
+      <group ref={labLightsGroup} visible={false}>
+        {labLights?.map((l, k) => (
+          <pointLight key={`ll${k}`} color={l.color} intensity={l.intensity} distance={l.distance} decay={2} position={l.pos} />
+        ))}
+      </group>
       <group ref={baseLights} visible={false}>
         {([-2, -9, -16] as const).map((z, k) => (
           <pointLight key={k} color={k % 2 ? 0x00e5ff : 0x8f6bff} intensity={70} distance={22} decay={2} position={[0, -140 + 3.8, z]} />

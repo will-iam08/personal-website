@@ -63,7 +63,7 @@ export function TitleScreen({ phase }: { phase: 'idle' | 'out' | 'in' }) {
           <button className="nn-btn" onClick={() => { play('click'); toggleLocale() }}>{s('hud.language')}</button>
         </div>
       </nav>
-      <div className="nn-corner nn-corner--l">v3 · <a href={content.profile.githubUrl} target="_blank" rel="noopener noreferrer">github.com/{content.profile.githubUser}</a></div>
+      <div className="nn-corner nn-corner--l">v5 · <a href={content.profile.githubUrl} target="_blank" rel="noopener noreferrer">github.com/{content.profile.githubUser}</a></div>
       <div className="nn-corner nn-corner--r"><a href={`mailto:${mail}`}>{mail}</a></div>
     </div>
   )

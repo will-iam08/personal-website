@@ -151,6 +151,8 @@ interface LabNpcsProps {
   onNearNpc?: (npc: NpcDef | null) => void
   /** authored patrol paths (world x,z relative to the lab, from lab.glb NPC_<id>_<n> empties); falls back to the procedural paths */
   npcPaths?: Record<string, Array<[number, number]>>
+  /** lab.glb is real-scale: NPC models stay at their authored human size instead of the 2.05x of the scaled procedural lab */
+  humanScale?: boolean
 }
 
 export const LabNpcs: React.FC<LabNpcsProps> = ({
@@ -161,6 +163,7 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
   poseRef,
   onNearNpc,
   npcPaths,
+  humanScale = false,
 }) => {
   const holderRef = useRef<THREE.Group | null>(null)
   const tickRef = useRef<number>(0)
@@ -181,7 +184,7 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
     const disposables: Array<{ dispose: () => void }> = []
     const root = new THREE.Group()
 
-    const SCALE = 2.05 // models are authored at human scale; the lab is scaled up (see LAB_PLAYER_SCALE)
+    const SCALE = humanScale ? 1 : 2.05 // models are authored at human scale; the lab is scaled up (see LAB_PLAYER_SCALE)
     const tune = (o: THREE.Object3D) =>
       o.traverse((c) => {
         const m = c as THREE.Mesh
@@ -360,7 +363,7 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
       runtimes,
       dispose: () => disposables.forEach((d) => d.dispose()),
     }
-  }, [npcDefs, npcPaths, models.aria, models.courier, models.pong, models.byte, models.volt])
+  }, [npcDefs, npcPaths, humanScale, models.aria, models.courier, models.pong, models.byte, models.volt])
 
   useEffect(() => {
     bundle.runtimes.forEach((rt) => rt.drawBubble(locale))

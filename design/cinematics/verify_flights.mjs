@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import * as THREE from 'three'
+import { MeshBVH } from 'three-mesh-bvh'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -62,12 +63,12 @@ async function asset(name) {
 const [shuttle, pilot, researcher, station, pad] = await Promise.all(
   ['shuttle', 'pilot', 'researcher', 'station', 'labpad'].map(asset))
 const exactClips = [
-  [shuttle, ['RampOpen','RampClose','GearDown','GearUp','Hover','EngineSpool','CabinShake','EngineGlow','NavBlink']],
+  [shuttle, ['RampOpen','RampClose','GearDown','GearUp','Hover','EngineSpool','CabinShake','EngineGlow','NavBlink','WingsFold','WingsDeploy']],
   [pilot, ['Idle','TurnToCabin','TurnBack','ThrottlePush']],
   [researcher, ['Idle','Walk','Wave','Talk','Shrug']],
 ]
 for (const [model, clips] of exactClips) {
-  assert(model.size < 1_500_000)
+  assert(model.size < (model === shuttle ? 2_200_000 : 1_500_000))
   assert.deepEqual(model.animations.map(a => a.name).sort(), clips.sort())
   assert(model.animations.every(a => a.duration > 0 && a.tracks.length > 0))
   console.log(model.scene.children[0].name, model.size, 'bytes', model.animations
@@ -80,7 +81,7 @@ const node = name => {
   assert(obj, 'missing shuttle node ' + name)
   return obj
 }
-for (const name of ['Shuttle','Hull','Cockpit','Cabin','Ramp','Gear','Engines','Lights','CamSeat',
+for (const name of ['Shuttle','Hull','Wings','Fin','Cockpit','Cabin','Ramp','Gear','Engines','Lights','CamSeat',
   'CamRampTop','CamRampBottom','CamCockpit','PilotSeat','ThrustL','ThrustR',
   'Light_Cabin','Light_Cockpit','Light_Ramp','Light_Landing',
   'EngineGlowL','EngineGlowR','NavLightL','NavLightR','Beacon']) node(name)
@@ -112,6 +113,16 @@ ship.updateMatrixWorld(true)
 const anchor = name => node(name).getWorldPosition(vec())
 assert(anchor('CamSeat').distanceTo(vec(-1.1,1.92,1.46)) < .001)
 assert(anchor('PilotSeat').distanceTo(vec(-.62,1.18,-3.55)) < .001)
+const pilots = pilot.scene.clone(true)
+node('PilotSeat').add(pilots)
+ship.updateMatrixWorld(true)
+const pilotBox = new THREE.Box3().setFromObject(pilots,true)
+assert(pilotBox.min.y > .72 && pilotBox.max.y < 2.15 && pilotBox.max.x < -.25, 'pilot must sit wholly over the deck and in the left seat')
+for (const [side,sign] of [['L',-1],['R',1]]) {
+  const wrist = pilots.getObjectByName('Wrist'+side).getWorldPosition(vec())
+  assert(wrist.distanceTo(vec(-.62+sign*.20,1.613,-4.16)) < .075, 'pilot must reach both yoke grips')
+}
+pilots.removeFromParent()
 const anchorPositions = new Map(['CamSeat','CamRampTop','CamRampBottom'].map(n => [n, anchor(n)]))
 const resolve = name => anchorPositions.get(name) ?? null
 
@@ -154,15 +165,29 @@ if (layoutOnly) {
   process.exit(0)
 }
 
+// Pad GLBs merge structures with the deck. Test the actual above-deck surfaces,
+// excluding painted marks and recessed lights that are part of the walking surface.
 const supports = []
 for (const [model, at, yaw] of [[station,vec(0,40,0),0],[pad,LPAD,Math.PI]]) {
   model.scene.position.copy(at)
   model.scene.rotation.y = yaw
   model.scene.updateMatrixWorld(true)
   model.scene.traverse(o => {
-    if (!o.isMesh || /^(Pad|Deck|Gangway|Walkway)/.test(o.name) && !/Frame|Light|Post/.test(o.name)) return
-    const box = new THREE.Box3().setFromObject(o)
-    supports.push({ name: o.name, box })
+    if (!o.isMesh) return
+    const a = vec(), b = vec(), c = vec()
+    const vertices = []
+    const { index } = o.geometry
+    const position = o.geometry.getAttribute('position')
+    const get = (i,v) => v.fromBufferAttribute(position,index ? index.getX(i) : i).applyMatrix4(o.matrixWorld)
+    for (let i=0; i<(index?.count ?? position.count); i+=3) {
+      get(i,a); get(i+1,b); get(i+2,c)
+      if (Math.max(a.y,b.y,c.y) > at.y+.075) vertices.push(...a.toArray(),...b.toArray(),...c.toArray())
+    }
+    if (!vertices.length) return
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3))
+    geometry.computeBoundingBox()
+    supports.push({ name:o.name, box:geometry.boundingBox, bvh:new MeshBVH(geometry) })
   })
 }
 
@@ -175,6 +200,7 @@ const hullMeshes = []
 ship.traverse(o => {
   if (o.isMesh && !o.name.startsWith('Flame')) {
     o.geometry.computeBoundingBox()
+    o.geometry.boundsTree ??= new MeshBVH(o.geometry, { indirect: true })
     hullMeshes.push(o)
   }
 })
@@ -184,13 +210,59 @@ assert(ramp.position.distanceTo(vec(0,.72,5.96)) < .001)
 assert(gear.position.distanceTo(vec(0,.52,0)) < .001)
 const samplerState = newCineSample()
 const ray = new THREE.Raycaster()
-const rampMixer = new THREE.AnimationMixer(ship)
-const rampOpen = rampMixer.clipAction(shuttle.animations.find(a => a.name === 'RampOpen'))
-const gearDown = rampMixer.clipAction(shuttle.animations.find(a => a.name === 'GearDown'))
-for (const action of [rampOpen, gearDown]) {
-  action.setLoop(THREE.LoopOnce, 1)
+const mixer = new THREE.AnimationMixer(ship)
+function control(name) {
+  const clip = shuttle.animations.find(a => a.name === name)
+  const action = mixer.clipAction(clip).setLoop(THREE.LoopOnce, 1)
   action.clampWhenFinished = true
+  return action
+}
+const rampOpen = control('RampOpen')
+const gearDown = control('GearDown')
+const wingActions = { deploy: control('WingsDeploy'), fold: control('WingsFold') }
+for (const action of [rampOpen,gearDown]) action.play().paused = true
+const pilotsAt = ['L','R'].map(side => node('WingPivot'+side))
+for (const [i,side] of ['L','R'].entries()) {
+  const sign = i === 0 ? -1 : 1
+  assert(pilotsAt[i].parent === node('Wings'))
+  assert(pilotsAt[i].position.distanceTo(vec(sign*3.17,1.94,3.97)) < .001)
+  assert(node('NavLight'+side).parent === pilotsAt[i])
+  for (let j=0; j<2; j++) {
+    node('HydraulicBarrel'+side+j)
+    node('HydraulicRod'+side+j)
+  }
+}
+
+function checkWingPose(degrees) {
+  const rad = degrees*Math.PI/180
+  for (const [i,side] of ['L','R'].entries()) {
+    const sign = i === 0 ? -1 : 1
+    assert(pilotsAt[i].quaternion.angleTo(new THREE.Quaternion().setFromAxisAngle(vec(0,0,1),rad*sign)) < .001)
+    for (const [j,y] of [-3.26,-4.95].entries()) {
+      const pivot = pilotsAt[i]
+      const pin = pivot.localToWorld(vec(sign*(4.15-3.17),2.10-1.94,-y-3.97))
+      assert(pin.distanceTo(anchor('HydraulicRod'+side+j)) < .004, 'hydraulic rod lost its hinge pin')
+    }
+  }
+}
+checkWingPose(78)
+const folded = new THREE.Box3().setFromObject(node('Wings'),true)
+for (const [name,action] of Object.entries(wingActions)) {
+  assert(Math.abs(action.getClip().duration-67/24) < .001)
   action.play().paused = true
+  for (const [fraction,angle] of name === 'deploy' ? [[0,78],[55/67,-1.8],[1,0]] : [[0,0],[55/67,79.8],[1,78]]) {
+    action.time = action.getClip().duration*fraction
+    mixer.update(0)
+    ship.updateMatrixWorld(true)
+    checkWingPose(angle)
+    if (angle === 0) {
+      const deployed = new THREE.Box3().setFromObject(node('Wings'),true)
+      const metreSpan = deployed.max.x-deployed.min.x
+      assert(metreSpan > 17.7 && metreSpan < 18.1)
+      console.log('Wing envelope', metreSpan.toFixed(2), 'm deployed,', (folded.max.x-folded.min.x).toFixed(2), 'm folded')
+    }
+  }
+  action.stop()
 }
 
 function actuator(cine, type, time, duration, positive) {
@@ -230,9 +302,16 @@ for (const name of ['flight_in','flight_out']) {
     assert(eye.distanceTo(vec(0,50.15,10.2).sub(OPEN_OFFSET)) < .001)
   }
 
+  const wingCues = cine.events.filter(e => e.type === 'wings')
+  assert.deepEqual(wingCues.map(e => e.value), inFlight ? ['deploy','fold'] : ['deploy','fold','deploy'])
+  const firstLift = cine.events.find(e => e.name === 'shuttle-takeoff')
+  const touchdown = cine.events.find(e => e.name === 'shuttle-land')
+  assert(wingCues[0].t > firstLift.t && wingCues[1].t + wingActions.fold.getClip().duration < touchdown.t)
+  let wingAction = null
+  let nextWing = 0
   let cityClearance = Infinity, trafficClearance = Infinity, trafficHullGap = Infinity
   let billboardClearance = Infinity, supportClearance = Infinity, highest = -Infinity
-  let cloudSeconds = 0, lowestPadOffset = Infinity
+  let cloudSeconds = 0, lowestPadOffset = Infinity, padDebug
   const obstructions = new Set()
   const buildingHits = new Map()
   for (let f=0; f<=Math.round(cine.duration*120); f++) {
@@ -244,16 +323,25 @@ for (const name of ['flight_in','flight_out']) {
     ship.quaternion.copy(shipQuat)
     rampOpen.time = actuator(cine,'ramp',t,1.3,'open') * rampOpen.getClip().duration
     gearDown.time = actuator(cine,'gear',t,1.0,'down') * gearDown.getClip().duration
-    rampMixer.update(0)
+    if (nextWing < wingCues.length && t >= wingCues[nextWing].t) {
+      wingAction?.stop()
+      wingAction = wingActions[wingCues[nextWing++].value]
+      wingAction.reset().play().paused = true
+    }
+    if (wingAction) wingAction.time = Math.min(wingAction.getClip().duration, t-wingCues[nextWing-1].t)
+    mixer.update(0)
     ship.updateMatrixWorld(true)
     const envelope = new THREE.Box3()
+    let lowMesh
     for (const o of hullMeshes) {
-      temporary.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)
+      temporary.setFromObject(o,true)
+      if (temporary.min.y < envelope.min.y) lowMesh = o.name
       envelope.union(temporary)
-      for (const { name: obstacle, box } of supports) {
-        const distance = gap(temporary,box)
-        supportClearance = Math.min(supportClearance, distance)
-        if (distance === 0) obstructions.add(`${obstacle} / ${o.name} near t=${Math.round(t*2)/2}`)
+      for (const { name: obstacle, box, bvh } of supports) {
+        if (gap(temporary,box) > supportClearance) continue
+        const hit = bvh.closestPointToGeometry(o.geometry,o.matrixWorld,{}, {},0,supportClearance)
+        if (hit && hit.distance < supportClearance) supportClearance = hit.distance
+        if (hit?.distance < .001) obstructions.add(`${obstacle} / ${o.name} near t=${Math.round(t*2)/2}`)
       }
     }
     for (const box of cityBoxes) {
@@ -275,8 +363,9 @@ for (const name of ['flight_in','flight_out']) {
         Math.max(0,envelope.min.y-(lane.y+.85),lane.y-.45-envelope.max.y)))
     }
     for (const padPos of [STPAD,LPAD]) {
-      if (Math.hypot(shipPos.x-padPos.x,shipPos.z-padPos.z) < 9) {
-        lowestPadOffset = Math.min(lowestPadOffset,envelope.min.y-padPos.y)
+      if (Math.hypot(shipPos.x-padPos.x,shipPos.z-padPos.z) < 9 && envelope.min.y-padPos.y < lowestPadOffset) {
+        lowestPadOffset = envelope.min.y-padPos.y
+        padDebug = [t,lowMesh,shipPos.toArray()]
       }
     }
     if (inFlight && [5.5,7,9.5,11,16.5,17].includes(t)) {
@@ -293,7 +382,9 @@ for (const name of ['flight_in','flight_out']) {
     city: +cityClearance.toFixed(2), trafficAxis: +trafficClearance.toFixed(2), trafficHull: +trafficHullGap.toFixed(2),
     billboard: +billboardClearance.toFixed(2), padStructures: +supportClearance.toFixed(2), deck: +lowestPadOffset.toFixed(3),
   })
-  if (obstructions.size) console.log('  pad fixture broad-phase pairs:', [...obstructions].join(', '))
+  wingAction?.stop()
+  if (lowestPadOffset < -.005) console.log('  deck closest', padDebug)
+  if (obstructions.size) console.log('  pad fixture mesh contacts:', [...obstructions].slice(0,10).join(', '))
   if (buildingHits.size) console.log('  first overlap per city box (t, ship, min, max):', [...buildingHits.values()])
   if (cityClearance <= 0 || trafficClearance < 14 || billboardClearance < 14 || trafficHullGap <= 0 ||
       supportClearance <= 0 || lowestPadOffset < -.005)

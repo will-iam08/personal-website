@@ -13,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE.parent / "blender"))
 from bl_common import COLLS, MATS, coll, empty, import_static_glb, interp, mat, reset
+from shuttle_takes import import_takes, schedule_take
 
 FPS = 24
 DURATION = 22
@@ -53,6 +54,10 @@ INBOUND = [
     (17.88, (62,60.75,-272.8), (-180,-1.3,0)),
     (18.25, (62,60.32,-271.55), (-180,0,0)),
     (18.54, LAB, (-180,0,0)),
+    (18.72, (62,60.05,-271.3), (-180,0,0)),
+    (18.92, (62,60.003,-271.3), (-180,0,0)),
+    (18.98, LAB, (-180,0,0)),
+    (19.04, LAB, (-180,0,0)),
     (DURATION, LAB, (-180,0,0))
 ]
 
@@ -75,7 +80,7 @@ def to_three(v):
 def returning():
     span = 18.54 - 3.12
     path = [(0, LAB, (180,0,0))]
-    for t, p, angles in reversed(INBOUND[1:-1]):
+    for t, p, angles in reversed([row for row in INBOUND[1:] if row[0] <= 18.54]):
         time = 2.55 + (18.54-t)/span*(18.3-2.55)
         yaw, pitch, roll = angles
         if t >= 15.15:
@@ -90,7 +95,11 @@ def returning():
         else:
             yaw, pitch, roll = yaw + 180, -pitch, -roll
         path.append((round(time*FPS)/FPS, p, (yaw,pitch,roll)))
-    path.extend([(21.42, STATION, (0,0,0)),
+    path.extend([(18.49, (0,40.05,-20.5), (0,0,0)),
+                 (18.71, (0,40.003,-20.5), (0,0,0)),
+                 (18.75, STATION, (0,0,0)),
+                 (18.79, STATION, (0,0,0)),
+                 (21.42, STATION, (0,0,0)),
                  (21.75, (0,40.27,-20.56), (0,.15,0)),
                  (DURATION, (0,41.65,-21.08), (-1,1,0))])
     return path
@@ -118,7 +127,7 @@ def camera_keys(inbound):
             (13.62,(0,2.34,1.64),(.11,2.43,-7.31),60),
             (14.29,(.04,2.38,-1.35),(.37,2.36,-9.54),60),
             (15.2,(.24,2.43,-3.60),(.89,2.62,-22),63),
-            (16.2,(.25,2.45,-3.83),(.90,1.70,-21),66),
+            (16.2,(.25,2.45,-3.83),(.90,2.15,-21),66),
             (17.15,(.38,2.62,-4.42),(3.73,-1.36,-12.74),66),
             (17.76,(.20,2.42,-3.76),(.65,1.16,-17),61),
             (18.12,(.15,2.39,-2.73),(2.45,2.16,-.5),63),
@@ -168,18 +177,18 @@ def events(inbound):
         cue(lift,"sfx",name="scene:flight"),
         cue(lift+.48,"caption",speaker="PILOT // W.LI-01",en="Hold tight, we'll be there soon.",
             zh="坐稳了，我们马上就到。",kind="comms",hold=3.5),
-        cue(lift+1.0,"gear",value="up"), cue(lift+1.15,"pilot",clip="TurnBack"),
+        cue(lift+.8,"wings",value="deploy"), cue(lift+1.0,"gear",value="up"), cue(lift+1.15,"pilot",clip="TurnBack"),
         cue(lift+2.25,"pilot",clip="ThrottlePush"),
-        cue(8.45 if inbound else 7.1,"light",cabin=.28),
+        cue(8.45 if inbound else 7.1,"light",cabin=.25),
         cue(13.1 if inbound else 12.1,"light",cabin=.78),
-        cue(land-2.07,"gear",value="down"),
+        cue(land-2.875,"wings",value="fold"), cue(land-2.07,"gear",value="down"),
         cue(land-.10,"shake",amp=.78,dur=.52), cue(land,"sfx",name="shuttle-land"),
         cue(land+.01,"sfx",name="scene:lab" if inbound else "scene:station"),
         cue(open_at,"ramp",value="open"), cue(open_at,"sfx",name="ramp-open"),
     ]
     if not inbound:
         beats.extend((cue(20.21,"ramp",value="close"), cue(20.21,"sfx",name="ramp-close"),
-                      cue(21.45,"sfx",name="shuttle-takeoff")))
+                      cue(21.45,"sfx",name="shuttle-takeoff"), cue(21.92,"wings",value="deploy")))
     return sorted(beats, key=lambda beat: beat["t"])
 
 
@@ -296,8 +305,10 @@ def author(scene_name):
     scene.name, scene.frame_start, scene.frame_end = scene_name, 1, DURATION*FPS+1
     scene["events_json"] = json.dumps(events(inbound), ensure_ascii=False)
     scene["flight_space"] = "opening"
-    shuttle = import_model("Shuttle")
-    pilot = import_model("Pilot")
+    shuttle_takes = import_takes(ROOT / "public/models/shuttle.glb")
+    shuttle = bpy.data.objects["Shuttle"]
+    pilot_takes = import_takes(ROOT / "public/models/pilot.glb")
+    pilot = bpy.data.objects["Pilot"]
     pilot.parent = bpy.data.objects["PilotSeat"]
     pilot.location = (0,0,0)
     bpy.context.view_layer.update()
@@ -331,35 +342,37 @@ def author(scene_name):
             target = inverse @ (Vector((0,42,-18)) - Vector(pos))
             if t > rows[-1][0]:
                 rows.append((t, off, target, 60))
+    # Anticipate the exterior roll from the passenger's shoulder before the main bank.
+    rows = [(t-.25 if 4.1 <= t <= 15.5 else t, off, target, fov) for t,off,target,fov in rows]
+    # A short throttle breath, then hold the cinematic's wider window view.
+    throttle = (3.25 if inbound else 2.65) + 2.25
+    rows = [(t,off,target,max(fov, 56+10*max(0,1-abs(t-throttle-.18)/1.1)))
+            for t,off,target,fov in rows]
     key_camera(eye, look, rows, original_seat)
     track = eye.constraints.new("TRACK_TO")
     track.target, track.track_axis, track.up_axis = look, "TRACK_NEGATIVE_Z", "UP_Y"
     track.use_target_z = True
 
     for index, cue in enumerate(events(inbound)):
-        name = cue.get("name") or cue.get("clip") or cue.get("value") or cue["type"]
+        name = cue.get("name") or cue.get("clip") or " ".join(filter(None,(cue["type"], cue.get("value"))))
         mark(scene, f"{index+1:02d} {name}", cue["t"])
     for name, time in (("Cabin / arrival",0), ("Cloud tops",9.42 if inbound else 8.0), ("Threshold",17.1)):
         mark(scene, name, time)
 
-    ramp, gear = bpy.data.objects["Ramp"], bpy.data.objects["Gear"]
-    ramp.rotation_mode = "XYZ"
-    ramp.rotation_euler.x = math.radians(104)
-    gear.scale = (1,1,1)
-    ramp.keyframe_insert("rotation_euler", frame=1)
-    gear.keyframe_insert("scale", frame=1)
+    turn = next(cue["t"] for cue in events(inbound) if cue.get("clip") == "TurnToCabin")
+    schedule_take(pilot_takes,"Idle",1,round(turn*FPS),hold=False)
+    takes = {
+        ("wings","deploy"): ("WingsDeploy",None), ("wings","fold"): ("WingsFold",None),
+        ("ramp","open"): ("RampOpen",31), ("ramp","close"): ("RampClose",31),
+        ("gear","down"): ("GearDown",FPS), ("gear","up"): ("GearUp",FPS),
+    }
     for cue in events(inbound):
         f = round(cue["t"]*FPS)+1
-        if cue["type"] == "ramp":
-            ramp.keyframe_insert("rotation_euler", frame=f)
-            ramp.rotation_euler.x = math.radians(104 if cue["value"]=="open" else 0)
-            ramp.keyframe_insert("rotation_euler", frame=f+31)
-        elif cue["type"] == "gear":
-            gear.keyframe_insert("scale", frame=f)
-            gear.scale.z = 1 if cue["value"]=="down" else .03
-            gear.keyframe_insert("scale", frame=f+FPS)
-    for obj in (ramp, gear):
-        interp(obj.animation_data.action)
+        item = takes.get((cue["type"],cue.get("value")))
+        if item:
+            schedule_take(shuttle_takes,item[0],f,item[1])
+        elif cue["type"] == "pilot":
+            schedule_take(pilot_takes,cue["clip"],f)
 
     bpy.context.scene.frame_set(1)
     bpy.ops.object.select_all(action="DESELECT")

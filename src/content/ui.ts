@@ -75,8 +75,8 @@ export const uiStrings: UIStrings = {
     zh: '简历档案柜',
   },
   'station.signWall': {
-    en: 'Signal Wall',
-    zh: '信号留言墙',
+    en: 'Sign Wall',
+    zh: '访客留言墙',
   },
   'station.contactDesk': {
     en: 'Comms Terminal',
@@ -95,8 +95,8 @@ export const uiStrings: UIStrings = {
     zh: '封锁通道',
   },
   'guestbook.title': {
-    en: 'LEAVE A SIGNAL',
-    zh: '发送访客信号',
+    en: 'SIGN THE WALL',
+    zh: '留下访客签名',
   },
   'guestbook.name': {
     en: 'Callsign / Name (max 24 chars)',

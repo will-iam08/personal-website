@@ -22,8 +22,8 @@ export const stationSigns: Record<
     zh: ['简历档案柜', 'PDF 与外链', '[E] 查看'],
   },
   'sign-wall': {
-    en: ['SIGNAL WALL', 'Visitor Log', '[E] TRANSMIT'],
-    zh: ['信号留言墙', '访客信号板', '[E] 发送'],
+    en: ['SIGN WALL', 'Visitor Log', '[E] SIGN'],
+    zh: ['访客留言墙', '访客签名板', '[E] 留言'],
   },
   'contact-desk': {
     en: ['COMMS TERMINAL', 'Direct Uplink', '[E] MESSAGE'],
