@@ -45,8 +45,7 @@ await page.addInitScript(() => {
 })
 
 const shot = async (name) => { await page.screenshot({ path: path.join(OUT, name) }); log('shot', name) }
-const store = () => page.evaluate(async () => (await import('/src/state/store.ts')).useAppStore.getState())
-const S = async (expr) => page.evaluate(`(async () => { const s = (await import('/src/state/store.ts')).useAppStore.getState(); return ${expr} })()`)
+const S = async (expr) => page.evaluate(`(() => { const s = window.__store.getState(); return ${expr} })()`)
 const fps = async (label, ms = 3000) => {
   const r = await page.evaluate(async (ms) => {
     const info = window.__renderer?.info
@@ -94,12 +93,14 @@ log('caption', JSON.stringify(await S('s.caption')))
 await at(7.5); await shot('04-wings-deployed.png')
 await fps('flight', 3000)
 await at(14); await shot('05-flight-late.png')
-await at(20.5); await shot('06-walkoff.png')
+await at(18.2); await shot('05b-landing.png')
+await at(20.3); await shot('06-walkoff.png')
 await waitFor(async () => (await S('s.screen')) === 'play', 40000, 'play')
 log('screen play', JSON.stringify(await page.evaluate(() => window.__pose?.current)))
 await sleep(1500)
 await shot('07-after-walkoff.png')
 
+log('lab.glb in use', await page.evaluate(() => !!window.__lab), 'L2 glb', await page.evaluate(() => !!window.__l2?.glb))
 // L1: walk in via teleport to lab stations
 await teleport('skills'); await sleep(2500)
 await shot('08-lab-hall.png')
@@ -150,12 +151,14 @@ await page.evaluate(() => window.dispatchEvent(new CustomEvent('pw:world-elevato
 await page.click('[data-floor-btn="main"]').catch((e) => log('L1 click fail', e.message))
 await waitFor(async () => !(await page.evaluate(() => window.__ride?.current)), 15000, 'ride end L1')
 await sleep(1500); await shot('20-back-l1.png')
-await teleport('exit')
+await teleport('exit'); await sleep(2000)
+await shot('20b-exit-rooftop.png')
+await page.click('text=/back to station/i')
 await waitFor(async () => (await S('s.screen')) === 'leaving', 15000, 'leaving')
 const tl = Date.now()
 const atl = async (t) => { const w = tl + t * 1000 - Date.now(); if (w > 0) await sleep(w) }
 await atl(8); await shot('21-return-flight.png')
-await atl(19.5); await shot('22-return-walkoff.png')
+await atl(19.6); await shot('22-return-walkoff.png')
 await waitFor(async () => (await S('s.screen')) === 'title', 40000, 'title again')
 await sleep(1500); await shot('23-back-at-station.png')
 

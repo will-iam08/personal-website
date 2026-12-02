@@ -152,3 +152,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
 
 /** True when the 3D world should freeze input and release pointer lock. */
 export const selectPaused = (s: AppState) => s.bookOpen || s.modal !== null || s.screen !== 'play'
+
+// dev-only: lets tests/v5-flow.mjs and tests/v5-mobile.mjs read and drive the store
+if (import.meta.env.DEV && typeof window !== 'undefined') (window as unknown as Record<string, unknown>).__store = useAppStore
