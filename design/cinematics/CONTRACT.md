@@ -26,11 +26,33 @@ Real hollow interior, ≈ 14 m long, deck ≈ 0.7 m above ground, cabin headroom
 Materials are named by role (`hull_paint`, `glass_canopy`, `glass_window`, `seat_fabric`, `light_*`, `screen_*`, `engine_glow` …). Glass must be
 alpha-blended (not `alphaMode: OPAQUE`). Emission via `KHR_materials_emissive_strength` is fine.
 
-Clips (names are exact, all start closed/retracted/rest and end open/down/active):
+Clips (names are exact; paired Open/Close and Down/Up takes reverse their endpoints):
 `RampOpen`, `RampClose`, `GearDown`, `GearUp`, `Hover` (loop, on `Shuttle`), `EngineGlow` (loop), `NavBlink` (loop).
 Code scrubs `RampOpen`/`GearDown` by time and plays `Hover`/`EngineGlow`/`NavBlink` looped.
 
 Budget: shuttle.glb + pilot.glb ≤ ~600 KB combined; no Draco/meshopt unless Opus confirms the decoder is wired.
+
+### Seated flight and continuous rear walk (MSI follow-up, 2026-12-02)
+
+All anchors below are **eye positions**, in shuttle-root metres after glTF export. Use `inverse(Shuttle.matrixWorld) * node.matrixWorld`, including any intermediate `Anchors` group. Do not read `node.position` alone, add 1.65 m, or add the seat transform twice. Blender `(x,y,z)` becomes Three.js `(x,z,-y)`; +Y is up, -Z is nose/city view, +Z is rear travel. Anchor rotations are identity; **explicit camera look points in the JSON own gaze**. Position anchors are fixed children of `Anchors`, never children of the moving ramp. Extract/verify the rear path with `RampOpen` scrubbed to its complete endpoint, gear down, shuttle root identity. They remain fixed when the ramp closes.
+
+| Exact node | Root-relative eye `[x,y,z]` | Travel role |
+| --- | --- | --- |
+| `CamCopilot` | `[0.62,1.92,-3.55]` | Seated beside pilot, 1.20 m above deck; look toward city through canopy, gaze pitch +0.12 rad |
+| `ExitSeatRise` | `[0.62,2.37,-3.55]` | Rise vertically in front of headrest before moving backward |
+| `ExitStand` | `[0.62,2.37,-2.65]` | Standing behind copilot backrest |
+| `ExitCockpitDoor` | `[0,2.37,-2.3]` | Central bulkhead opening; avoid the pedestal and side seats |
+| `ExitAisle` | `[0,2.37,1]` | Centre aisle, before rear door |
+| `ExitRearDoor` | `[0,2.37,5.7]` | Exact alias of preserved `CamRampTop` |
+| `ExitRampHinge` | `[0,2.457,6.03]` | Eye 1.65 m above upper walking face of open ramp |
+| `ExitRampTip` | `[0,1.833,8.46]` | Follow sloped walking face to its outer tip |
+| `ExitRampFoot` | `[0,1.68,8.5]` | Exact alias of preserved `CamRampBottom`; outer step, 3 cm above deck eye |
+
+Travel order out is `CamCopilot → ExitSeatRise → ExitStand → ExitCockpitDoor → ExitAisle → ExitRearDoor → ExitRampHinge → ExitRampTip → ExitRampFoot → ground`. Boarding reverses this route; inbound already starts at the rear sill. Legacy `CamSeat` remains `[-1.1,1.92,1.46]`, and `CamCockpit`, `CamStand`, `CoPilotSeat` and all previous node names remain available. No passenger body or hands are included in this asset; the separately owned `pilot.glb` is unchanged.
+
+The accepted geometry is retained. `CamCopilot` is 0.17048 m forward of the headrest's front edge (minimum required 0.15 m). A horizontal central gaze intersects an opaque instrument hood; the authored +0.12-radian gaze clears it and all opaque geometry through the canopy. `measure_shuttle.py` regenerates [cockpit_measurements.json](cockpit_measurements.json): `PilotSeat` mount `[-0.62,1.18,-3.55]`, identity rotation and scale; seat pan centre `[-0.62,1.12,-3.57]`, top y=1.185; authored backrest local-X angle -0.12 rad (-6.87549°, top tilted toward nose); pilot eye target `[-0.62,1.92,-3.55]`; grip centres `[-0.82,1.625,-4.186]` and `[-0.42,1.625,-4.186]`, long axes +Y.
+
+`RampOpen` and `RampClose` now each last **1.30 s**, and remain complete one-shots with their hydraulic tracks. At 24 fps, Blender's native forced sampler exports whole frames; `optimize_acceptance.cjs` retimes both complete ramp takes to exactly 1.30 s. Runtime scrubs with linear elapsed progress and retains the authored easing; do not ease the progress a second time. Open angle is +104° about glTF local X, closed is 0°. The tip has a small physical step to the pad; `ExitRampTip → ExitRampFoot → ground` explicitly follows that step continuously. Close no longer swings beyond the closed hull plane. Gear remains 1.00 s.
 
 ## 2. `public/models/pilot.glb` (seated pilot, optional until it lands)
 
@@ -46,8 +68,18 @@ Keep nodes `LegL LegR ArmL ArmR Head Torso` and clips `Idle Walk Talk Wave Shrug
 
 `flight_in` = station → lab, starting the instant the camera stands at `CamRampTop` with the shuttle on the station pad (`STPAD`) and the ramp open.
 It ends when the camera stands on the lab rooftop spawn (see `end.spawn`) and the shuttle sits on the lab pad (`LPAD`, yaw 180°).
-`flight_out` = lab → station, starting with the camera at the foot of the open ramp on the lab pad, ending at the station pad with the ramp closing and the shuttle leaving.
+`flight_out` = lab → station, starting with the camera at the foot of the open ramp on the lab pad, ending with a stationary first-person eye on the station gangway watching the shuttle depart.
 If a file is absent the code uses the built-in placeholder in `src/world/opening/placeholder_flight_*.json` (same schema).
+
+### Current route timing and phase ownership
+
+The JSON owns boarding, seated flight, stand-up, turn and the complete rear walk on **both** routes. `flight_in` is 52.00 s; `flight_out` is 54.00 s. Preserve frame zero (`CamRampTop` inbound, `CamRampBottom` outbound). Boarding reaches `CamCopilot` at 8.79167 s inbound / 11.00 s outbound; the longer timing preserves walking speed through the actual geometry. RampClose is 11.29167 s; initial lift SFX is 13.50 s inbound / 12.91667 s outbound. Touchdown is 28.79167 / 28.54167 s; RampOpen begins only afterward at 29.04167 / 28.79167 s and finishes 1.30 s later. Hold the seated eye until 31.25 s. Rise vertically, move behind the backrest, and turn aft through the central door over more than 0.8 s. The shuttle holds its dock yaw throughout the stand and walk.
+
+Both routes reach `ExitSeatRise` at 32.04167 s, `ExitStand` at 32.83333 s, central door at 33.66667 s, aisle at 36.33333 s, rear sill at 40.00 s, ramp hinge at 40.33333 s, tip at 42.50 s, legacy foot at 42.79167 s, and the flat deck eye at 43.08333 s. The extra rise marker avoids crossing the headrest. Walking/boarding positions use dense continuous samples; every keyframe supplies a look target. Maximum ship yaw is enforced at 45°/s; dock turns finish while at least 3 m above the applicable deck. Canonical dock poses are inbound `LAB=(62,60,-271.3)`, yaw -180°, nose +Z, and outbound `STATION=(0,40,-20.5)`, yaw 0°, nose -Z. No root yaw changes occur during exit.
+
+Inbound finishes at `ROOFTOP=(62,61.65,-290.6)`, with look `(62,63.253422,-310.6)` (player yaw 0, pitch +0.08 rad); root stays parked. Outbound walks to opening-space eye **`(0,41.65,-10)`**, exactly 1.65 m over the station gangway floor y=40. It stops there at 44.50 s, turns smoothly to face the shuttle by 46.00 s, and changes from ship camera space to **world** camera space at 46.00001 s. The immediately preceding ship key and first world key have identical world eye and look `(0,41.65,-30)`, so the space switch causes no cut. World camera values are in the same **opening coordinates as `shuttle.pos`**, before `OPEN_OFFSET`; they include eye height already. The world eye stays fixed, while look tracks the departure. Ramp closes at 45 s, lift starts at 47 s; final ship pose is `(-3,65,-52)`, yaw 0°, still climbing and about 48.2 m from the observer. Wings finish deploying before the end. Final `end.spawn=(0,41.65,-10)` and `end.look=(-3,66.65,-52)` match the actual last world camera sample.
+
+Src must keep the departing shuttle visible throughout the authored track and only blend from this final pose to STCAM afterward (agreed ~1.8 s). The former elevated `STATION_EYE=(-14,45,-39)` slide is removed; it could not be a floor walk. Stop/reset Hover and any CabinShake translation when grounded so they do not lift the ramp away from the deck. Apply `OPEN_OFFSET` exactly once, based on each key's `camera.space`; never transform a world camera by the shuttle again. Opus owns all src phase, quaternion-interpolation and handoff code. Rerun `verify_flights.mjs` after its interpolation changes; the verifier imports the actual runtime sampler, measures 120 Hz yaw and 100 ms-window yaw acceleration, checks ship/world boundary poses, canopy sightline, eye/surface clearance, ramp handoff and final end poses. The raw 120 Hz acceleration diagnostic can spike under the older piecewise-slerp sampler; the smooth runtime quaternion interpolation must be checked again after integration.
 
 ```jsonc
 {

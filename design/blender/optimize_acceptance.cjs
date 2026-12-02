@@ -26,6 +26,18 @@ function metrics(file) {
 async function optimize(input, output) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
   const doc = await io.read(input), root = doc.getRoot();
+  if (path.basename(input)==='shuttle.glb') {
+    // Blender's 24fps forced sampler uses whole frames. Preserve every ramp
+    // pose and retime both complete takes to the agreed runtime 1.30 seconds.
+    for (const animation of root.listAnimations()) {
+      if (!['RampOpen','RampClose'].includes(animation.getName())) continue;
+      const duration=Math.max(...animation.listSamplers().map(s=>s.getInput().getMax([])[0]));
+      for (const sampler of animation.listSamplers()) {
+        const input=sampler.getInput();
+        sampler.setInput(input.clone().setArray(Float32Array.from(input.getArray(),t=>t*1.3/duration)));
+      }
+    }
+  }
   const animated = new Set(root.listAnimations().flatMap(a=>a.listChannels().map(c=>c.getTargetNode())));
   const protectedMesh = n => animated.has(n) || ['Ceiling raft', 'PressureShell light_inset_sand'].includes(n.getName()) || /^(Screen_|COL_|Btn_|Light_|Glass_|EngineGlow|NavLight|Beacon)/.test(n.getName());
   // These materials can be changed independently by runtime code.

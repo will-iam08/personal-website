@@ -1,0 +1,11 @@
+{
+  "shuttle": {
+    "bytes": 500264,
+    "errors": 0,
+    "warnings": 0,
+    "infos": 31,
+    "messages": []
+  },
+  "pilotUnchangedFromBase": true,
+  "combinedCrewBytes": 596012
+}

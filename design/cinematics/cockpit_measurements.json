@@ -1,0 +1,110 @@
+{
+  "PilotSeat": [
+    -0.62,
+    1.18,
+    -3.55
+  ],
+  "CoPilotSeat": [
+    0.62,
+    1.18,
+    -3.55
+  ],
+  "CamCopilot": [
+    0.62,
+    1.92,
+    -3.55
+  ],
+  "ExitSeatRise": [
+    0.62,
+    2.37,
+    -3.55
+  ],
+  "ExitStand": [
+    0.62,
+    2.37,
+    -2.65
+  ],
+  "ExitCockpitDoor": [
+    0.0,
+    2.37,
+    -2.3
+  ],
+  "ExitAisle": [
+    0.0,
+    2.37,
+    1.0
+  ],
+  "ExitRearDoor": [
+    0.0,
+    2.37,
+    5.7
+  ],
+  "ExitRampHinge": [
+    0.0,
+    2.457,
+    6.03
+  ],
+  "ExitRampTip": [
+    0.0,
+    1.833,
+    8.46
+  ],
+  "ExitRampFoot": [
+    0.0,
+    1.68,
+    8.5
+  ],
+  "copilotHeadrestBounds": [
+    [
+      0.3325,
+      1.89413,
+      -3.37952
+    ],
+    [
+      0.9075,
+      2.10587,
+      -3.14992
+    ]
+  ],
+  "copilotEyeAheadOfHeadrest": 0.17048,
+  "pilotSeatPanCentre": [
+    -0.62,
+    1.12,
+    -3.57
+  ],
+  "pilotSeatPanTop": 1.185,
+  "backrestXRotationDegrees": -6.87549,
+  "backrestTiltTowardNoseDegrees": 6.87549,
+  "pilotTargetEye": [
+    -0.62,
+    1.92,
+    -3.55
+  ],
+  "gripCentres": [
+    [
+      -0.82,
+      1.625,
+      -4.186
+    ],
+    [
+      -0.42,
+      1.625,
+      -4.186
+    ]
+  ],
+  "gripAxis": [
+    0,
+    1,
+    0
+  ],
+  "pilotMountRotationXYZ": [
+    0,
+    0,
+    0
+  ],
+  "pilotMountScale": [
+    1,
+    1,
+    1
+  ]
+}

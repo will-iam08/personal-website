@@ -786,6 +786,15 @@ ANCH = {
     "PilotSeat": (-0.62, 3.55, DECK + 0.46),
     "CoPilotSeat": (0.62, 3.55, DECK + 0.46),
     "CamSeat": (-1.1, -1.46, DECK + 1.2),
+    "CamCopilot": (0.62, 3.55, DECK + 1.2),
+    "ExitSeatRise": (0.62, 3.55, DECK + 1.65),
+    "ExitStand": (0.62, 2.65, DECK + 1.65),
+    "ExitCockpitDoor": (0, 2.3, DECK + 1.65),
+    "ExitAisle": (0, -1.0, DECK + 1.65),
+    "ExitRearDoor": (0, -5.70, DECK + 1.65),
+    "ExitRampHinge": (0, -6.03, DECK + .087 + 1.65),
+    "ExitRampTip": (0, -8.46, .183 + 1.65),
+    "ExitRampFoot": (0, -8.50, 1.68),
     "CamCockpit": (0.0, 3.70, DECK + 1.65),
     "CamStand": (0.0, -1.0, DECK + 1.65),
     "CamRampTop": (0, -5.70, DECK + 1.65),
@@ -850,15 +859,19 @@ ramp.rotation_mode = "XYZ"
 OPEN = math.radians(104)
 ramp_angles = {
     "RampOpen": [(1,0),(5,0),(9,.16),(21,1.21),(30,OPEN-.21),(37,OPEN-.03),(43,OPEN)],
-    "RampClose": [(1,OPEN),(20,-.027),(26,.011),(30,0)],
+    "RampClose": [(1,OPEN),(5,OPEN),(15,1.21),(24,.16),(30,0)],
 }
 for name, stops in ramp_angles.items():
+    # Export whole frames; optimize_acceptance retimes these takes to exactly
+    # 1.30s because Blender's forced glTF sampler truncates fractional frames.
+    span = stops[-1][0]-1
+    stops = [(1+(f-1)/span*31,a) for f,a in stops]
     clip(ramp,name,[(f,{("rotation_euler",0):a}) for f,a in stops])
     curve = ramp.animation_data.nla_tracks[name].strips[0].action.fcurves[0]
     for barrel,rod,a,b in ramp_actuators:
         piv = ramp.location.copy()
         barrel_frames, rod_frames = [], []
-        for f in range(1,stops[-1][0]+1):
+        for f in range(1,33):
             pin = piv + Matrix.Rotation(curve.evaluate(f),3,"X") @ (b-piv)
             d = pin-a
             barrel_frames.append((f,{("rotation_quaternion",None):d.to_track_quat("Z","Y")}))

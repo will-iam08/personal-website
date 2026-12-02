@@ -16,16 +16,14 @@ from bl_common import COLLS, MATS, coll, empty, import_static_glb, interp, mat, 
 from shuttle_takes import import_takes, schedule_take
 
 FPS = 24
-DURATION = 22
-OUT_DURATION = 24
+DURATION = 52
+OUT_DURATION = 54
+FLIGHT_DELAY = 10.25
 STATION = (0, 40, -20.5)
 LAB = (62, 60, -271.3)
-SEAT = (-1.1, 1.92, 1.46)
+SEAT = (.62, 1.92, -3.55)
 SILL = (0, 2.37, 5.70)
 FOOT = (0, 1.68, 8.50)
-COCKPIT = (0, 2.37, -3.70)
-# Front three-quarter exterior, far enough back to frame the full deployed span.
-STATION_EYE = Vector((-14, 45, -39))
 ROOFTOP = (62, 61.65, -290.6)
 ROOFTOP_LOOK = (62, 61.65 + 20 * math.tan(.08), -310.6)
 BASIS = Matrix.Rotation(-math.pi / 2, 3, "X")
@@ -60,7 +58,7 @@ INBOUND = [
     (18.92, (62,60.003,-271.3), (-180,0,0)),
     (18.98, LAB, (-180,0,0)),
     (19.04, LAB, (-180,0,0)),
-    (DURATION, LAB, (-180,0,0))
+    (22, LAB, (-180,0,0))
 ]
 
 
@@ -84,87 +82,91 @@ def returning():
     path = [(0, LAB, (180,0,0))]
     for t, p, angles in reversed([row for row in INBOUND[1:] if row[0] <= 18.54]):
         time = 2.55 + (18.54-t)/span*(18.3-2.55)
-        yaw, pitch, roll = angles
+        _, pitch, roll = angles
         if t >= 15.15:
-            yaw, pitch, roll = (180 if t >= 17.17 else 160 if t >= 16.16 else 91, max(0, -pitch), -roll)
+            pitch, roll = max(0, -pitch), -roll
             ascent = {17.88: 61.9, 17.17: 68, 16.68: 74.2, 16.16: 81}
             p = (p[0], ascent.get(t, p[1]), p[2])
-        elif t <= 5.30:
-            yaw, pitch, roll = (yaw + 180 if t >= 4.50 else 100 if t >= 3.86 else 18 if t >= 3.50 else 0,
-                                 -min(5, pitch), -roll)
+        elif t <= 8.29:
+            pitch, roll = -min(5, pitch), -roll
             if t <= 3.50:
                 pitch = 0
         else:
-            yaw, pitch, roll = yaw + 180, -pitch, -roll
-        path.append((round(time*FPS)/FPS, p, (yaw,pitch,roll)))
+            pitch, roll = -pitch, -roll
+        path.append((round(time*FPS)/FPS, p, (0,pitch,roll)))
     path.extend([(18.49, (0,40.05,-20.5), (0,0,0)),
                  (18.71, (0,40.003,-20.5), (0,0,0)),
                  (18.75, STATION, (0,0,0)),
                  (18.79, STATION, (0,0,0)),
-                 (21.42, STATION, (0,0,0)),
-                 (21.75, (0,40.27,-20.56), (0,.15,0)),
-                 (DURATION, (0,41.65,-21.08), (-1,1,0)),
-                 (OUT_DURATION, (0,41.65,-21.08), (-1,1,0))])
+                 (22, STATION, (0,0,0))])
     return path
 
 
 def camera_keys(inbound):
+    # Root-relative eyes, behind the backrest and through the central doorway.
+    boarding = [(0,SILL,0),(1.7,(0,2.37,3.7),0), (4,(0,2.37,1),0),
+                (6.8,(0,2.37,-2.3),0),(7.45,(.62,2.37,-2.65),0),
+                (8.3,(.62,2.37,-3.55),0),(8.8,SEAT,0)]
+    if not inbound:
+        boarding = [(0,FOOT,0),(1.9,(0,2.457,6.03),0)] + [
+            (t+2.2,p,yaw) for t,p,yaw in boarding]
+    rows = boarding + [(11.3,SEAT,0),(29.25,SEAT,0),
+            (30.05,(.62,2.37,-3.55),0),
+            (30.85,(.62,2.37,-2.65),-55),
+            (31.65,(0,2.37,-2.3),-140),
+            (32.3,(0,2.37,-1.65),-180),
+            (34.35,(0,2.37,1),-180),
+            (38,(0,2.37,5.7),-180),
+            (38.35,(0,2.457,6.03),-180),
+            (40.5,(0,1.833,8.46),-180),
+            (40.8,FOOT,-180),(41.1,(0,1.65,8.8),-180)]
     if inbound:
-        return [
-            (0,SILL,(0,1.95,-4.6),62),
-            (.67,(0,2.33,3.95),(0,1.90,-4.7),61),
-            (1.27,(0,2.31,2.60),(-.2,1.87,-4.85),60),
-            (1.83,(-.61,2.14,1.27),(-.35,1.94,-4.62),58),
-            (2.47,SEAT,(-.27,2.06,-4.42),56),
-            (3.29,(-1.09,1.96,1.47),(-.10,2.13,-4.28),56),
-            (4.0,(-1.10,1.92,1.47),(-.43,2.12,-4.45),59),
-            (4.75,(-1.12,1.94,1.44),(-4.9,1.95,0.52),64),
-            (5.65,(-1.15,1.97,1.46),(-9.0,2.25,-0.30),66),
-            (7.0,(-1.18,1.94,1.42),(-9,1.35,0.19),67),
-            (8.25,(-1.17,1.96,1.41),(-12,1.35,0.38),66),
-            (9.33,(-1.19,1.98,1.39),(-14,1.73,0.40),62),
-            (10.38,(-1.16,1.96,1.42),(-14,1.35,0.72),58),
-            (11.64,(-1.14,1.95,1.44),(-12,1.35,0.35),56),
-            (12.42,(-1.07,2.00,1.40),(-8,1.35,0.31),57),
-            (13.1,(-.38,2.17,2.68),(-.41,2.15,-4.62),58),
-            (13.62,(0,2.34,1.64),(.11,2.43,-7.31),60),
-            (14.29,(.04,2.38,-1.35),(.37,2.36,-9.54),60),
-            (15.2,(.24,2.43,-3.60),(.89,2.62,-22),63),
-            (16.2,(.25,2.45,-3.83),(.90,2.15,-21),66),
-            (17.15,(.38,2.62,-4.42),(3.73,-1.36,-12.74),66),
-            (17.76,(.20,2.42,-3.76),(.65,1.16,-17),61),
-            (18.12,(.15,2.39,-2.73),(2.45,2.16,-.5),63),
-            (18.63,(.02,2.35,-1.3),(.18,2.12,8.30),64),
-            (19.30,(0,2.37,3.68),(.04,2.14,13.72),62),
-            (19.96,SILL,(0,1.70,19.0),62),
-            (20.51,FOOT,(0,1.91,24.4),62),
-            (21.30,(0,1.65,13.55),(0,2.88,32.0),61),
-            (DURATION,(0,1.65,19.30),(0,1.65 + 20*math.tan(.08),39.30),56)
-        ]
-    return [
-        (0,FOOT,(0,2.05,-4.4),62),
-        (.57,SILL,(0,2.05,-4.4),61),
-        (1.23,(0,2.35,3.48),(-.18,1.95,-4.7),60),
-        (1.75,(-.49,2.17,2.68),(-.25,2.08,-5),59),
-        (2.27,SEAT,(-.12,2.04,-4.58),58),
-        (3.28,(-1.10,1.93,1.45),(-.24,2.03,-4.51),59),
-        (4.5,(-1.11,1.95,1.44),(-8,1.52,0.30),63),
-        (5.35,(-1.18,1.94,1.42),(-10,1.35,0.45),64),
-        (6.7,(-1.12,1.97,1.53),(-12,1.67,1.20),61),
-        (8.1,(-1.18,1.96,1.49),(-12,1.35,0.73),58),
-        (9.6,(-1.16,1.96,1.42),(-14,1.35,0.35),56),
-        (10.7,(-1.14,1.95,1.45),(-12,1.35,0.49),57),
-        (12.32,(-1.16,1.96,1.47),(-8,1.60,1.21),62),
-        (14.3,(-1.13,1.99,1.46),(-9,1.35,0.81),63),
-        (15.5,(-1.10,1.94,1.49),(-4,1.35,2.50),61),
-        (16.33,(-.43,2.11,1.40),(-.05,2.08,8.5),60),
-        (17.1,(-.14,2.28,3.25),(0,1.93,8.7),59),
-        (18.47,(0,2.37,4.22),(0,1.91,11.7),61),
-        (19.65,SILL,(0,1.9,14.3),62),
-        (20.18,FOOT,(0,1.85,18.2),62),
-        (20.70,(-12,3.5,8),(0,2,0),60),
-        (21.42,(-14,5,-18.5),(0,2,0),60),
-    ]
+        rows.append((DURATION,(0,1.65,19.3),-180))
+    else:
+        rows.extend([(42.5,(0,1.65,10.5),-180),(43.25,(0,1.65,10.5),-270),
+                     (44,(0,1.65,10.5),-360)])
+    rows = [(t+2 if 29.25 <= t < 50 else t,off,yaw) for t,off,yaw in rows]
+    result = []
+    for t, off, yaw in rows:
+        direction = pose_quat((yaw,0,0)) @ Vector((0,0,-20))
+        direction.y = 20*math.tan(.08) if t == DURATION else 20*math.tan(.12) if t <= 31.25 else 0
+        result.append((t,off,Vector(off)+direction,60))
+    return result
+
+
+def flight_path(inbound):
+    rows = INBOUND if inbound else returning()
+    rows = [(0,rows[0][1],rows[0][2])] + [(t+FLIGHT_DELAY,p,a) for t,p,a in rows[1:]]
+    if inbound:
+        rows.append((DURATION,LAB,(-180,0,0)))
+    else:
+        rows.extend([(47,STATION,(0,0,0)),(49,(0,44,-23),(0,3,0)),
+                     (52,(-1,54,-36),(0,5,0)),
+                     (OUT_DURATION,(-3,65,-52),(0,5,0))])
+    return [(t,p,(yaw_at(t,inbound),a[1],a[2])) for t,p,a in rows]
+
+
+def smoother(value):
+    u = max(0,min(1,value))
+    return u*u*u*(10-15*u+6*u*u)
+
+
+def yaw_at(t, inbound):
+    t -= FLIGHT_DELAY
+    if inbound:
+        if t >= 8.29:
+            return -4-176*smoother((t-8.29)/(16.68-8.29))
+        stops = [(r[0],0 if r[0] <= 4.5 else r[2][0]) for r in INBOUND if r[0] <= 8.29]
+    else:
+        reverse_time = lambda old: 2.55+(18.54-old)/(18.54-3.12)*(18.3-2.55)
+        first, middle, last = map(reverse_time,(16.68,11.29,4.50))
+        if t < middle:
+            return 180-20*smoother((t-first)/(middle-first))
+        return 160*(1-smoother((t-middle)/(last-middle)))
+    for (a,va),(b,vb) in zip(stops,stops[1:]):
+        if t <= b:
+            return va+(vb-va)*smoother((t-a)/(b-a))
+    return stops[-1][1]
 
 
 def events(inbound):
@@ -172,7 +174,9 @@ def events(inbound):
         return {"t": t, "type": event_type, **fields}
 
     lift, land = (3.25,18.54) if inbound else (2.65,18.3)
-    close, open_at = (1.86,18.59) if inbound else (1.1,18.37)
+    close, open_at = 11.3, (29.05 if inbound else 28.8)
+    lift, land = lift+FLIGHT_DELAY, land+FLIGHT_DELAY
+    lift = max(lift,12.7)
     beats = [
         cue(close,"ramp",value="close"), cue(close,"sfx",name="ramp-close"),
         cue(lift-.9,"pilot",clip="TurnToCabin"),
@@ -182,16 +186,17 @@ def events(inbound):
             zh="坐稳了，我们马上就到。",kind="comms",hold=3.5),
         cue(lift+.8,"wings",value="deploy"), cue(lift+1.0,"gear",value="up"), cue(lift+1.15,"pilot",clip="TurnBack"),
         cue(lift+2.25,"pilot",clip="ThrottlePush"),
-        cue(8.45 if inbound else 7.1,"light",cabin=.25),
-        cue(13.1 if inbound else 12.1,"light",cabin=.78),
+        cue(17.2 if inbound else 15.85,"light",cabin=.25),
+        cue(21.85 if inbound else 20.85,"light",cabin=.78),
         cue(land-2.875,"wings",value="fold"), cue(land-2.07,"gear",value="down"),
         cue(land-.10,"shake",amp=.78,dur=.52), cue(land,"sfx",name="shuttle-land"),
         cue(land+.01,"sfx",name="scene:lab" if inbound else "scene:station"),
         cue(open_at,"ramp",value="open"), cue(open_at,"sfx",name="ramp-open"),
     ]
     if not inbound:
-        beats.extend((cue(20.21,"ramp",value="close"), cue(20.21,"sfx",name="ramp-close"),
-                      cue(21.45,"sfx",name="shuttle-takeoff"), cue(21.0,"wings",value="deploy")))
+        beats.extend([cue(45,"ramp",value="close"),cue(45,"sfx",name="ramp-close"),
+                      cue(47,"sfx",name="shuttle-takeoff"),cue(48,"wings",value="deploy"),
+                      cue(48,"gear",value="up")])
     return sorted(beats, key=lambda beat: beat["t"])
 
 
@@ -204,19 +209,27 @@ def mark(scene, name, t):
     scene.timeline_markers.new(name, frame=round(t*FPS)+1)
 
 
-def key_path(path, rows):
+def key_path(path, rows, inbound):
     path.rotation_mode = "QUATERNION"
     previous = None
     for t, pos, angles in rows:
         frame = round(t*FPS) + 1
         path.location = from_three(pos)
-        q = TO_THREE.inverted() @ pose_quat(angles) @ TO_THREE
+        path.keyframe_insert("location", frame=frame)
+    interp(path.animation_data.action)
+    # Bake a C2-continuous scalar yaw at the scene frame rate. This avoids
+    # quaternion sign flips and the late 180-degree dock spin in old data.
+    for frame in range(1,bpy.context.scene.frame_end+1):
+        t = (frame-1)/FPS
+        i = next((i for i in range(len(rows)-1) if t <= rows[i+1][0]),len(rows)-2)
+        a,b = rows[i],rows[i+1]
+        u = smoother((t-a[0])/(b[0]-a[0]))
+        pitch,roll = [a[2][axis]+(b[2][axis]-a[2][axis])*u for axis in (1,2)]
+        q = TO_THREE.inverted() @ pose_quat((yaw_at(t,inbound),pitch,roll)) @ TO_THREE
         if previous is not None and q.dot(previous) < 0:
             q.negate()
         path.rotation_quaternion = previous = q
-        path.keyframe_insert("location", frame=frame)
         path.keyframe_insert("rotation_quaternion", frame=frame)
-    interp(path.animation_data.action)
     for curve in path.animation_data.action.fcurves:
         if curve.data_path == "rotation_quaternion":
             for keyframe in curve.keyframe_points:
@@ -235,6 +248,11 @@ def key_camera(eye, look, rows, original_seat):
         eye.data.keyframe_insert("lens", frame=frame)
     for item in (eye, look, eye.data):
         interp(item.animation_data.action)
+    # Keep deck travel speed predictable; dense JSON samples and the runtime
+    # Hermite sampler round these continuous corners without overshooting walls.
+    for curve in eye.animation_data.action.fcurves:
+        for point in curve.keyframe_points:
+            point.interpolation = "LINEAR"
 
 
 def sample_frames(scene, path, eye, look, beats):
@@ -249,49 +267,27 @@ def sample_frames(scene, path, eye, look, beats):
     return sorted(frames)
 
 
+def key_departure_camera(scene,path,eye,look):
+    # Editable Blender preview follows the same fixed deck camera as JSON.
+    for frame in range(46*FPS+1,scene.frame_end+1):
+        scene.frame_set(frame)
+        t = (frame-1)/FPS
+        eye_world = Vector((0,41.65,-10))
+        ship_world = Vector(to_three(path.matrix_world.translation))+Vector((0,1.65,0))
+        target_world = (eye_world+Vector((0,0,-20))).lerp(ship_world,smoother(t-46))
+        eye.location = eye.parent.matrix_world.inverted() @ from_three(eye_world)
+        look.location = path.matrix_world.inverted() @ from_three(target_world)
+        eye.keyframe_insert('location',frame=frame)
+        look.keyframe_insert('location',frame=frame)
+    for obj in (eye,look):
+        for curve in obj.animation_data.action.fcurves:
+            for key in curve.keyframe_points:
+                if key.co.x >= 46*FPS+1:
+                    key.interpolation = 'LINEAR'
+
+
 def at_seat(off):
     return (Vector(off)-Vector(SEAT)).length < .14 and 1.6 < off[1] < 2.06
-
-
-def smoothstep(value):
-    u = max(0,min(1,value))
-    return u*u*(3-2*u)
-
-
-def key_touchdown_eye(scene, path, eye, look, beats, inbound):
-    # The seated approach is 0.50 m below the standing eye. Stand by the time the ramp opens.
-    stand = 17.51 if inbound else 17.26
-    approach = stand-2.65
-    frames = sample_frames(scene,path,eye,look,beats)
-    samples = []
-    for frame in frames:
-        t = round((frame-1)/scene.render.fps,5)
-        drop = -.50*smoothstep((t-approach)/1.20)*(1-smoothstep((t-stand)/1.10))
-        if not drop:
-            samples.append((frame,0,0))
-            continue
-        scene.frame_set(frame)
-        shuttle_local = path.matrix_world.inverted()
-        off = shuttle_local @ eye.matrix_world.translation
-        if at_seat(to_three(off)):
-            samples.append((frame,0,0))
-            continue
-        target = shuttle_local @ look.matrix_world.translation
-        eye_z,look_z = (round(round(z,4)+drop,4)-z for z in (off.z,target.z))
-        samples.append((frame,eye_z,look_z))
-
-    active = [i for i,(_,a,b) in enumerate(samples) if a or b]
-    assert active, "Touchdown eye-height curve has no samples"
-    window = samples[max(0,active[0]-1):active[-1]+2]
-    for axis,obj in enumerate((eye,look),1):
-        # Delta Location layers the stand-up over the editable position and gaze tracks.
-        curve = obj.animation_data.action.fcurves.new("delta_location",index=2,action_group="Touchdown eye height")
-        for row in window:
-            point = curve.keyframe_points.insert(row[0],row[axis],options={"FAST"})
-            point.interpolation = "BEZIER"
-            point.handle_left_type = point.handle_right_type = "AUTO_CLAMPED"
-        curve.update()
-    mark(scene,"Stand from seat",stand)
 
 
 def preview_environment(layout):
@@ -376,6 +372,7 @@ def author(scene_name):
     station.location = from_three((0,40,0))
     pad = import_model("LabPad")
     pad.location = from_three(LAB)
+    pad.rotation_mode = "XYZ"
     pad.rotation_euler.z = math.pi
     path = empty("CIN_ShuttlePath", display="ARROWS", size=2)
     shuttle.parent = path
@@ -383,7 +380,7 @@ def author(scene_name):
     shuttle.rotation_mode = "QUATERNION"
     shuttle.rotation_quaternion = (1,0,0,0)
     shuttle.scale = (1,1,1)
-    seat = bpy.data.objects["CamSeat"]
+    seat = bpy.data.objects["CamCopilot"]
     support = bpy.data.cameras.new("Passenger POV")
     eye = bpy.data.objects.new("CIN_Camera", support)
     scene.collection.objects.link(eye)
@@ -393,23 +390,11 @@ def author(scene_name):
     look = empty("CIN_LookAt", parent=path, display="SPHERE", size=.35)
     bpy.context.view_layer.update()
     original_seat = path.matrix_world.inverted() @ seat.matrix_world.translation
-    key_path(path, INBOUND if inbound else returning())
+    key_path(path, flight_path(inbound), inbound)
     rows = camera_keys(inbound)
-    if not inbound:
-        for t, pos, angles in returning()[-3:]:
-            inverse = pose_quat(angles).inverted()
-            off = inverse @ (STATION_EYE - Vector(pos))
-            target = inverse @ (Vector((0,43,-21)) - Vector(pos))
-            if t > rows[-1][0]:
-                rows.append((t, off, target, 60))
-    # Anticipate the exterior roll from the passenger's shoulder before the main bank.
-    rows = [(t-.25 if 4.1 <= t <= 15.5 else t, off, target, fov) for t,off,target,fov in rows]
-    # A short throttle breath, then hold the cinematic's wider window view.
-    throttle = (3.25 if inbound else 2.65) + 2.25
-    rows = [(t,off,target,max(fov, 56+10*max(0,1-abs(t-throttle-.18)/1.1)))
-            for t,off,target,fov in rows]
     key_camera(eye, look, rows, original_seat)
-    key_touchdown_eye(scene,path,eye,look,events(inbound),inbound)
+    if not inbound:
+        key_departure_camera(scene,path,eye,look)
     track = eye.constraints.new("TRACK_TO")
     track.target, track.track_axis, track.up_axis = look, "TRACK_NEGATIVE_Z", "UP_Y"
     track.use_target_z = True
@@ -424,9 +409,10 @@ def author(scene_name):
     schedule_take(pilot_takes,"Idle",1,round(turn*FPS),hold=False)
     takes = {
         ("wings","deploy"): ("WingsDeploy",None), ("wings","fold"): ("WingsFold",None),
-        ("ramp","open"): ("RampOpen",31), ("ramp","close"): ("RampClose",31),
+        ("ramp","open"): ("RampOpen",1.3*FPS), ("ramp","close"): ("RampClose",1.3*FPS),
         ("gear","down"): ("GearDown",FPS), ("gear","up"): ("GearUp",FPS),
     }
+    schedule_take(shuttle_takes,"RampOpen",-42,42)
     for cue in events(inbound):
         f = round(cue["t"]*FPS)+1
         item = takes.get((cue["type"],cue.get("value")))
@@ -467,13 +453,34 @@ def export():
         if f == 1:
             offset = "CamRampTop" if name == "flight_in" else "CamRampBottom"
         elif at_seat(off):
-            offset = {"anchor": "CamSeat", "add": [round(a-b,6) for a,b in zip(off,SEAT)]}
-        keyframes.append({"t":round((f-1)/scene.render.fps,5),
+            offset = {"anchor": "CamCopilot", "add": [round(a-b,6) for a,b in zip(off,SEAT)]}
+        t = round((f-1)/scene.render.fps,5)
+        camera = {"offset":offset,"look":target,"fov":round(fov,3)}
+        if name == "flight_out" and t > 46:
+            eye_world = Vector((0,41.65,-10))
+            initial_look = eye_world+Vector((0,0,-20))
+            ship_look = Vector(to_three(path.matrix_world.translation))+Vector((0,1.65,0))
+            target_world = initial_look.lerp(ship_look,smoother(t-46))
+            camera.update(space="world",offset=list(eye_world),look=list(target_world))
+        keyframes.append({"t":t,
             "shuttle":{"pos":to_three(path.matrix_world.translation),"quat":[round(v,8) for v in (q.x,q.y,q.z,q.w)]},
-            "camera":{"offset":offset,"look":target,"fov":round(fov,3)}})
+            "camera":camera})
+        if name == "flight_out" and t == 46:
+            keyframes.append({**keyframes[-1],"t":46.00001,
+                              "camera":{"space":"world","offset":[0,41.65,-10],
+                                        "look":[0,41.65,-30],"fov":60}})
     end = {"pad": list(LAB if name == "flight_in" else STATION)}
+    terminal = keyframes[-1]
+    q = Quaternion((terminal["shuttle"]["quat"][3],*terminal["shuttle"]["quat"][:3]))
+    p = Vector(terminal["shuttle"]["pos"])
+    if terminal["camera"].get("space") == "world":
+        end.update(spawn=terminal["camera"]["offset"],look=terminal["camera"]["look"])
+    else:
+        end.update(spawn=list(p + q @ Vector(terminal["camera"]["offset"])),
+                   look=list(p + q @ Vector(terminal["camera"]["look"])))
     if name == "flight_in":
-        end.update(spawn=ROOFTOP, look=ROOFTOP_LOOK)
+        assert (Vector(end['spawn'])-Vector(ROOFTOP)).length < .0001
+        assert (Vector(end['look'])-Vector(ROOFTOP_LOOK)).length < .0001
     data = {"version":1,"name":name,"duration":duration,"space":scene["flight_space"],
             "keyframes":keyframes,"events":sorted(beat_list,key=lambda beat:beat["t"]),"end":end}
     assert keyframes[0]["shuttle"]["pos"] == list(STATION if name == "flight_in" else LAB)

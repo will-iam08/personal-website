@@ -9,6 +9,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const layoutOnly = process.argv.includes('--layout')
+const motionOnly = process.argv.includes('--motion-only')
 if (layoutOnly) console.log = console.error
 const json = path => JSON.parse(readFileSync(root + path, 'utf8'))
 const flights = Object.fromEntries(['flight_in', 'flight_out'].map(name =>
@@ -34,7 +35,7 @@ const { outputFiles } = await build({
         export const useRef = current => ({ current });
         export default { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
       ` }))
-      plugin.onLoad({ filter: /[\\/]cinematics\.ts$/ }, ({ path }) => ({
+      plugin.onLoad({ filter: /[\/\\]cinematics\.ts$/ }, ({ path }) => ({
         contents: readFileSync(path, 'utf8').replace(/import\.meta\.glob\([^\n]+/,
           JSON.stringify(flights) + ' as Record<string, unknown>'),
         loader: 'ts',
@@ -82,6 +83,7 @@ const node = name => {
   return obj
 }
 for (const name of ['Shuttle','Hull','Wings','Fin','Cockpit','Cabin','Ramp','Gear','Engines','Lights','CamSeat',
+  'CamCopilot','ExitSeatRise','ExitStand','ExitCockpitDoor','ExitAisle','ExitRearDoor','ExitRampHinge','ExitRampTip','ExitRampFoot',
   'CamRampTop','CamRampBottom','CamCockpit','PilotSeat','ThrustL','ThrustR',
   'Light_Cabin','Light_Cockpit','Light_Ramp','Light_Landing',
   'EngineGlowL','EngineGlowR','NavLightL','NavLightR','Beacon']) node(name)
@@ -124,7 +126,19 @@ for (const [side,sign] of [['L',-1],['R',1]]) {
   assert(wrist.distanceTo(vec(-.62+sign*.20,1.613,-4.16)) < .075, 'pilot must reach both yoke grips')
 }
 pilots.removeFromParent()
-const anchorPositions = new Map(['CamSeat','CamRampTop','CamRampBottom'].map(n => [n, anchor(n)]))
+assert(shuttle.size+pilot.size <= 600_000, 'shuttle + pilot byte budget exceeded')
+const expectedAnchors = {
+  CamCopilot:[.62,1.92,-3.55],ExitSeatRise:[.62,2.37,-3.55],ExitStand:[.62,2.37,-2.65],ExitCockpitDoor:[0,2.37,-2.3],
+  ExitAisle:[0,2.37,1],ExitRearDoor:[0,2.37,5.7],ExitRampHinge:[0,2.457,6.03],
+  ExitRampTip:[0,1.833,8.46],ExitRampFoot:[0,1.68,8.5],
+}
+for (const [name,p] of Object.entries(expectedAnchors)) {
+  assert(anchor(name).distanceTo(vec(...p)) < .0001, name+' exported transform')
+  console.log('Exported eye anchor',name,anchor(name).toArray())
+}
+assert(anchor('ExitRearDoor').distanceTo(anchor('CamRampTop')) < .0001)
+assert(anchor('ExitRampFoot').distanceTo(anchor('CamRampBottom')) < .0001)
+const anchorPositions = new Map(['CamSeat','CamRampTop','CamRampBottom',...Object.keys(expectedAnchors)].map(n => [n, anchor(n)]))
 const resolve = name => anchorPositions.get(name) ?? null
 
 const city = world.SkylineCity({ content: { profile: { email: '' } }, projectShowcase: { material: null }, reducedMotion: true })
@@ -188,7 +202,7 @@ for (const [model, at, yaw] of [[station,vec(0,40,0),0],[pad,LPAD,Math.PI]]) {
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3))
     geometry.computeBoundingBox()
-    supports.push({ name:o.name, box:geometry.boundingBox, bvh:new MeshBVH(geometry) })
+    supports.push({ name:o.name, station:model===station,box:geometry.boundingBox, bvh:new MeshBVH(geometry) })
   })
 }
 
@@ -219,6 +233,8 @@ function control(name) {
   return action
 }
 const rampOpen = control('RampOpen')
+assert(Math.abs(rampOpen.getClip().duration-1.3)<.0001)
+assert(Math.abs(shuttle.animations.find(a=>a.name==='RampClose').duration-1.3)<.0001)
 const gearDown = control('GearDown')
 const wingActions = { deploy: control('WingsDeploy'), fold: control('WingsFold') }
 for (const action of [rampOpen,gearDown]) action.play().paused = true
@@ -285,21 +301,23 @@ for (const name of ['flight_in','flight_out']) {
   const cine = loadCinematic(name)
   const sampler = new CineSampler(cine, resolve)
   const inFlight = name === 'flight_in'
-  const eyeHeights = inFlight
-    ? [[2.45833,1.92],[16.20833,1.95],[18.625,2.35],[19.29167,2.37]]
-    : [[2.25,1.92],[16.33333,1.61],[18.45833,2.37]]
+  const eyeHeights = [[11.3,1.92],[20,1.92],[28.8,1.92],[30.5,1.92]]
   for (const [time, height] of eyeHeights)
     assert(Math.abs(sampler.sample(time,samplerState).camPos.y-height) < .00015,
       `${name} eye height at ${time}s must include the seat anchor exactly once`)
   assert.equal(cine.version, 1)
   assert.equal(cine.space, 'opening')
-  assert(cine.duration >= 18 && cine.duration <= (inFlight ? 22 : 24))
+  assert.equal(cine.duration,inFlight ? 52 : 54)
   if (!inFlight) {
     const deployment = cine.events.filter(e => e.type === 'wings' && e.value === 'deploy').at(-1)
     assert(deployment.t + shuttle.animations.find(a => a.name === 'WingsDeploy').duration <= cine.duration,
       'the exterior must show the complete final deployment')
-    const nose = sampler.sample(22, samplerState)
-    assert(nose.camPos.x < -8 && nose.camPos.z < -12, 'final exterior must frame the nose from the front quarter')
+    const final = sampler.sample(cine.duration,samplerState)
+    assert.equal(final.space,'world')
+    assert(final.camPos.distanceTo(vec(0,41.65,-10)) < .0001,'floor camera must hold on gangway')
+    assert(final.shipPos.distanceTo(final.camPos) >= 40,'departing shuttle must clear floor observer')
+    const before = sampler.sample(cine.duration-.1,newCineSample())
+    assert(final.shipPos.y > before.shipPos.y,'departure must still climb at handoff')
   }
   assert(cine.keyframes.every((k,i,keys) => i === 0 || k.t > keys[i-1].t))
   assert(cine.keyframes.every(k => Math.abs(Math.hypot(...k.shuttle.quat)-1) < .00001))
@@ -309,6 +327,18 @@ for (const name of ['flight_in','flight_out']) {
   assert.deepEqual(cine.keyframes[0].shuttle.pos, (inFlight ? STPAD : LPAD).toArray())
   assert(cine.keyframes.some(k => vec(...k.shuttle.pos).distanceTo(inFlight ? LPAD : STPAD) < .00011))
   const last = sampler.sample(cine.duration,samplerState)
+  const worldEye = last.space === 'world' ? last.camPos.clone() : last.camPos.clone().applyQuaternion(last.shipQuat).add(last.shipPos)
+  const worldLook = last.space === 'world' ? last.camLook.clone() : last.camLook.clone().applyQuaternion(last.shipQuat).add(last.shipPos)
+  const raw = json('design/cinematics/'+name+'.json')
+  assert(worldEye.distanceTo(vec(...raw.end.spawn)) < .0001,'end.spawn must be last world eye')
+  assert(worldLook.distanceTo(vec(...raw.end.look)) < .0001,'end.look must be last world look')
+  if(!inFlight) {
+    const i=cine.keyframes.findIndex(k=>k.camera.space==='world')
+    const a=sampler.sample(cine.keyframes[i-1].t,newCineSample())
+    const b=sampler.sample(cine.keyframes[i].t,newCineSample())
+    assert(a.camPos.clone().applyQuaternion(a.shipQuat).add(a.shipPos).distanceTo(b.camPos)<.0001,'space boundary eye jump')
+    assert(a.camLook.clone().applyQuaternion(a.shipQuat).add(a.shipPos).distanceTo(b.camLook)<.0001,'space boundary gaze jump')
+  }
   if (inFlight) {
     assert(last.shipPos.distanceTo(LPAD) < .001)
     assert(vec(0,0,-1).applyQuaternion(last.shipQuat).distanceTo(vec(0,0,1)) < .001)
@@ -326,11 +356,55 @@ for (const name of ['flight_in','flight_out']) {
   let cityClearance = Infinity, trafficClearance = Infinity, trafficHullGap = Infinity
   let billboardClearance = Infinity, supportClearance = Infinity, highest = -Infinity
   let cloudSeconds = 0, lowestPadOffset = Infinity, padDebug
+  let maxYawRate = 0,maxYawAcceleration = 0,previousYaw,previousRate,maxYawAccelerationTime,maxWalkTime
+  let maxWindowAcceleration = 0,maxGazeRate = 0,previousGaze
+  let maxWalkSpeed = 0,minEyeClearance = Infinity,minWalkFloorGap = Infinity,maxWalkFloorGap = -Infinity
+  let rightWingStationClearance = Infinity
+  const rightWingMeshes = new Set()
+  node('WingPivotR').traverse(o=>{if(o.isMesh)rightWingMeshes.add(o)})
   const obstructions = new Set()
   const buildingHits = new Map()
   for (let f=0; f<=Math.round(cine.duration*120); f++) {
     const t = f/120
     const { shipPos, shipQuat, camPos, camLook } = sampler.sample(t,samplerState)
+    assert(camLook.distanceTo(camPos)>1,'gaze target must never pass through the eye')
+    const gaze=camLook.clone().sub(camPos).normalize()
+    if(samplerState.space!=='world')gaze.applyQuaternion(shipQuat)
+    if(previousGaze)maxGazeRate=Math.max(maxGazeRate,THREE.MathUtils.radToDeg(gaze.angleTo(previousGaze))*120)
+    previousGaze=gaze
+    const nose = vec(0,0,-1).applyQuaternion(shipQuat)
+    const yaw = Math.atan2(-nose.x,-nose.z)
+    if (previousYaw !== undefined) {
+      const rate = THREE.MathUtils.radToDeg(Math.atan2(Math.sin(yaw-previousYaw),Math.cos(yaw-previousYaw)))*120
+      maxYawRate = Math.max(maxYawRate,Math.abs(rate))
+      if (previousRate !== undefined && Math.abs(rate-previousRate)*120 > maxYawAcceleration) {
+        maxYawAcceleration = Math.abs(rate-previousRate)*120
+        maxYawAccelerationTime = t
+      }
+      if (t>.1 && t<cine.duration-.1) {
+        const yawAt = time => {
+          const s=sampler.sample(time,newCineSample())
+          const n=vec(0,0,-1).applyQuaternion(s.shipQuat)
+          return Math.atan2(-n.x,-n.z)
+        }
+        const a=yawAt(t-.1),b=yawAt(t),c=yawAt(t+.1)
+        const delta=(x,y)=>Math.atan2(Math.sin(x-y),Math.cos(x-y))
+        maxWindowAcceleration=Math.max(maxWindowAcceleration,Math.abs(THREE.MathUtils.radToDeg(delta(c,b)-delta(b,a))/.01))
+      }
+      previousRate = rate
+      if (Math.abs(rate) > .05 && Math.min(shipPos.distanceTo(STPAD),shipPos.distanceTo(LPAD)) < 9)
+        assert(shipPos.y-Math.min(...[STPAD,LPAD].filter(p => Math.hypot(shipPos.x-p.x,shipPos.z-p.z)<9).map(p=>p.y)) >= 3,
+          name+' must complete dock turn at least 3m above deck')
+    }
+    previousYaw = yaw
+    if (t>=12 && t<=30.5) assert(camPos.distanceTo(anchorPositions.get('CamCopilot')) < .001,'stay seated through landing and ramp opening')
+    if (t>=31.25 && t<=46) assert(Math.abs(Math.atan2(Math.sin(yaw-(inFlight ? -Math.PI : 0)),Math.cos(yaw-(inFlight ? -Math.PI : 0)))) < .001,'ship must hold dock yaw throughout exit')
+    if (t>0 && ((t<=11) || (t>=34.3 && t<=43))) {
+      const prev = sampler.sample(t-1/120,newCineSample())
+      const speed=camPos.distanceTo(prev.camPos)*120
+      if(speed>maxWalkSpeed){maxWalkSpeed=speed;maxWalkTime=t}
+    }
+    if(motionOnly) continue
     highest = Math.max(highest, shipPos.y)
     if (shipPos.y >= 150) cloudSeconds += 1/120
     ship.position.copy(shipPos)
@@ -345,16 +419,33 @@ for (const name of ['flight_in','flight_out']) {
     if (wingAction) wingAction.time = Math.min(wingAction.getClip().duration, t-wingCues[nextWing-1].t)
     mixer.update(0)
     ship.updateMatrixWorld(true)
+    if (f%12===0 && (t<11.3 || (t>=12 && t<=43.1))) {
+      const eye = camPos.clone().applyQuaternion(shipQuat).add(shipPos)
+      for(const o of hullMeshes) {
+        if(/glass/.test(o.material?.name ?? ''))continue
+        const localEye=eye.clone().applyMatrix4(o.matrixWorld.clone().invert())
+        const result=o.geometry.boundsTree.closestPointToPoint(localEye)
+        if(result) minEyeClearance=Math.min(minEyeClearance,result.point.clone().applyMatrix4(o.matrixWorld).distanceTo(eye))
+      }
+      if(t>=32.85 && t<=43.1) {
+        ray.set(eye,vec(0,-1,0))
+        const floorHit=ray.intersectObjects([...hullMeshes,...station.scene.children,...pad.scene.children],true).find(h=>h.distance>.1)
+        if(floorHit){minWalkFloorGap=Math.min(minWalkFloorGap,floorHit.distance);maxWalkFloorGap=Math.max(maxWalkFloorGap,floorHit.distance)}
+      }
+    }
     const envelope = new THREE.Box3()
     let lowMesh
     for (const o of hullMeshes) {
       temporary.setFromObject(o,true)
       if (temporary.min.y < envelope.min.y) lowMesh = o.name
       envelope.union(temporary)
-      for (const { name: obstacle, box, bvh } of supports) {
-        if (gap(temporary,box) > supportClearance) continue
-        const hit = bvh.closestPointToGeometry(o.geometry,o.matrixWorld,{}, {},0,supportClearance)
+      for (const { name: obstacle, station:stationFixture,box, bvh } of supports) {
+        const rightWing = !inFlight && stationFixture && rightWingMeshes.has(o)
+        const limit = rightWing ? Math.max(supportClearance,rightWingStationClearance) : supportClearance
+        if (gap(temporary,box) > limit) continue
+        const hit = bvh.closestPointToGeometry(o.geometry,o.matrixWorld,{}, {},0,limit)
         if (hit && hit.distance < supportClearance) supportClearance = hit.distance
+        if (rightWing && hit) rightWingStationClearance=Math.min(rightWingStationClearance,hit.distance)
         if (hit?.distance < .001) obstructions.add(`${obstacle} / ${o.name} near t=${Math.round(t*2)/2}`)
       }
     }
@@ -382,12 +473,13 @@ for (const name of ['flight_in','flight_out']) {
         padDebug = [t,lowMesh,shipPos.toArray()]
       }
     }
-    if (inFlight && [5.5,7,9.5,11,16.5,17].includes(t)) {
+    if (inFlight && [15,17,20,23,26,28].includes(t)) {
       ray.set(camPos.clone().applyQuaternion(shipQuat).add(shipPos),
         camLook.clone().sub(camPos).normalize().applyQuaternion(shipQuat))
       const hit = ray.intersectObjects(hullMeshes,false).find(h =>
-        !h.object.name.startsWith('Glass_') && h.distance < 10)
-      console.log('Sightline', t, hit ? `${hit.object.name} at ${hit.distance.toFixed(2)} m` : 'clear through glass')
+        !h.object.name.startsWith('Glass_') && !/glass/.test(h.object.material?.name ?? '') && h.distance < 10)
+      console.log('Sightline', t, hit ? `${hit.object.name} (${hit.object.material?.name}) at ${hit.distance.toFixed(2)} m` : 'clear through glass')
+      assert(!hit,'copilot forward city view must clear opaque cockpit geometry')
     }
   }
   console.log(name, `${cine.duration}s, ${cine.keyframes.length} keys, ${cine.events.length} cues`,
@@ -396,6 +488,17 @@ for (const name of ['flight_in','flight_out']) {
     city: +cityClearance.toFixed(2), trafficAxis: +trafficClearance.toFixed(2), trafficHull: +trafficHullGap.toFixed(2),
     billboard: +billboardClearance.toFixed(2), padStructures: +supportClearance.toFixed(2), deck: +lowestPadOffset.toFixed(3),
   })
+  console.log('  motion:',{maxYawRate:+maxYawRate.toFixed(3),maxYawAcceleration:+maxYawAcceleration.toFixed(3),maxYawAccelerationTime,maxWindowAcceleration:+maxWindowAcceleration.toFixed(3),maxGazeRate:+maxGazeRate.toFixed(3),maxWalkSpeed:+maxWalkSpeed.toFixed(3),maxWalkTime,endEye:worldEye.toArray(),endLook:worldLook.toArray()})
+  if(!motionOnly) {
+    console.log('  walk / station wing:',{minEyeClearance,minWalkFloorGap,maxWalkFloorGap,rightWingStationClearance})
+    assert(minEyeClearance>=.10,'walking and seated eye must stay clear of opaque surfaces')
+    assert(minWalkFloorGap>=1.5 && maxWalkFloorGap<=1.8,'exit eye must follow deck/ramp surface')
+    if(!inFlight)assert(rightWingStationClearance>.1,'right wing must clear station crossbeam and other fixtures')
+  }
+  assert(maxYawRate <= 45,name+' exceeds 45 degrees/s yaw limit')
+  assert(maxGazeRate <= 300,name+' gaze has abrupt rotation')
+  assert(maxWindowAcceleration < 150,name+' 100ms yaw acceleration exceeds tolerance')
+  assert(maxWalkSpeed <= 1.45,name+' ramp/aisle walk exceeds approximately 1.4m/s')
   wingAction?.stop()
   if (lowestPadOffset < -.005) console.log('  deck closest', padDebug)
   if (obstructions.size) console.log('  pad fixture mesh contacts:', [...obstructions].slice(0,10).join(', '))
@@ -404,5 +507,5 @@ for (const name of ['flight_in','flight_out']) {
       supportClearance <= 0 || lowestPadOffset < -.005)
     failed = true
 }
-console.log(`${buildingBoxes.length} tower, antenna and trim boxes inspected at 120 Hz on each flight`)
+console.log(motionOnly ? 'Motion-only pass; collision scan skipped' : `${buildingBoxes.length} tower, antenna and trim boxes inspected at 120 Hz on each flight`)
 if (failed) process.exitCode = 1
