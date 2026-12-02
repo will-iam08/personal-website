@@ -392,9 +392,9 @@ export const ElevatorCab: React.FC<{
     const r = rideRef.current
     const active = r !== null
 
-    if (cabinLight.current) cabinLight.current.intensity = active ? 11.5 : 0
-    if (thresholdLight.current) thresholdLight.current.intensity = active ? 2.8 : 0
-    if (shaftLight.current) shaftLight.current.intensity = active ? 7.5 : 0
+    if (cabinLight.current) cabinLight.current.intensity = active ? 24 : 0
+    if (thresholdLight.current) thresholdLight.current.intensity = active ? 7 : 0
+    if (shaftLight.current) shaftLight.current.intensity = active ? 12 : 0
 
     if (!r) {
       if (portalLight.current) portalLight.current.intensity = 0

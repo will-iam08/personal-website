@@ -969,6 +969,14 @@ export const StationOpening: React.FC<Props> = ({
           } else {
             cam(cineSample.camPos, cineSample.camLook)
           }
+          // first-person exit: subtle walking head bob from the ramp-open cue to the end of the flight
+          if (!reduce && cineSample.space === 'ship') {
+            const ro = c.events.find((e) => e.type === 'ramp' && e.value === 'open' && e.t > 10)
+            if (ro) {
+              const k0 = Math.min(1, Math.max(0, (ct - ro.t - 0.3) / 0.5)) * Math.min(1, Math.max(0, (dur - ct) / 0.4 + 0.15))
+              if (k0 > 0) camera.position.y += Math.sin(ct * 9.2) * 0.013 * k0
+            }
+          }
           // mouse parallax (look around a little) + shake
           camera.rotateY(-s.tx * 0.35)
           camera.rotateX(-s.ty * 0.2)
