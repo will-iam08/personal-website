@@ -18,14 +18,6 @@ export const uiStrings: UIStrings = {
     en: 'Resume',
     zh: '简历',
   },
-  'hud.view.first': {
-    en: '1st Person',
-    zh: '第一人称',
-  },
-  'hud.view.third': {
-    en: '3rd Person',
-    zh: '第三人称',
-  },
   'hud.mute': {
     en: 'Mute',
     zh: '静音',

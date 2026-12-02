@@ -30,7 +30,6 @@ class WorldBoundary extends Component<{ children: ReactNode }, { failed: boolean
 
 export default function App() {
   const locale = useAppStore((s) => s.locale)
-  const viewMode = useAppStore((s) => s.viewMode)
   const signs = useAppStore((s) => s.signs)
   const paused = useAppStore(selectPaused)
   const screen = useAppStore((s) => s.screen)
@@ -126,7 +125,6 @@ export default function App() {
         <World
           content={content}
           locale={locale}
-          viewMode={viewMode}
           paused={paused}
           signs={signs}
           onFocusStation={onFocusStation}

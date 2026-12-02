@@ -375,6 +375,8 @@ export const World: React.FC<WorldProps> = ({
             onCreated={({ gl }) => {
               gl.setClearColor('#05060d', 1)
               gl.domElement.style.imageRendering = 'pixelated'
+              // dev-only: lets tests/v5-flow.mjs read renderer.info (draw calls, textures)
+              if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__renderer = gl
             }}
           >
             <Suspense fallback={null}>

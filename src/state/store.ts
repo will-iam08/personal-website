@@ -3,7 +3,7 @@
  * only Opus changes the shape. UI (Sonnet) and World (Carbon) both use this.
  */
 import { create } from 'zustand'
-import type { BoardingChoice, Caption, ChapterId, Floor, Locale, NpcDef, Screen, Sign, SiteStats, StationId, ViewMode } from '@/types/portfolio'
+import type { BoardingChoice, Caption, ChapterId, Floor, Locale, NpcDef, Screen, Sign, SiteStats, StationId } from '@/types/portfolio'
 
 export type ModalId = 'guestbook' | 'contact' | 'resume' | 'movie' | null
 export type { Screen }
@@ -18,7 +18,6 @@ export interface AppState {
   /** selected hotbar slot (0-7; v5 has 8 slots, no camera slot). */
   hotbarSlot: number
   locale: Locale
-  viewMode: ViewMode
   muted: boolean
   /** Lectern book overlay. */
   bookOpen: boolean
@@ -47,8 +46,6 @@ export interface AppState {
   setHotbarSlot: (i: number) => void
   setLocale: (l: Locale) => void
   toggleLocale: () => void
-  setViewMode: (v: ViewMode) => void
-  toggleViewMode: () => void
   setMuted: (m: boolean) => void
   toggleMuted: () => void
   openBook: (chapter?: ChapterId) => void
@@ -103,7 +100,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
   boardingChoice: null,
   hotbarSlot: 0,
   locale: initialLocale(),
-  viewMode: 'first',
   muted: read(MUTE_KEY) === '1',
   bookOpen: false,
   chapter: '00',
@@ -130,8 +126,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
     set({ locale })
   },
   toggleLocale: () => get().setLocale(get().locale === 'en' ? 'zh' : 'en'),
-  setViewMode: (viewMode) => set({ viewMode }),
-  toggleViewMode: () => set({ viewMode: get().viewMode === 'first' ? 'third' : 'first' }),
   setMuted: (muted) => {
     write(MUTE_KEY, muted ? '1' : '0')
     set({ muted })

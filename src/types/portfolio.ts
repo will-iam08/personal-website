@@ -111,8 +111,6 @@ export type UIStringKey =
   | 'hud.openBook'
   | 'hud.closeBook'
   | 'hud.resume'
-  | 'hud.view.first'
-  | 'hud.view.third'
   | 'hud.mute'
   | 'hud.unmute'
   | 'hud.language'
@@ -199,8 +197,6 @@ export interface HobbyActivity {
 
 /* ───────────────────────── 3D world ↔ app ───────────────────────── */
 
-export type ViewMode = 'first' | 'third'
-
 /** Interactive stations in the world. Bays use `bay:<projectId>`. */
 export type StationId =
   | 'lectern'
@@ -225,7 +221,6 @@ export type Floor = 'rooftop' | 'main' | 'basement'
 export interface WorldProps {
   content: PortfolioContent
   locale: Locale
-  viewMode: ViewMode
   /** True while the book/modal is open: world must release pointer lock and freeze movement. */
   paused: boolean
   /** Guestbook signs to render on the Sign Wall (latest first). */
