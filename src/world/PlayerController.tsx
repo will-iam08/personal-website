@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react'
+import React, { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import type { ChapterId, Floor, Screen, StationId } from '@/types/portfolio'
@@ -33,7 +33,6 @@ import {
 } from './ElevatorRide'
 import { isL2Pos, L2, scopeState } from './l2'
 import type { MobileInputState } from './MobileControls'
-import { createPlayerModelResources } from './playerModel'
 
 export interface TeleportDetail {
   target: StationId | ChapterId
@@ -125,9 +124,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
 }) => {
   const { camera, gl } = useThree()
 
-  const model = useMemo(() => createPlayerModelResources(), [])
-  useEffect(() => () => model.dispose(), [model])
-
   const velYRef = useRef<number>(0)
   const groundedRef = useRef<boolean>(true)
   const floorRef = useRef<Floor>('rooftop')
@@ -180,8 +176,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   const prevSkipNonceRef = useRef<number>(skipNonce)
   const keysRef = useRef<Set<string>>(new Set())
 
-  const fpRootRef = useRef<THREE.Group | null>(null)
-  const fpArmPivotRef = useRef<THREE.Group | null>(null)
 
   const raycasterRef = useRef<THREE.Raycaster>(new THREE.Raycaster())
   const pointerNdcRef = useRef<THREE.Vector2>(new THREE.Vector2(0, 0))
@@ -691,9 +685,8 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     }
   }, [camera, gl, poseRef, raycastWorldRef])
 
-  useFrame(({ clock }, rawDelta) => {
+  useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05)
-    const elapsed = clock.getElapsedTime()
     const pose = poseRef.current
     const perspCamera = camera as THREE.PerspectiveCamera
     const mt = mouseTargetRef.current
@@ -708,14 +701,12 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         window.dispatchEvent(new CustomEvent('pw:elevator-panel', { detail: { open: false, current: 'main' } }))
         if (rideFadeRef?.current) rideFadeRef.current.style.opacity = '0'
       }
-      if (fpRootRef.current) fpRootRef.current.visible = false
       rainStretchRef.current = 1
       return
     }
 
     // ── L2 telescope eyepiece: ObservatoryL2 owns the eye + look target while active ──
     if (scopeState.active && !rideRef.current) {
-      if (fpRootRef.current) fpRootRef.current.visible = false
       camera.up.set(0, 1, 0)
       camera.position.copy(scopeState.eye)
       camera.lookAt(scopeState.look)
@@ -729,7 +720,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     // ── v5: 4.0 s Elevator Ride Scene (`public/models/elevator.glb` at ELEVATOR_ORIGIN) ──
     const ride = rideRef.current
     if (ride) {
-      if (fpRootRef.current) fpRootRef.current.visible = false
       const dtc = Math.min(dt, 0.05)
       if (!paused) {
         ride.enterT += dtc
@@ -860,7 +850,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         perspCamera.fov = PLAY_BASE_FOV
         perspCamera.updateProjectionMatrix()
       }
-      if (fpRootRef.current) fpRootRef.current.visible = false
       return
     }
 
@@ -874,7 +863,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         camera.position.copy(lerpEyeRef.current)
         currentLookRef.current.copy(lerpLookRef.current)
         camera.lookAt(lerpLookRef.current)
-        if (fpRootRef.current) fpRootRef.current.visible = false
           return
       }
       focusAnimRef.current = null
@@ -1049,9 +1037,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     if (swingTimerRef.current > 0) {
       swingTimerRef.current = Math.max(0, swingTimerRef.current - dt)
     }
-    const swingProgress =
-      swingTimerRef.current > 0 ? 1 - swingTimerRef.current / INTERACT_SWING_DURATION : 0
-    const swingPulse = swingTimerRef.current > 0 ? Math.sin(swingProgress * Math.PI) : 0
 
     // ── First-person camera (third person was removed in v5) ──
     const eyeHeight = getEyeHeightForY(pose.y, layout.hasLabModel)
@@ -1082,42 +1067,8 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     if (pose.y >= 0) {
       camZRef.current = camera.position.z
     }
-
-    // ── Animate 1st-Person Cyber-Jacket Right Arm ──
-    if (fpRootRef.current && fpArmPivotRef.current) {
-      const showFp = true
-      fpRootRef.current.visible = showFp
-      if (showFp) {
-        fpRootRef.current.position.copy(camera.position)
-        fpRootRef.current.quaternion.copy(camera.quaternion)
-
-        const bobAmp = reducedMotion ? 0 : Math.min(1, limbAmpRef.current)
-        const armWalkX = Math.sin(limbPhaseRef.current * 0.6662 * 0.5) * 0.028 * bobAmp
-        const armWalkY = -Math.abs(Math.cos(limbPhaseRef.current * 0.6662 * 0.5)) * 0.03 * bobAmp
-        const idleY = reducedMotion ? 0 : Math.sin(elapsed * 1.4) * 0.005
-
-        fpArmPivotRef.current.position.set(
-          0.44 + armWalkX - swingPulse * 0.14,
-          -0.42 + armWalkY + idleY + swingPulse * 0.08,
-          -0.48 - swingPulse * 0.12,
-        )
-        fpArmPivotRef.current.rotation.set(
-          1.12 + swingPulse * 0.85,
-          0.32 + swingPulse * 0.42,
-          -0.24 - swingPulse * 0.24,
-        )
-      }
-    }
+    // First person only: no body, arms or hands are ever drawn.
   })
 
-  return (
-    <>
-      <group ref={fpRootRef} renderOrder={20}>
-        <group ref={fpArmPivotRef}>
-          <mesh geometry={model.geos.rightArm} material={model.fpInnerMat} renderOrder={20} />
-          <mesh geometry={model.geos.rightSleeve} material={model.fpOuterMat} renderOrder={21} />
-        </group>
-      </group>
-    </>
-  )
+  return null
 }
