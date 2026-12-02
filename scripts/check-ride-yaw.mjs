@@ -44,6 +44,38 @@ for (const name of ['flight_in', 'flight_out']) {
   const at = (t) => sam.sample(t, s).shipQuat.clone()
   const alt = (t) => sam.sample(t, s).shipPos.y - (name === 'flight_in' ? 60 : 40)
   report(`${name} (Catmull-Rom quat)`, at, 0, cine.duration, 1 / 120, alt)
+  // angular acceleration (central differences of the body angular velocity at 120 Hz) and its frame-to-frame continuity
+  {
+    const h = 1 / 120, w = []
+    for (let t = 0; t + h <= cine.duration; t += h) {
+      const a = at(t), b = at(t + h)
+      const d = b.clone().multiply(a.clone().invert())
+      const ang = 2 * Math.acos(Math.min(1, Math.abs(d.w)))
+      const axis = new THREE.Vector3(d.x, d.y, d.z)
+      if (axis.lengthSq() > 1e-16) axis.normalize().multiplyScalar(Math.sign(d.w || 1) * ang / h)
+      w.push({ t, v: axis })
+    }
+    let acc = { v: 0, t: 0 }, jerk = { v: 0, t: 0 }, prevA = null
+    for (let i = 1; i < w.length; i++) {
+      const av = w[i].v.clone().sub(w[i - 1].v).divideScalar(h)
+      const m = av.length() * 180 / Math.PI
+      if (m > acc.v) acc = { v: m, t: w[i].t }
+      if (prevA) { const j = av.clone().sub(prevA).length() * 180 / Math.PI; if (j > jerk.v) jerk = { v: j, t: w[i].t } }
+      prevA = av
+    }
+    // 100 ms window acceleration, the verifier's metric
+    let win = 0
+    for (let i = 12; i < w.length; i++) win = Math.max(win, w[i].v.clone().sub(w[i - 12].v).length() / 0.1 * 180 / Math.PI)
+    console.log(`  angular accel: peak ${acc.v.toFixed(1)}°/s² @${acc.t.toFixed(2)}s, 100 ms window ${win.toFixed(1)}°/s², max accel step between 120 Hz frames ${jerk.v.toFixed(2)}°/s² @${jerk.t.toFixed(2)}s`)
+    // ship attitude after the passenger stands (first time the eye leaves the seat after the ramp opens)
+    const ro = cine.events.find((e) => e.type === 'ramp' && e.value === 'open' && e.t > 10)
+    if (ro) {
+      const q0 = at(ro.t)
+      let dev = 0
+      for (let t = ro.t; t <= cine.duration; t += h) { const q = at(t); if (sam.sample(t, s).space !== 'ship') break; dev = Math.max(dev, 2 * Math.acos(Math.min(1, Math.abs(q.dot(q0)))) * 180 / Math.PI) }
+      console.log(`  attitude change from ramp-open (${ro.t.toFixed(2)} s) to the end of the walk: ${dev.toFixed(4)}°`)
+    }
+  }
   // the previous piecewise slerp, for comparison
   const ks = [...cine.keyframes].sort((a, b) => a.t - b.t)
   const slerpAt = (t) => {

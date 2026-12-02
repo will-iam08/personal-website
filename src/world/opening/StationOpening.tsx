@@ -52,14 +52,15 @@ const MODELS = ['/models/station.glb', '/models/shuttle.glb', '/models/labpad.gl
 const ANCHOR_FALLBACK: Record<string, [number, number, number]> = {
   CamSeat: [0, 2.0, -0.8], CamCockpit: [0, 2.2, -2.8], CamRampTop: [0, 2.5, 5.9], CamRampBottom: [0, 1.7, 9.5], PilotSeat: [-0.6, 1.2, -3.2],
   // ride redesign (CONTRACT §1, Codex): seated co-pilot eye and the rear-ramp walk, eye positions in shuttle-root metres.
-  // CamCopilot / ExitSeatRise are Codex's values; ExitRearDoor / ExitRampFoot coincide with the v5 CamRampTop / CamRampBottom;
-  // ExitStand / ExitCockpitDoor / ExitAisle are provisional until the glb lands (the authored nodes always win).
+  // values measured from the delivered shuttle.glb (Codex 6f9744f); the authored nodes always win.
   CamCopilot: [0.62, 1.92, -3.55],
   ExitSeatRise: [0.62, 2.37, -3.55],
-  ExitStand: [0.3, 2.37, -2.9],
-  ExitCockpitDoor: [0, 2.37, -2.2],
+  ExitStand: [0.62, 2.37, -2.65],
+  ExitCockpitDoor: [0, 2.37, -2.3],
   ExitAisle: [0, 2.37, 1.0],
   ExitRearDoor: [0, 2.37, 5.7],
+  ExitRampHinge: [0, 2.457, 6.03],
+  ExitRampTip: [0, 1.833, 8.46],
   ExitRampFoot: [0, 1.68, 8.5],
 }
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2)
@@ -68,7 +69,8 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * k
 const smooth = (k: number) => k * k * (3 - 2 * k)
 /** parked attitude on a pad: nose −Z, level */
 const qIdent = new THREE.Quaternion()
-const DUR = { arrive: 5600, ramp: 1300, walkout: 3200, yes: 2600, no: 4800 } as const
+// yes: the boarding walk from the platform up the ramp (~18 m); its ramp part runs at ~1.4 m/s like the authored walks
+const DUR = { arrive: 5600, ramp: 1300, walkout: 3200, yes: 6500, no: 4800 } as const
 const RSTART = new THREE.Vector3(0, 1.0, 3.9)
 const RBOT = new THREE.Vector3(0, 0, 7.4)
 const FOV = 56
@@ -430,7 +432,7 @@ export const StationOpening: React.FC<Props> = ({
     hold: null as number | null,
     inCabin: false,
     /** after flight_out: ease the camera from the last cinematic pose (opening space) to the title view */
-    home: null as null | { pos: THREE.Vector3; look: THREE.Vector3; t0: number },
+    home: null as null | { pos: THREE.Vector3; look: THREE.Vector3; fov: number; el: number; shipVel: THREE.Vector3 | null },
     cine: null as null | {
       name: CineName
       sampler: CineSampler
@@ -451,6 +453,9 @@ export const StationOpening: React.FC<Props> = ({
     },
   })
   const cineSample = useMemo(() => newCineSample(), [])
+  const walkSample = useMemo(() => newCineSample(), [])
+  /** flight_in's first authored look point (shuttle-local), the target gaze at the end of the boarding walk */
+  const boardLook = useRef<THREE.Vector3 | null>(null)
   const camUp = useMemo(() => new THREE.Vector3(), [])
   const shipQ = useMemo(() => new THREE.Quaternion(), [])
   const outdoor = useRef<THREE.Group>(null)
@@ -638,12 +643,27 @@ export const StationOpening: React.FC<Props> = ({
       applyCineSilently(Math.max(0, st.current.cine!.sampler.cine.duration - 2.5))
     }
   }
-  /** current camera pose (opening space) as the start of the glide to the title view */
-  const homeFromCamera = () => ({
-    pos: camera.position.clone().sub(OPEN_OFFSET),
-    look: new THREE.Vector3(0, 0, -20).applyQuaternion(camera.quaternion).add(camera.position).sub(OPEN_OFFSET),
-    t0: performance.now(),
-  })
+  /**
+   * current camera pose (opening space) as the start of the glide to the title view. When it ends a fly-out, the departing
+   * shuttle keeps its last velocity (sampled from the data) and is hidden only once the glide is over, so it never pops out in view.
+   */
+  const homeFromCamera = () => {
+    const c = st.current.cine
+    let shipVel: THREE.Vector3 | null = null
+    if (c && c.name === 'flight_out') {
+      const ct = Math.min(c.sampler.cine.duration, (performance.now() - c.t0 + c.offset) / 1000)
+      const a = c.sampler.sample(Math.max(0, ct - 0.25), newCineSample()).shipPos.clone()
+      const b = c.sampler.sample(ct, newCineSample()).shipPos
+      shipVel = b.sub(a).divideScalar(0.25)
+    }
+    return {
+      pos: camera.position.clone().sub(OPEN_OFFSET),
+      look: new THREE.Vector3(0, 0, -20).applyQuaternion(camera.quaternion).add(camera.position).sub(OPEN_OFFSET),
+      fov: (camera as THREE.PerspectiveCamera).fov ?? FOV,
+      el: 0,
+      shipVel,
+    }
+  }
   const snapTitle = () => {
     // the app ends a skipped fly-out (Esc) ~0.4 s after the skip, while the tail is still playing: glide home from
     // the current pose like the natural end does, instead of cutting
@@ -653,11 +673,11 @@ export const StationOpening: React.FC<Props> = ({
     props.current.onCaption?.(null)
     st.current.pendingSkip = false
     boardMode.current = 'idle'
-    m.sh.visible = false
+    m.sh.visible = !!st.current.home?.shipVel
     m.rs.visible = false
     st.current.mode = 'title'
     st.current.fast = false
-    setFov(FOV)
+    if (!st.current.home) setFov(FOV)
   }
   const snapLanded = () => {
     st.current.cine = null
@@ -744,7 +764,14 @@ export const StationOpening: React.FC<Props> = ({
         st.current.mode = mode
         st.current.t0 = performance.now()
       },
-      state: () => ({ mode: st.current.mode, ct: st.current.cine?.frozen ?? null, cam: camera.position.toArray(), ship: m.sh.position.toArray() }),
+      state: () => {
+        const c = st.current.cine
+        return {
+          mode: st.current.mode, ct: c ? (c.frozen ?? (performance.now() - c.t0 + c.offset) / 1000) : null, cine: c?.name ?? null,
+          cam: camera.position.toArray(), dir: camera.getWorldDirection(new THREE.Vector3()).toArray(),
+          ship: m.sh.position.toArray(), shipVisible: m.sh.visible, fov: (camera as THREE.PerspectiveCamera).fov,
+        }
+      },
       /** freeze a cinematic at time t (seconds): window.__opening.cine('flight_in', 22) */
       cine: (name: CineName, t: number) => {
         m.rs.visible = false
@@ -812,14 +839,20 @@ export const StationOpening: React.FC<Props> = ({
         const eye = tmp.set(STCAM.x + s.tx * 2, STCAM.y - s.ty * 0.8, STCAM.z)
         const lk = tmp2.set(s.tx * 30, 44 - s.ty * 14, -60)
         if (s.home) {
-          const h = reduce ? 1 : Math.min(1, (performance.now() - s.home.t0) / HOME_BLEND_MS)
+          // advance by clamped frame time, not wall time: mounting the title UI can stall one frame for ~1 s
+          s.home.el += Math.min(dt, 0.05) * 1000
+          const h = reduce ? 1 : Math.min(1, s.home.el / HOME_BLEND_MS)
           const w = ease(h)
           eye.lerpVectors(s.home.pos, eye, w)
           lk.lerpVectors(s.home.look, lk, w)
-          if (h >= 1) s.home = null
-        }
+          if (s.home.shipVel) m.sh.position.addScaledVector(s.home.shipVel, Math.min(dt, 0.05) * (1 + 1.5 * h))
+          setFov(lerp(s.home.fov, FOV, w))
+          if (h >= 1) {
+            s.home = null
+            m.sh.visible = false
+          }
+        } else setFov(FOV)
         cam(eye, lk)
-        setFov(FOV)
       } else if (mode === 'arrive') {
         const a = k(DUR.arrive)
         const u = ease(a)
@@ -892,15 +925,23 @@ export const StationOpening: React.FC<Props> = ({
         else m.rs.position.lerpVectors(p2, p1, (wa - 0.6) / 0.4)
         if (wa >= 1) m.rs.visible = false
         if (mode === 'yes') {
-          const c = ease(seg(a, 0.15, 1))
+          // one eased walk along platform → speech point → ramp foot → ramp top, parametrised by path length (constant
+          // pace between legs); the gaze settles on flight_in's first authored look so the hand-off has no turn
           const sp = tmp2.copy(SPEECH_POS).setY(41.75)
           const rb = rampWorld(anchor('CamRampBottom') ?? new THREE.Vector3(0, 1.7, 9.5))
           const rt = rampWorld(anchor('CamRampTop') ?? new THREE.Vector3(0, 2.5, 5.9))
-          const pos = new THREE.Vector3()
-          if (c < 0.45) pos.lerpVectors(STCAM, sp, c / 0.45)
-          else if (c < 0.75) pos.lerpVectors(sp, rb, (c - 0.45) / 0.3)
-          else pos.lerpVectors(rb, rt, (c - 0.75) / 0.25)
-          cam(pos, rampWorld(new THREE.Vector3(0, 1.9, 0)))
+          const legs = [STCAM, sp, rb, rt]
+          const lens = [STCAM.distanceTo(sp), sp.distanceTo(rb), rb.distanceTo(rt)]
+          let d = ease(seg(a, 0.1, 1)) * (lens[0] + lens[1] + lens[2])
+          let leg = 0
+          while (leg < 2 && d > lens[leg]) d -= lens[leg++]
+          const pos = new THREE.Vector3().lerpVectors(legs[leg], legs[leg + 1], Math.min(1, d / (lens[leg] || 1)))
+          if (!boardLook.current) boardLook.current = new CineSampler(loadCinematic('flight_in'), anchor).sample(0, newCineSample()).camLook.clone()
+          const firstLook = boardLook.current
+          const lk = rampWorld(new THREE.Vector3(0, 1.9, 0).lerp(firstLook, smooth(seg(a, 0.55, 1))))
+          // start from the question's gaze (the researcher's face, as in 'ask') and turn toward the hatch over ~1.3 s
+          lk.lerp(v1.copy(m.rs.position).setY(m.rs.position.y + 1.5), 1 - smooth(seg(a, 0, 0.2)))
+          cam(pos, lk)
           if (a >= 1) {
             m.rs.visible = false
             const skipRest = s.fast || reduce
@@ -1015,17 +1056,22 @@ export const StationOpening: React.FC<Props> = ({
           } else {
             cam(cineSample.camPos, cineSample.camLook)
           }
-          // first-person exit: subtle walking head bob from the ramp-open cue to the end of the flight
-          if (!reduce && cineSample.space === 'ship') {
-            const ro = c.events.find((e) => e.type === 'ramp' && e.value === 'open' && e.t > 10)
-            if (ro) {
-              const k0 = Math.min(1, Math.max(0, (ct - ro.t - 0.3) / 0.5)) * Math.min(1, Math.max(0, (dur - ct) / 0.4 + 0.15))
+          // first-person walk (boarding and exit): subtle head bob while the eye actually walks through the cabin / down the ramp,
+          // measured from the authored eye track itself (ship-local horizontal speed), so it never bobs while seated
+          if (!reduce && cineSample.space === 'ship' && ct > 0.1) {
+            c.sampler.sample(ct - 0.1, walkSample)
+            if (walkSample.space === 'ship') {
+              const speed = Math.hypot(cineSample.camPos.x - walkSample.camPos.x, cineSample.camPos.z - walkSample.camPos.z) / 0.1
+              const k0 = smooth(Math.min(1, Math.max(0, (speed - 0.25) / 0.5)))
               if (k0 > 0) camera.position.y += Math.sin(ct * 9.2) * 0.013 * k0
             }
           }
           // mouse parallax (look around a little) + shake
-          camera.rotateY(-s.tx * 0.35)
-          camera.rotateX(-s.ty * 0.2)
+          // (faded in over the first 1.5 s, since the boarding walk has none, and out over the last 1.5 s of flight_in,
+          // since the player controller takes over without it)
+          const look = Math.min(1, ct / 1.5) * (c.name === 'flight_in' ? Math.min(1, Math.max(0, (dur - ct) / 1.5)) : 1)
+          camera.rotateY(-s.tx * 0.35 * look)
+          camera.rotateX(-s.ty * 0.2 * look)
           let shakeAmp = 0
           for (let i = c.shakes.length - 1; i >= 0; i--) {
             const sk = c.shakes[i]
@@ -1061,11 +1107,14 @@ export const StationOpening: React.FC<Props> = ({
           if (ct >= dur) {
             P.onCaption?.(null)
             const name = c.name
+            // the walk-off ends on the station deck: glide from that pose to the title view instead of cutting
+            const home = name === 'flight_out' ? homeFromCamera() : null
             s.cine = null
             s.inCabin = false
             m.cabinLight.intensity = 0
             m.cockpitLight.intensity = 0
-            setFov(FOV)
+            // flight_in hands the eye to the player controller, which eases the fov itself; flight_out glides home
+            if (!home && name !== 'flight_in') setFov(FOV)
             if (name === 'flight_in') {
               setRamp(0)
               snapLanded()
@@ -1073,9 +1122,8 @@ export const StationOpening: React.FC<Props> = ({
               poseRef.current = { ...ROOFTOP_SPAWN }
               P.onTransitionEnd?.('play')
             } else {
-              // the walk-off ends on the station deck: glide from that pose to the title view instead of cutting
-              s.home = homeFromCamera()
-              m.sh.visible = false
+              s.home = home
+              m.sh.visible = !!home?.shipVel
               boardMode.current = 'idle'
               s.mode = 'title'
               s.fast = false
@@ -1090,8 +1138,8 @@ export const StationOpening: React.FC<Props> = ({
     }
 
     // ----- shared ambient motion -----
-    // keep the docked shuttle bobbing subtly while the visitor roams the roof
-    if (m.hover) m.hover.setEffectiveWeight(mode === 'landed' && !reduce ? 1 : 0)
+    // the Hover clip moves the root: never on a pad (CONTRACT: parked shuttle sits on its gear, no bobbing)
+    if (m.hover) m.hover.setEffectiveWeight(0)
     m.shMixer.update(reduce ? 0 : Math.min(dt, 0.05))
     m.rsMixer.update(reduce ? 0 : Math.min(dt, 0.05))
     pilot?.mixer.update(reduce ? 0 : Math.min(dt, 0.05))

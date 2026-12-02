@@ -63,11 +63,13 @@ export type AnchorResolver = (name: string) => THREE.Vector3 | null
 
 const _a = new THREE.Vector3()
 
-/** Non-uniform Catmull-Rom (finite-difference tangents) on a scalar series. */
-function hermite(ts: number[], vs: number[], i: number, u: number): number {
-  const n = ts.length
+/**
+ * Non-uniform Catmull-Rom (finite-difference tangents) on a scalar series. `lo`/`hi` bound the neighbour keys used for the
+ * tangents (camera tracks pass the run of keys in the same camera space, so a ship↔world switch never bends the curve).
+ */
+function hermite(ts: number[], vs: number[], i: number, u: number, lo = 0, hi = ts.length - 1): number {
   const p1 = vs[i], p2 = vs[i + 1]
-  const i0 = Math.max(0, i - 1), i3 = Math.min(n - 1, i + 2)
+  const i0 = Math.max(lo, i - 1), i3 = Math.min(hi, i + 2)
   const dt = ts[i + 1] - ts[i]
   const m1 = ((p2 - vs[i0]) / (ts[i + 1] - ts[i0] || 1)) * dt
   const m2 = ((vs[i3] - p1) / (ts[i3] - ts[i] || 1)) * dt
@@ -119,7 +121,13 @@ export class CineSampler {
       qs.push(q)
     }
     this.qcols = [0, 1, 2, 3].map((j) => qs.map((q) => q[j]))
+    // first / last key index of the camera-space run each key belongs to
+    const sp = ks.map((k) => k.camera.space ?? 'ship')
+    this.runLo = sp.map((_, i) => { let j = i; while (j > 0 && sp[j - 1] === sp[i]) j--; return j })
+    this.runHi = sp.map((_, i) => { let j = i; while (j < sp.length - 1 && sp[j + 1] === sp[i]) j++; return j })
   }
+  private runLo: number[]
+  private runHi: number[]
   private qcols: number[][]
   readonly keys: CineKey[]
   private cols: Record<string, number[]>
@@ -146,8 +154,10 @@ export class CineSampler {
     const sb = ks[i + 1].camera.space ?? 'ship'
     out.space = sa
     if (sa === sb) {
-      out.camPos.set(hermite(this.ts, c.ox, i, u), hermite(this.ts, c.oy, i, u), hermite(this.ts, c.oz, i, u))
-      out.camLook.set(hermite(this.ts, c.lx, i, u), hermite(this.ts, c.ly, i, u), hermite(this.ts, c.lz, i, u))
+      const lo = this.runLo[i], hi = this.runHi[i]
+      const h = (col: number[]) => hermite(this.ts, col, i, u, lo, hi)
+      out.camPos.set(h(c.ox), h(c.oy), h(c.oz))
+      out.camLook.set(h(c.lx), h(c.ly), h(c.lz))
     } else {
       // space switch: hold the earlier key's camera until the next key (author keys so the cut is invisible)
       out.camPos.copy(this.resolved[i].off)

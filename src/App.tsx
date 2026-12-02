@@ -105,7 +105,7 @@ export default function App() {
 
   // Safety net: if the world never reports the end of a fly-in/out (no WebGL, older world build), finish it anyway.
   // v4: 'entering' ends in the boarding question (never skip past it); after a choice, finish toward play/title.
-  // The timeouts must outlast the real cinematics (boarding walk ~2.6 s + flight_in; flight_out), or they cut the walk-off short,
+  // The timeouts must outlast the real cinematics (boarding walk ~6.5 s + flight_in; flight_out), or they cut the walk-off short,
   // so they follow the authored durations (design/cinematics/*.json) plus a margin.
   useEffect(() => {
     let id = 0
@@ -117,7 +117,7 @@ export default function App() {
     if (screen === 'entering') id = window.setTimeout(onBoardingAsk, 20000)
     else if (screen === 'leaving') after(flightSeconds('flight_out'), 15, () => onTransitionEnd('title'))
     else if (screen === 'boarding' && boardingChoice)
-      after(flightSeconds('flight_in'), 2.6 + 15, () => onTransitionEnd(boardingChoice === 'yes' ? 'play' : 'title'))
+      after(flightSeconds('flight_in'), 6.5 + 15, () => onTransitionEnd(boardingChoice === 'yes' ? 'play' : 'title'))
     return () => {
       live = false
       window.clearTimeout(id)
