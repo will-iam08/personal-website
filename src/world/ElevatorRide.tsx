@@ -165,7 +165,7 @@ function createFloorScreenRig(): FloorScreenRig {
 
     // Large floor code (L1 / B1)
     g.fillStyle = '#d6f2ff'
-    g.font = '700 50px "Silkscreen", "Orbitron", monospace'
+    g.font = '700 50px "Inter", sans-serif'
     g.textAlign = 'left'
     g.textBaseline = 'middle'
     g.fillText(floorCode, 92, 46)
@@ -173,7 +173,7 @@ function createFloorScreenRig(): FloorScreenRig {
     // Subtitle label
     const sub = floorCode === 'B1' ? 'SERVER CORE' : floorCode === 'L2' ? 'OBSERVATORY' : 'MAIN LAB'
     g.fillStyle = accent
-    g.font = '700 13px "Silkscreen", monospace'
+    g.font = '700 13px "Inter", sans-serif'
     g.fillText(sub, 94, 83)
 
     glbTex.needsUpdate = true

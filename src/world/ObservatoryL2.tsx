@@ -313,10 +313,10 @@ function textTexture(lines: string[], w = 512, h = 128, accent = '#e69b28'): THR
   g.fillStyle = accent
   g.textAlign = 'center'
   g.textBaseline = 'middle'
-  g.font = '700 40px "Silkscreen", monospace'
+  g.font = '700 40px "Inter", sans-serif'
   g.fillText(lines[0], w / 2, h * 0.38)
   g.fillStyle = '#d6f2ff'
-  g.font = '700 26px "Noto Sans SC", "Silkscreen", monospace'
+  g.font = '700 26px "Noto Sans SC", "Inter", sans-serif'
   g.fillText(lines[1] ?? '', w / 2, h * 0.76)
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace

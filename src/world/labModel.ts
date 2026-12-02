@@ -13,7 +13,7 @@ import { LAB_Y, type AABB, type PlayerPose } from './layout'
 export const AUTHORED_BASEMENT = false
 
 /** emissive intensity scale for the authored neon/lamp materials (KHR_materials_emissive_strength 2-3 reads washed out through bloom) */
-const NEON_SCALE = 0.62
+const NEON_SCALE = 0.4
 
 export interface LabStationData {
   anchor: [number, number, number]

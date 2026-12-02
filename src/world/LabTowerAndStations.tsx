@@ -331,16 +331,20 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       h: number,
       draw: (g: CanvasRenderingContext2D, c: HTMLCanvasElement) => void,
     ) => {
+      // supersampled 4x: the draw code keeps its small logical coordinates, text and edges stay sharp with linear filtering
+      const SS = 4
       const c = document.createElement('canvas')
-      c.width = w
-      c.height = h
+      c.width = w * SS
+      c.height = h * SS
+      const logical = { width: w, height: h } as HTMLCanvasElement
       const g = c.getContext('2d')
       const tex = makePixelCanvasTexture(c)
       disposables.push(tex)
       const paint = () => {
         if (!g) return
-        g.imageSmoothingEnabled = false
-        draw(g, c)
+        g.setTransform(SS, 0, 0, SS, 0, 0)
+        g.imageSmoothingEnabled = true
+        draw(g, logical)
         tex.needsUpdate = true
       }
       paint()
@@ -782,7 +786,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       g.strokeStyle = '#38ff9c'
       g.strokeRect(0.5, 0.5, 47, 23)
       g.fillStyle = '#38ff9c'
-      g.font = '8px "Silkscreen", monospace'
+      g.font = '8px "Inter", sans-serif'
       g.textBaseline = 'top'
       g.fillText('LAB-01', 4, 3)
       g.fillText('ONLINE', 4, 13)
@@ -794,7 +798,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       g.strokeStyle = '#ffffff'
       g.strokeRect(0.5, 0.5, 19, 51)
       g.fillStyle = '#ffffff'
-      g.font = '13px "Fusion Pixel", monospace'
+      g.font = '13px "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif'
       g.textBaseline = 'top'
       ;['实', '验', '室'].forEach((ch, idx) => g.fillText(ch, 3, 5 + idx * 15))
     })
@@ -803,7 +807,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       g.fillStyle = '#05060d'
       g.fillRect(0, 0, 80, 16)
       g.fillStyle = '#ffffff'
-      g.font = '10px "Silkscreen", monospace'
+      g.font = '10px "Inter", sans-serif'
       g.textBaseline = 'top'
       g.fillText('W.LI  LAB', 6, 3)
     })
@@ -814,7 +818,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       g.strokeStyle = '#ffb000'
       g.strokeRect(1, 1, 126, 22)
       g.fillStyle = '#ffb000'
-      g.font = '700 12px "Silkscreen", "Fusion Pixel", monospace'
+      g.font = '700 12px "Inter", "Noto Sans SC", "Microsoft YaHei", sans-serif'
       g.textAlign = 'center'
       g.textBaseline = 'middle'
       g.fillText('LAB 实验室', 64, 12)
@@ -824,11 +828,11 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       g.fillStyle = '#05060d'
       g.fillRect(0, 0, 64, 20)
       g.fillStyle = '#ff2bd6'
-      g.font = '7px "Silkscreen", monospace'
+      g.font = '7px "Inter", sans-serif'
       g.textBaseline = 'top'
       g.fillText('HOBBIES', 2, 1)
       g.fillStyle = '#00e5ff'
-      g.font = '8px "Fusion Pixel", monospace'
+      g.font = '8px "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif'
       g.fillText('兴趣 · 电影', 2, 10)
     })
 
@@ -839,11 +843,11 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       g.strokeStyle = '#ffb000'
       g.strokeRect(0.5, 0.5, 47, 63)
       g.fillStyle = '#ffb000'
-      g.font = '7px "Silkscreen", monospace'
+      g.font = '7px "Inter", sans-serif'
       g.textBaseline = 'top'
       g.fillText('GYM', 15, 3)
       g.fillStyle = '#00e5ff'
-      g.font = '8px "Fusion Pixel", monospace'
+      g.font = '8px "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif'
       g.fillText('健身', 16, 12)
       g.fillStyle = '#d8f6ff'
       g.fillRect(21, 30, 6, 10)
@@ -858,7 +862,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       g.fillRect(6, 23, 4, 8)
       g.fillRect(38, 23, 4, 8)
       g.fillStyle = '#8094aa'
-      g.font = '5px "Silkscreen", monospace'
+      g.font = '5px "Inter", sans-serif'
       g.fillText('LIFT · RUN', 8, 52)
     })
 
@@ -890,10 +894,10 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       g.fillRect(40, 6, 1, 6)
       g.fillRect(41, 6, 4, 2)
       g.fillStyle = '#00e5ff'
-      g.font = '6px "Silkscreen", monospace'
+      g.font = '6px "Inter", sans-serif'
       g.textBaseline = 'top'
       g.fillText('HIKING', 2, 2)
-      g.font = '7px "Fusion Pixel", monospace'
+      g.font = '7px "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif'
       g.fillText('爬山', 2, 9)
     })
 
@@ -909,7 +913,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       g.fillRect(41, 16, 2, 8)
       g.fillStyle = '#ffe14a'
       g.fillRect(30, 15, 2, 2)
-      g.font = '5px "Silkscreen", monospace'
+      g.font = '5px "Inter", sans-serif'
       g.textBaseline = 'top'
       g.fillStyle = '#38ff9c'
       g.fillText('TENNIS', 14, 27)
@@ -936,7 +940,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
         scopeCtx.fillRect(x, y, 1, 1)
       }
       scopeCtx.fillStyle = '#ffe14a'
-      scopeCtx.font = '5px "Silkscreen", monospace'
+      scopeCtx.font = '5px "Inter", sans-serif'
       scopeCtx.textBaseline = 'top'
       scopeCtx.fillText('MPU6050 AX', 1, 1)
       scopeTex.needsUpdate = true
@@ -950,11 +954,11 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       g.strokeStyle = '#ffb000'
       g.strokeRect(0.5, 0.5, 71, 15)
       g.fillStyle = '#ffb000'
-      g.font = '7px "Silkscreen", monospace'
+      g.font = '7px "Inter", sans-serif'
       g.textBaseline = 'top'
       g.fillText('EXIT', 4, 4)
       g.fillStyle = '#d8f6ff'
-      g.font = '8px "Fusion Pixel", monospace'
+      g.font = '8px "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif'
       g.fillText('出口 ▸ 屋顶', 26, 3)
     })
 
@@ -962,7 +966,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       g.fillStyle = '#05060d'
       g.fillRect(0, 0, 56, 14)
       g.fillStyle = '#ffb000'
-      g.font = '7px "Silkscreen", monospace'
+      g.font = '7px "Inter", sans-serif'
       g.textBaseline = 'top'
       g.fillText('AWARDS', 4, 3)
     })
@@ -1017,12 +1021,12 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
     const TIER = 0.62 // vertical step between the three tiers (> LABEL_H, so tiers never touch)
     const skillOrbitGroup = new THREE.Group()
     skillLabels.forEach((word, i) => {
-      // drawn at 2x (14 px Silkscreen on a 24 px canvas) so the glyphs stay crisp when the sprite is ~2 m wide
-      const cw = 16 + word.length * 16 // Silkscreen 14px bold advances up to ~16 px per glyph
+      // 14 px Inter on a 24 px logical canvas (supersampled by mkCanvasTex) so the glyphs stay sharp when the sprite is ~2 m wide
+      const cw = 16 + word.length * 16 // generous width per glyph; the text is centred
       const sc = mkCanvasTex(cw, 24, (g) => {
         g.clearRect(0, 0, cw, 24)
         g.fillStyle = i % 2 ? '#4fc8ff' : '#ff6ad5'
-        g.font = '700 14px "Silkscreen", monospace'
+        g.font = '700 14px "Inter", sans-serif'
         g.textBaseline = 'top'
         g.textAlign = 'center'
         g.fillText(word, cw / 2, 4, cw - 4)
@@ -1124,17 +1128,17 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       g.fillStyle = '#0b1826'
       g.fillRect(4, 4, 248, 22)
       g.fillStyle = '#24d4f0'
-      g.font = '700 13px "Silkscreen", monospace'
+      g.font = '700 13px "Inter", sans-serif'
       g.textBaseline = 'top'
       g.fillText('SIGN WALL', 10, 8)
       g.fillStyle = '#d8f6ff'
-      g.font = '14px "VT323", "Fusion Pixel", monospace'
+      g.font = '14px "Inter", "Noto Sans SC", "Microsoft YaHei", sans-serif'
       activeSigns.forEach((sg, idx) => {
         const line = `> ${sg.author.slice(0, 10)}: ${sg.message.slice(0, 28)}`
         g.fillText(line, 10, 34 + idx * 21)
       })
       g.fillStyle = '#ff4ad8'
-      g.font = '13px "Silkscreen", monospace'
+      g.font = '13px "Inter", sans-serif'
       g.fillText('> sign the wall_', 10, 120)
     }
     return makePixelCanvasTexture(c)

@@ -4,6 +4,7 @@ import { Canvas } from '@react-three/fiber'
 import type { ChapterId, Floor, Screen, StationId, WorldProps } from '@/types/portfolio'
 import { t, useAppStore } from '@/state'
 import { createProjectShowcaseController } from './textures'
+import { setMaxAnisotropy } from './texQuality'
 import {
   computeWorldLayout,
   ROOFTOP_SPAWN,
@@ -151,7 +152,7 @@ const AccessibleStationFallback: React.FC<
                   border: 0,
                   boxShadow: 'inset 0 0 0 2px #1b2a44',
                   color: '#d8f6ff',
-                  fontFamily: '"Silkscreen", "Fusion Pixel", monospace',
+                  fontFamily: '"Inter", "Noto Sans SC", "Microsoft YaHei", sans-serif',
                   fontSize: 12,
                   cursor: 'pointer',
                 }}
@@ -371,13 +372,15 @@ export const World: React.FC<WorldProps> = ({
       {webglAvailable ? (
         <WorldErrorBoundary fallback={fallbackNode}>
           <Canvas
-            dpr={0.72}
+            // Realistic pipeline: full resolution (device pixel ratio, capped at 2), MSAA in the composer, ACES + sRGB out (PostFx).
+            dpr={[1, 2]}
             camera={{ fov: 56, near: 0.25, far: 1500, position: [0, 8, 170] }}
             gl={{ antialias: false, powerPreference: 'high-performance' }}
-            style={{ width: '100%', height: '100%', imageRendering: 'pixelated' }}
+            style={{ width: '100%', height: '100%' }}
             onCreated={({ gl }) => {
               gl.setClearColor('#05060d', 1)
-              gl.domElement.style.imageRendering = 'pixelated'
+              gl.outputColorSpace = 'srgb'
+              setMaxAnisotropy(gl)
               // dev-only: lets tests/v5-flow.mjs read renderer.info (draw calls, textures)
               if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__renderer = gl
             }}

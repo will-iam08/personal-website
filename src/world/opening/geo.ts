@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { smoothTexture } from '../texQuality'
 
 /** Merged-box geometry builder (port of the mockup's G/quad/box). Vertex colours are authored in sRGB. */
 export interface Geo {
@@ -60,7 +61,5 @@ export function seeded(seed: number) {
 export function pixTex(c: HTMLCanvasElement): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
-  t.magFilter = t.minFilter = THREE.NearestFilter
-  t.generateMipmaps = false
-  return t
+  return smoothTexture(t)
 }

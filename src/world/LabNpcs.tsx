@@ -319,12 +319,12 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
         bubbleCtx.fillStyle = '#0a0f1ef0'
         bubbleCtx.fillRect(83, 19, 10, 5)
         bubbleCtx.fillStyle = '#ff2bd6'
-        bubbleCtx.font = '700 7px "Silkscreen", monospace'
+        bubbleCtx.font = '700 7px "Inter", sans-serif'
         bubbleCtx.textBaseline = 'top'
         bubbleCtx.fillText(def.name, 4, 5)
         const nameW = bubbleCtx.measureText(def.name).width
         bubbleCtx.fillStyle = '#d8f6ff'
-        bubbleCtx.font = loc === 'zh' ? '9px "Fusion Pixel", monospace' : '11px "VT323", monospace'
+        bubbleCtx.font = loc === 'zh' ? '9px "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif' : '11px "Inter", sans-serif'
         const rawText = def.line[loc] || def.line.en
         const maxChars = loc === 'zh' ? 12 : 20
         const clipped = rawText.length > maxChars ? `${rawText.slice(0, maxChars - 1)}…` : rawText

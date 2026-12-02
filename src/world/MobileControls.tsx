@@ -96,7 +96,7 @@ const NEON_BUTTON_STYLE: React.CSSProperties = {
   boxShadow: 'inset 0 0 0 2px #00e5ff, 0 0 14px rgba(0, 229, 255, 0.25)',
   clipPath: CHAMFER_CLIP,
   color: '#d8f6ff',
-  fontFamily: '"Silkscreen", "Fusion Pixel", monospace',
+  fontFamily: '"Inter", "Noto Sans SC", "Microsoft YaHei", sans-serif',
   WebkitFontSmoothing: 'none',
   cursor: 'pointer',
   touchAction: 'manipulation',

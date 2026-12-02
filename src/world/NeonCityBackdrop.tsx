@@ -96,7 +96,7 @@ export const NeonCityBackdrop: React.FC<NeonCityBackdropProps> = ({
         g.strokeStyle = '#ffffff'
         g.strokeRect(0.5, 0.5, c.width - 1, c.height - 1)
         g.fillStyle = '#ffffff'
-        g.font = '10px "Fusion Pixel", monospace'
+        g.font = '10px "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif'
         g.textBaseline = 'top'
         Array.from(word).forEach((ch, i) => g.fillText(ch, 2, 3 + i * 12))
       }
@@ -157,7 +157,7 @@ export const NeonCityBackdrop: React.FC<NeonCityBackdropProps> = ({
         a.g.fillStyle = '#ff2bd6'
         a.g.fillRect(0, 0, 64, 2)
         a.g.fillRect(0, 34, 64, 2)
-        a.g.font = '8px "Silkscreen", monospace'
+        a.g.font = '8px "Inter", sans-serif'
         a.g.textBaseline = 'top'
         a.g.fillStyle = '#00e5ff'
         const off = -((tick * 0.6) % 330)
@@ -174,11 +174,11 @@ export const NeonCityBackdrop: React.FC<NeonCityBackdropProps> = ({
         b.g.strokeStyle = '#ffb000'
         b.g.strokeRect(0.5, 0.5, 63, 35)
         b.g.fillStyle = '#ffb000'
-        b.g.font = '14px "Silkscreen", monospace'
+        b.g.font = '14px "Inter", sans-serif'
         b.g.textBaseline = 'top'
         b.g.fillText(met[0], 4, 4)
         b.g.fillStyle = '#d8f6ff'
-        b.g.font = '7px "Silkscreen", monospace'
+        b.g.font = '7px "Inter", sans-serif'
         b.g.fillText(met[1], 4, 24)
         b.t.needsUpdate = true
       }
@@ -195,7 +195,7 @@ export const NeonCityBackdrop: React.FC<NeonCityBackdropProps> = ({
             20 + Math.round(Math.sin(x * 0.25 + tick * 0.08) * 8 * Math.sin(tick * 0.01 + x * 0.02))
           o.g.fillRect(x, y, 1, 1)
         }
-        o.g.font = '6px "Silkscreen", monospace'
+        o.g.font = '6px "Inter", sans-serif'
         o.g.textBaseline = 'top'
         o.g.fillText('ESP32 // MPU6050 LIVE', 2, 2)
         o.t.needsUpdate = true
@@ -206,10 +206,10 @@ export const NeonCityBackdrop: React.FC<NeonCityBackdropProps> = ({
         h.g.fillStyle = on ? '#ff2bd6' : '#05060d'
         h.g.fillRect(0, 0, 64, 36)
         h.g.fillStyle = on ? '#05060d' : '#ff2bd6'
-        h.g.font = '11px "Silkscreen", monospace'
+        h.g.font = '11px "Inter", sans-serif'
         h.g.textBaseline = 'top'
         h.g.fillText('HIRE ME', 6, 4)
-        h.g.font = '6px "Silkscreen", monospace'
+        h.g.font = '6px "Inter", sans-serif'
         h.g.fillText('WINTER 2027 CO-OP', 2, 20, 60)
         h.g.fillText(emailShort || 'W624LI@UWATERLOO', 3, 28)
         h.t.needsUpdate = true

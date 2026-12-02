@@ -13,7 +13,7 @@ interface Props {
 }
 
 const WORDS = ['工程', '固件', '电路', '实验室', '芯片', '信号', '数据', '开放']
-const FONT_ZH = '12px Fusion, "PingFang SC", sans-serif'
+const FONT_ZH = '12px "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif'
 
 /**
  * Static Skyline Station 7 city (fixed layout, no recycling) plus instanced sky traffic and ground cars.
@@ -24,26 +24,38 @@ const FONT_ZH = '12px Fusion, "PingFang SC", sans-serif'
 export const SkylineCity: React.FC<Props> = ({ content, projectShowcase, reducedMotion }) => {
   const res = useMemo(() => {
     const { rnd, pick } = seeded(5)
+    const nr = seeded(97).rnd
     const disposables: Array<{ dispose: () => void }> = []
 
-    // window emissive texture
+    // the first random numbers used to feed the old pixel window texture; draw them anyway so the city layout stays identical
+    for (let y = 2; y < 64; y += 4)
+      for (let x = 2; x < 64; x += 3) if (rnd() < 0.24) pick(WIN)
+
+    // window emissive texture (realistic: one tile = 32 m of facade, ~1.1 m bays and 3.6 m floors, sparse dim lights)
     const winCanvas = document.createElement('canvas')
-    winCanvas.width = winCanvas.height = 64
+    winCanvas.width = winCanvas.height = 256
     {
+      const wr = seeded(31).rnd
       const g = winCanvas.getContext('2d')!
       g.fillStyle = '#000'
-      g.fillRect(0, 0, 64, 64)
-      for (let y = 2; y < 64; y += 4)
-        for (let x = 2; x < 64; x += 3) {
-          const r = rnd()
-          if (r < 0.24) {
-            g.fillStyle = pick(WIN)
-            g.fillRect(x, y, 2, 2)
-          } else if (r < 0.5) {
-            g.fillStyle = '#0c0f18'
-            g.fillRect(x, y, 2, 2)
+      g.fillRect(0, 0, 256, 256)
+      const LIT = ['#ffd9a0', '#ffc58a', '#e9eef5', '#cfe2ff', '#a9c8ff', '#ffb36b']
+      for (let y = 0; y < 256; y += 29)
+        for (let x = 0; x < 256; x += 9) {
+          const r = wr()
+          // most offices are dark; lit ones vary in brightness, some are only a lamp glow at the bottom
+          if (r < 0.13) {
+            g.globalAlpha = 0.35 + wr() * 0.65
+            g.fillStyle = LIT[Math.floor(wr() * LIT.length)]
+            if (wr() < 0.3) g.fillRect(x + 1, y + 13, 7, 9)
+            else g.fillRect(x + 1, y + 4, 7, 18)
+          } else if (r < 0.55) {
+            g.globalAlpha = 1
+            g.fillStyle = '#06080c'
+            g.fillRect(x + 1, y + 4, 7, 18)
           }
         }
+      g.globalAlpha = 1
     }
     const winTex = pixTex(winCanvas)
     winTex.wrapS = winTex.wrapT = THREE.RepeatWrapping
@@ -54,7 +66,7 @@ export const SkylineCity: React.FC<Props> = ({ content, projectShowcase, reduced
       metalness: 0.2,
       emissive: 0xffffff,
       emissiveMap: winTex,
-      emissiveIntensity: 1.3,
+      emissiveIntensity: 0.85,
       envMapIntensity: 0.3,
     })
     const nMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })
@@ -78,22 +90,27 @@ export const SkylineCity: React.FC<Props> = ({ content, projectShowcase, reduced
         if (Math.abs(x) < 34 && z > -70 && z < -20) h = Math.min(h, 32)
         if (h < 10) continue
         const tn = 0.55 + rnd() * 0.35
-        box(B, x, 0, z, w, h, d, [tn * 0.55, tn * 0.6, tn * 0.75], rnd)
+        box(B, x, 0, z, w, h, d, [tn * 0.32, tn * 0.34, tn * 0.37], rnd)
         let top = h
         if (h > 50 && rnd() < 0.6) {
           const h2 = 8 + rnd() * h * 0.3
-          box(B, x, top, z, w * 0.7, h2, d * 0.7, [tn * 0.5, tn * 0.55, tn * 0.7], rnd)
+          box(B, x, top, z, w * 0.7, h2, d * 0.7, [tn * 0.3, tn * 0.32, tn * 0.35], rnd)
           top += h2
         }
         if (!(lay !== null && top > lay - 20) && rnd() < 0.5) {
           box(N, x, top, z, 0.5, 6 + rnd() * 10, 0.5, [0.15, 0.16, 0.22])
           box(N, x, top + 10, z, 0.9, 0.9, 0.9, [1, 0.15, 0.15])
         }
+        // neon is sparse (a few corner strips and signs), not on every tower; the rnd() calls stay in the same order
         const c = hex(pick(NEON))
-        if (rnd() < 0.6) box(N, x - w / 2, 0, z + d / 2, 0.35, h, 0.35, c)
-        if (rnd() < 0.5) box(N, x, top - 0.6, z + d / 2, w, 0.35, 0.25, sc(c, 0.9))
+        const keep = nr()
+        if (rnd() < 0.6 && keep < 0.16) box(N, x - w / 2, 0, z + d / 2, 0.3, h, 0.3, sc(c, 0.85))
+        if (rnd() < 0.5 && keep > 0.8) box(N, x, top - 0.6, z + d / 2, w, 0.3, 0.25, sc(c, 0.7))
         for (let y = 8; y < h - 6; y += 7 + rnd() * 8)
-          if (rnd() < 0.35) box(N, x, y, z + d / 2 + 0.02, w * 0.96, 0.25, 0.1, sc(hex(pick(NEON)), 0.55))
+          if (rnd() < 0.35) {
+            const bc = sc(hex(pick(NEON)), 0.5)
+            if (nr() < 0.12) box(N, x, y, z + d / 2 + 0.02, w * 0.96, 0.22, 0.1, bc)
+          }
       }
     const cityMeshes = [geoMesh(B, bMat), geoMesh(N, nMat)]
     cityMeshes.forEach((m) => disposables.push(m.geometry))
@@ -104,8 +121,8 @@ export const SkylineCity: React.FC<Props> = ({ content, projectShowcase, reduced
     gnd.rotation.x = -Math.PI / 2
     gnd.position.set(0, 0, -150)
     const SL = newGeo()
-    for (let gx = -286; gx <= 374; gx += 28) box(SL, gx, 0.02, -220, 0.4, 0.02, 720, sc(hex('#00e5ff'), 0.35))
-    for (let gz = 134; gz >= -574; gz -= 28) box(SL, 40, 0.02, gz, 700, 0.02, 0.4, sc(hex('#ff2bd6'), 0.25))
+    for (let gx = -286; gx <= 374; gx += 28) box(SL, gx, 0.02, -220, 0.4, 0.02, 720, sc(hex('#ffb36b'), 0.22))
+    for (let gz = 134; gz >= -574; gz -= 28) box(SL, 40, 0.02, gz, 700, 0.02, 0.4, sc(hex('#ffb36b'), 0.16))
     const streets = geoMesh(SL, nMat)
     disposables.push(gndMat, gnd.geometry, streets.geometry)
 
@@ -177,11 +194,11 @@ export const SkylineCity: React.FC<Props> = ({ content, projectShowcase, reduced
       g.strokeRect(1.5, 1.5, 125, 61)
       g.fillStyle = on ? '#05060d' : '#ff2bd6'
       g.textBaseline = 'top'
-      g.font = '700 22px Silkscreen, monospace'
+      g.font = '700 22px Inter, sans-serif'
       g.fillText('HIRE ME', 12, 8)
-      g.font = '400 10px Silkscreen, monospace'
+      g.font = '400 10px Inter, sans-serif'
       g.fillText('WINTER 2027 CO-OP', 8, 36, 112)
-      g.font = '400 8px Silkscreen, monospace'
+      g.font = '400 8px Inter, sans-serif'
       g.fillText((email || '').toUpperCase(), 8, 51, 112)
       hireT.needsUpdate = true
     }
@@ -243,8 +260,8 @@ export const SkylineCity: React.FC<Props> = ({ content, projectShowcase, reduced
       res.signCanvases.forEach(res.drawSign)
       res.drawHire(0)
     }
-    void document.fonts?.load('12px Fusion').then(redraw)
-    void document.fonts?.load('700 22px Silkscreen').then(redraw)
+    void document.fonts?.load('12px "Noto Sans SC"').then(redraw)
+    void document.fonts?.load('700 22px Inter').then(redraw)
     return () => {
       alive = false
     }

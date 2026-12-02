@@ -209,9 +209,9 @@ function drawPoster(c: HTMLCanvasElement) {
   g.fillStyle = '#555b6a'; g.fillRect(36, 42, 8, 1); g.fillRect(43, 43, 6, 1)
   // title
   g.textBaseline = 'top'
-  g.fillStyle = '#ffd27a'; g.font = '7px Silkscreen, monospace'; g.fillText('PROJECT', 14, 6)
-  g.fillStyle = '#ffffff'; g.font = '10px Silkscreen, monospace'; g.fillText('HAIL', 17, 14); g.fillText('MARY', 16, 24)
-  g.fillStyle = '#8094aa'; g.font = '5px Silkscreen, monospace'; g.fillText('2026', 26, 88)
+  g.fillStyle = '#ffd27a'; g.font = '600 7px Inter, sans-serif'; g.fillText('PROJECT', 14, 6)
+  g.fillStyle = '#ffffff'; g.font = '700 10px Inter, sans-serif'; g.fillText('HAIL', 17, 14); g.fillText('MARY', 16, 24)
+  g.fillStyle = '#8094aa'; g.font = '5px Inter, sans-serif'; g.fillText('2026', 26, 88)
 }
 
 function Poster({ src, alt }: { src?: string; alt: string }) {
@@ -223,7 +223,7 @@ function Poster({ src, alt }: { src?: string; alt: string }) {
     if (!c) return
     drawPoster(c)
     // redraw once the pixel font has loaded so the title text uses it
-    document.fonts?.load('7px Silkscreen').then(() => ref.current && drawPoster(ref.current)).catch(() => {})
+    document.fonts?.load('600 7px Inter').then(() => ref.current && drawPoster(ref.current)).catch(() => {})
   }, [src, failed])
   if (src && !failed) return <img className="nn-poster" src={src} alt={alt} onError={() => setFailed(true)} />
   return <canvas ref={ref} className="nn-poster" width={64} height={96} role="img" aria-label={alt} />

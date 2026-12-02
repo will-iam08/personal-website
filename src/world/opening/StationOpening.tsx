@@ -65,7 +65,7 @@ const HOME_BLEND_MS = 1800
 /** Where the camera ends in opening space: exactly the rooftop spawn eye (so the hand-off to PlayerController is seamless). */
 const SPAWN_EYE = new THREE.Vector3(ROOFTOP_SPAWN.x, ROOFTOP_SPAWN.y + PLAYER_EYE_HEIGHT, ROOFTOP_SPAWN.z).sub(OPEN_OFFSET)
 const SPAWN_LOOK = SPAWN_EYE.clone().add(new THREE.Vector3(0, Math.tan(ROOFTOP_SPAWN.pitch) * 20, -20))
-const OUT_FOG = 0x1a1030
+const OUT_FOG = 0x161b23
 const sfx = (name: string) => window.dispatchEvent(new CustomEvent('pw:sfx', { detail: name }))
 
 export const StationOpening: React.FC<Props> = ({
@@ -107,15 +107,15 @@ export const StationOpening: React.FC<Props> = ({
     c.height = 256
     const g = c.getContext('2d')!
     const gr = g.createLinearGradient(0, 0, 0, 256)
-    gr.addColorStop(0, '#02030a')
-    gr.addColorStop(0.45, '#0b0a26')
-    gr.addColorStop(0.75, '#2a0f45')
-    gr.addColorStop(1, '#4a1a4a')
+    gr.addColorStop(0, '#020305')
+    gr.addColorStop(0.45, '#080b11')
+    gr.addColorStop(0.75, '#161a22')
+    gr.addColorStop(1, '#2b2a2e')
     g.fillStyle = gr
     g.fillRect(0, 0, 2, 256)
     return pixTex(c)
   }, [])
-  const outFog = useMemo(() => new THREE.FogExp2(OUT_FOG, 0.0036), [])
+  const outFog = useMemo(() => new THREE.FogExp2(OUT_FOG, 0.0052), [])
   const inFog = useMemo(() => new THREE.FogExp2(labBaked ? 0x0b1220 : 0x070818, labBaked ? 0.0018 : 0.011 / LAB_SCALE), [labBaked])
   const inBg = useMemo(() => new THREE.Color(0x04050b), [])
   useEffect(() => {
@@ -288,9 +288,9 @@ export const StationOpening: React.FC<Props> = ({
     base.colorSpace = THREE.SRGBColorSpace
     base.wrapS = base.wrapT = THREE.RepeatWrapping
     const layers = [
-      { y: 100, op: 0.62, rep: 5, col: 0x6b4aa0 },
-      { y: 107, op: 0.5, rep: 7.5, col: 0x8a5fb0 },
-      { y: 115, op: 0.38, rep: 10, col: 0xb07ac8 },
+      { y: 100, op: 0.55, rep: 5, col: 0x2a313b },
+      { y: 107, op: 0.45, rep: 7.5, col: 0x353c47 },
+      { y: 115, op: 0.34, rep: 10, col: 0x434852 },
     ].map((l) => {
       const t = base.clone()
       t.needsUpdate = true
@@ -763,7 +763,7 @@ export const StationOpening: React.FC<Props> = ({
     if (bloomRef.current) {
       // indoors the bright signage and plaques would wash out, so the glow is gentler
       const cab = st.current.inCabin
-      bloomRef.current.strength = inElevator ? 0.14 : indoors ? (labBaked ? 0.1 : 0.12) : cab ? 0.16 : 0.5
+      bloomRef.current.strength = inElevator ? 0.14 : indoors ? (labBaked ? 0.1 : 0.12) : cab ? 0.16 : 0.32
       bloomRef.current.threshold = inElevator ? 1.5 : indoors ? (labBaked ? 1.6 : 1.5) : cab ? 1.8 : 1.0
     }
     if (mainLights.current) mainLights.current.visible = inMain && !labBaked
@@ -966,8 +966,8 @@ export const StationOpening: React.FC<Props> = ({
           c.cabin += (c.cabinTarget - c.cabin) * Math.min(1, dts * 1.5)
           setRamp(c.rampV)
           setGear(c.gearV)
-          m.cabinLight.intensity = 7 * c.cabin
-          m.cockpitLight.intensity = 3.5 * (0.6 + 0.4 * c.cabin)
+          m.cabinLight.intensity = 3 * c.cabin
+          m.cockpitLight.intensity = 2 * (0.6 + 0.4 * c.cabin)
           // ---- shuttle + camera from the data ----
           c.sampler.sample(ct, cineSample)
           m.sh.visible = true
@@ -1105,8 +1105,8 @@ export const StationOpening: React.FC<Props> = ({
 
   return (
     <>
-      <hemisphereLight args={[0x5a5aff, 0x090612, 0.35 * Math.PI]} />
-      <directionalLight color={0xa8b8ff} intensity={0.45 * Math.PI} position={[-120, 220, 140]} />
+      <hemisphereLight args={[0x46525f, 0x0b0907, 0.3 * Math.PI]} />
+      <directionalLight color={0x9fb0c4} intensity={0.32 * Math.PI} position={[-120, 220, 140]} />
       {/* lab interior lighting (lab coordinates). Only the set for the current floor is on, so shaders stay cheap. */}
       <group ref={mainLights} visible={false}>
         {(

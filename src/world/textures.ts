@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { smoothTexture } from './texQuality'
 import type { Locale, PortfolioContent, Project, Sign } from '@/types/portfolio'
 import { t } from '@/state'
 
@@ -21,11 +22,7 @@ export function scaleRgb(c: RGB, k: number): RGB {
 export function makePixelCanvasTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas)
   tex.colorSpace = THREE.SRGBColorSpace
-  tex.magFilter = THREE.NearestFilter
-  tex.minFilter = THREE.NearestFilter
-  tex.generateMipmaps = false
-  tex.needsUpdate = true
-  return tex
+  return smoothTexture(tex)
 }
 
 /** 1x64 vertical sky gradient (#03040a -> #0d0a28 -> #2c1048) matching neon-noir-mockup.html. */
@@ -254,22 +251,22 @@ export function createProjectShowcaseController(
     ctx.fillStyle = p.accent
     ctx.fillRect(0, 0, 128, 9)
     ctx.fillStyle = '#05060d'
-    ctx.font = '7px "Silkscreen", monospace'
+    ctx.font = '7px "Inter", sans-serif'
     ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
     ctx.fillText(`PROJECT ${p.chapter} // W.LI LAB`, 3, 1)
 
     ctx.fillStyle = '#ffffff'
-    ctx.font = '8px "Silkscreen", monospace'
+    ctx.font = '8px "Inter", sans-serif'
     const words = p.titleEn.split(/\s+/).slice(0, 2)
     words.forEach((w, i) => ctx.fillText(w.slice(0, 11), 76, 14 + i * 9))
 
     ctx.fillStyle = p.accent
-    ctx.font = '9px "Fusion Pixel", monospace'
+    ctx.font = '9px "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif'
     ctx.fillText(p.titleZh.slice(0, 6), 76, 14 + words.length * 9 + 1)
 
     ctx.fillStyle = '#ffb000'
-    ctx.font = '6px "Silkscreen", monospace'
+    ctx.font = '6px "Inter", sans-serif'
     const mw = p.metricText.split(' · ').slice(0, 2)
     mw.forEach((w, i) => ctx.fillText(w.slice(0, 13), 76, 43 + i * 7))
 
@@ -394,14 +391,14 @@ export function drawProjectHailMaryPixelPoster(canvas: HTMLCanvasElement): void 
   g.textBaseline = 'top'
   g.textAlign = 'left'
   g.fillStyle = '#ffd27a'
-  g.font = '7px "Silkscreen", monospace'
+  g.font = '7px "Inter", sans-serif'
   g.fillText('PROJECT', 14, 6)
   g.fillStyle = '#ffffff'
-  g.font = '10px "Silkscreen", monospace'
+  g.font = '10px "Inter", sans-serif'
   g.fillText('HAIL', 17, 14)
   g.fillText('MARY', 16, 24)
   g.fillStyle = '#8094aa'
-  g.font = '5px "Silkscreen", monospace'
+  g.font = '5px "Inter", sans-serif'
   g.fillText('2026', 26, 88)
 }
 
@@ -514,8 +511,8 @@ export function createHoloLabelTexture(
       ctx.fillStyle = idx === 0 ? accentHex : idx === 1 ? '#d8f6ff' : '#8094aa'
       ctx.font =
         idx === 0
-          ? '700 12px "Silkscreen", "Fusion Pixel", monospace'
-          : '400 13px "VT323", "Fusion Pixel", monospace'
+          ? '700 12px "Inter", "Noto Sans SC", "Microsoft YaHei", sans-serif'
+          : '400 13px "Inter", "Noto Sans SC", "Microsoft YaHei", sans-serif'
       ctx.fillText(line.slice(0, 22), width / 2, 18 + idx * 20)
     })
   }
@@ -547,7 +544,7 @@ export function createSignalShardTexture(sign: Sign, index: number): THREE.Canva
     }
 
     ctx.fillStyle = '#d8f6ff'
-    ctx.font = '14px "VT323", "Fusion Pixel", monospace'
+    ctx.font = '14px "Inter", "Noto Sans SC", "Microsoft YaHei", sans-serif'
     ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
     lines.forEach((ln, idx) => {
@@ -555,7 +552,7 @@ export function createSignalShardTexture(sign: Sign, index: number): THREE.Canva
     })
 
     ctx.fillStyle = accent
-    ctx.font = '10px "Silkscreen", "Fusion Pixel", monospace'
+    ctx.font = '10px "Inter", "Noto Sans SC", "Microsoft YaHei", sans-serif'
     ctx.fillText(`// ${sign.author.slice(0, 14)}`, 8, height - 16)
   }
   return makePixelCanvasTexture(canvas)
@@ -598,7 +595,7 @@ export function createBayMonitorTexture(
       for (let x = 8; x < width; x += 12) ctx.fillRect(x, 16, 1, height - 18)
       for (let y = 24; y < height; y += 10) ctx.fillRect(2, y, width - 4, 1)
       ctx.fillStyle = accent
-      ctx.font = '700 11px "Silkscreen", "Fusion Pixel", monospace'
+      ctx.font = '700 11px "Inter", "Noto Sans SC", "Microsoft YaHei", sans-serif'
       ctx.textBaseline = 'top'
       ctx.fillText(t(project.shortTitle, locale).slice(0, 14), 8, 28)
       const metric = project.metrics[0]?.value ?? project.status.toUpperCase()
@@ -610,7 +607,7 @@ export function createBayMonitorTexture(
     ctx.fillRect(0, 0, width, 15)
     ctx.fillStyle = accent
     ctx.fillRect(0, 14, width, 2)
-    ctx.font = '700 9px "Silkscreen", "Fusion Pixel", monospace'
+    ctx.font = '700 9px "Inter", "Noto Sans SC", "Microsoft YaHei", sans-serif'
     ctx.textBaseline = 'top'
     ctx.fillText(`${project.chapter} // ${t(project.shortTitle, locale).slice(0, 12)}`, 4, 3)
 
@@ -657,10 +654,10 @@ export function createHazardBannerTexture(lines: readonly string[]): THREE.Canva
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = '#ffb000'
-    ctx.font = '700 12px "Silkscreen", "Fusion Pixel", monospace'
+    ctx.font = '700 12px "Inter", "Noto Sans SC", "Microsoft YaHei", sans-serif'
     ctx.fillText(lines[0] ?? 'SECTOR 05', width / 2, 23)
     ctx.fillStyle = '#d8f6ff'
-    ctx.font = '400 13px "VT323", "Fusion Pixel", monospace'
+    ctx.font = '400 13px "Inter", "Noto Sans SC", "Microsoft YaHei", sans-serif'
     ctx.fillText(lines[1] ?? 'UNDER CONSTRUCTION', width / 2, 41)
   }
   return makePixelCanvasTexture(canvas)
