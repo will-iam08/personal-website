@@ -51,6 +51,16 @@ const MODELS = ['/models/station.glb', '/models/shuttle.glb', '/models/labpad.gl
 /** Anchor fallbacks (shuttle-local) for models without the v5 anchor empties (the v4 shuttle). */
 const ANCHOR_FALLBACK: Record<string, [number, number, number]> = {
   CamSeat: [0, 2.0, -0.8], CamCockpit: [0, 2.2, -2.8], CamRampTop: [0, 2.5, 5.9], CamRampBottom: [0, 1.7, 9.5], PilotSeat: [-0.6, 1.2, -3.2],
+  // ride redesign (CONTRACT §1, Codex): seated co-pilot eye and the rear-ramp walk, eye positions in shuttle-root metres.
+  // CamCopilot / ExitSeatRise are Codex's values; ExitRearDoor / ExitRampFoot coincide with the v5 CamRampTop / CamRampBottom;
+  // ExitStand / ExitCockpitDoor / ExitAisle are provisional until the glb lands (the authored nodes always win).
+  CamCopilot: [0.62, 1.92, -3.55],
+  ExitSeatRise: [0.62, 2.37, -3.55],
+  ExitStand: [0.3, 2.37, -2.9],
+  ExitCockpitDoor: [0, 2.37, -2.2],
+  ExitAisle: [0, 2.37, 1.0],
+  ExitRearDoor: [0, 2.37, 5.7],
+  ExitRampFoot: [0, 1.68, 8.5],
 }
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2)
 const seg = (k: number, a: number, b: number) => Math.min(1, Math.max(0, (k - a) / (b - a)))
