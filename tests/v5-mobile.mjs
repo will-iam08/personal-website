@@ -15,7 +15,7 @@ const ROOT = path.resolve(import.meta.dirname, '..')
 const require = createRequire(process.env.PW_CORE ? path.join(process.env.PW_CORE, 'x.js') : import.meta.url)
 const { chromium, devices } = require('playwright-core')
 const BASE = process.argv[2] ?? 'http://127.0.0.1:5173'
-const OUT = path.join(ROOT, '.qa-shots', 'mobile')
+const OUT = process.env.QA_OUT ? path.join(path.resolve(process.env.QA_OUT), 'mobile') : path.join(ROOT, '.qa-shots', 'mobile')
 fs.mkdirSync(OUT, { recursive: true })
 const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
