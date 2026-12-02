@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { Locale, NpcDef, PortfolioContent } from '@/types/portfolio'
 import { makePixelCanvasTexture } from './textures'
 import { LAB_SCALE, LAB_Y, type PlayerPose } from './layout'
@@ -219,7 +220,8 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
         src = models.volt.scene
         clips = models.volt.animations
       } else src = models.courier.scene
-      const model = src.clone(true)
+      // SkeletonUtils.clone: a skinned clone gets its own bones and skeleton (Object3D.clone would keep binding to the source's bones)
+      const model = cloneSkinned(src)
       tune(model)
       if (src === models.aria.scene) {
         // ARIA's lights are small accents: cut their emission ~70% so they do not bloom over the drone
@@ -243,7 +245,7 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
       g.add(model)
 
       if (clips.length > 0) {
-        // DR. VOLT reuses researcher.glb with Sol's baked Idle / Walk / Talk clips
+        // DR. VOLT reuses researcher.glb with Sol's baked Idle / Walk / Talk clips; one mixer per clone, bound to that clone's bones
         const mixer = new THREE.AnimationMixer(model)
         const acts: Record<string, THREE.AnimationAction> = {}
         for (const c of clips) acts[c.name] = mixer.clipAction(c)
