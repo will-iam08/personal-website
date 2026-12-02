@@ -44,6 +44,7 @@ export const X = {
   boot3: { en: '> welcome, recruiter.', zh: '> 欢迎，招聘官。' },
   favFilm: { en: '{year} favorite film · 今年最爱的电影', zh: '{year} 年最爱的电影 · {year} favorite film' },
   fanArt: { en: 'pixel fan art · click anywhere to close', zh: '像素同人画 · 点击任意处关闭' },
+  locL2: { en: '> observatory // L2', zh: '> 观星台 // L2' },
   locRoof: { en: '> rooftop // lab.map', zh: '> 屋顶 // lab.map' },
   infoProjects: { en: 'PROJECTS // 项目', zh: '项目 // PROJECTS' },
   infoProjectsHint: { en: 'click the screen or use the buttons · walk away to leave', zh: '点击大屏或使用按钮 · 走开即可离开' },

@@ -544,7 +544,7 @@ export const ObservatoryL2: React.FC<{
     return buildDeck()
   }, [])
   const { camera } = useThree()
-  const st = useRef({ az: 0, alt: 62 * DEG, idx: 0, panel: false, screen, reduced: reducedMotion, hasTelescope: true, eyeNode: null as THREE.Object3D | null, stand: null as THREE.Object3D | null, focusEye: null as THREE.Object3D | null, focusLook: null as THREE.Object3D | null, mixer: null as THREE.AnimationMixer | null, slew: null as THREE.AnimationAction | null, enterT: 0, startEye: new THREE.Vector3(), startLook: new THREE.Vector3(), entering: false })
+  const st = useRef({ az: 0, alt: 62 * DEG, idx: 0, panel: false, screen, reduced: reducedMotion, hasTelescope: true, eyeNode: null as THREE.Object3D | null, stand: null as THREE.Object3D | null, focusEye: null as THREE.Object3D | null, focusLook: null as THREE.Object3D | null, mixer: null as THREE.AnimationMixer | null, slew: null as THREE.AnimationAction | null, uiKey: -1, enterT: 0, startEye: new THREE.Vector3(), startLook: new THREE.Vector3(), entering: false })
   st.current.screen = screen
   st.current.reduced = reducedMotion
   const tmpA = useMemo(() => new THREE.Vector3(), [])
@@ -581,6 +581,10 @@ export const ObservatoryL2: React.FC<{
         deck.root.add(root)
         deck.decor.visible = false
         deck.lights.clear()
+        // open the roof to the sky: drop the ceiling raft and its warm ceiling strips (the glass walls and the sky dome stay)
+        root.traverse((o) => {
+          if (/^Ceiling[ _]raft/i.test(o.name) || /^PressureShell[ _]light_inset_sand/i.test(o.name)) o.visible = false
+        })
         root.traverse((o) => {
           const m = o as THREE.Mesh
           if (!m.isMesh) return
@@ -630,7 +634,7 @@ export const ObservatoryL2: React.FC<{
           if (!/^Light_/.test(o.name) || o.name === 'Light_Status') return
           const u = o.userData as { color?: string | number; intensity?: number; distance?: number }
           const col = typeof u.color === 'string' ? parseInt(u.color.replace('#', ''), 16) : typeof u.color === 'number' ? u.color : 0xffb878
-          const pl = new THREE.PointLight(col, (Number(u.intensity) || 6) * 0.35, Number(u.distance) || 12, 2)
+          const pl = new THREE.PointLight(col, (Number(u.intensity) || 6) * 0.22, Number(u.distance) || 12, 2)
           deck.lights.add(pl)
           pl.position.copy(deck.root.worldToLocal(o.getWorldPosition(new THREE.Vector3())))
         })
@@ -742,6 +746,11 @@ export const ObservatoryL2: React.FC<{
     const p = poseRef.current
     const here = isL2Pos(p.x)
     const show = here || scopeState.active
+    const uiKey = (here ? 1 : 0) + (scopeState.active ? 2 : 0)
+    if (st.current.uiKey !== uiKey) {
+      st.current.uiKey = uiKey
+      window.dispatchEvent(new CustomEvent('pw:l2-state', { detail: { l2: here, scope: scopeState.active } }))
+    }
     if (deck.root.visible !== show) deck.root.visible = show
     if (!show) {
       if (l2Ui.prompt !== null) { l2Ui.prompt = null; l2Ui.emit() }

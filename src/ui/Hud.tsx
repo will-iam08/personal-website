@@ -94,7 +94,8 @@ export function Hud({ leaving }: { leaving: boolean }) {
     }
   }, [paused, setSlot, use])
 
-  const locKey: XKey = floor === 'basement' ? 'locBase' : floor === 'rooftop' ? 'locRoof' : 'locFloor'
+  const l2 = useL2State()
+  const locKey: XKey = l2.l2 ? 'locL2' : floor === 'basement' ? 'locBase' : floor === 'rooftop' ? 'locRoof' : 'locFloor'
 
   return (
     <div className="nn-hud" data-leave={leaving ? 1 : 0}>
@@ -148,6 +149,20 @@ const EXTRA_STATION: Record<string, { zh: string; en: string }> = {
   exit: { zh: '出口 ▸ 屋顶', en: 'Exit ▸ Rooftop' },
 }
 
+/** L2 observation deck state published by the world (`pw:l2-state`): drives the location label and hides the walk hint in the telescope view. */
+function useL2State() {
+  const [st, setSt] = useState({ l2: false, scope: false })
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ l2: boolean; scope: boolean }>).detail
+      if (d) setSt({ l2: !!d.l2, scope: !!d.scope })
+    }
+    window.addEventListener('pw:l2-state', on)
+    return () => window.removeEventListener('pw:l2-state', on)
+  }, [])
+  return st
+}
+
 /**
  * Prompt pill. Near a station: `[E] 查看 · name`. Focused on an info station: `[E] 返回 · 移动离开`.
  * Otherwise a walk hint. (No crosshair; the world outlines the target.)
@@ -160,7 +175,8 @@ function Pill() {
   const locale = useAppStore((st) => st.locale)
   const isTouch = useAppStore((st) => st.isTouch)
   const paused = useAppStore(selectPaused)
-  if (paused) return null
+  const l2 = useL2State()
+  if (paused || l2.scope) return null
 
   const both = (key: UIStringKey) => ({ zh: uiText(content.ui, key, 'zh'), en: uiText(content.ui, key, 'en') })
   const nameOf = (id: string) => {
