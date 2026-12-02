@@ -54,10 +54,14 @@ const ANCHOR_FALLBACK: Record<string, [number, number, number]> = {
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2)
 const seg = (k: number, a: number, b: number) => Math.min(1, Math.max(0, (k - a) / (b - a)))
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k
+const smooth = (k: number) => k * k * (3 - 2 * k)
+/** parked attitude on a pad: nose −Z, level */
+const qIdent = new THREE.Quaternion()
 const DUR = { arrive: 5600, ramp: 1300, walkout: 3200, yes: 2600, no: 4800 } as const
 const RSTART = new THREE.Vector3(0, 1.0, 3.9)
 const RBOT = new THREE.Vector3(0, 0, 7.4)
 const FOV = 56
+const HOME_BLEND_MS = 1800
 /** Where the camera ends in opening space: exactly the rooftop spawn eye (so the hand-off to PlayerController is seamless). */
 const SPAWN_EYE = new THREE.Vector3(ROOFTOP_SPAWN.x, ROOFTOP_SPAWN.y + PLAYER_EYE_HEIGHT, ROOFTOP_SPAWN.z).sub(OPEN_OFFSET)
 const SPAWN_LOOK = SPAWN_EYE.clone().add(new THREE.Vector3(0, Math.tan(ROOFTOP_SPAWN.pitch) * 20, -20))
@@ -413,6 +417,8 @@ export const StationOpening: React.FC<Props> = ({
     rainStretch: 1,
     hold: null as number | null,
     inCabin: false,
+    /** after flight_out: ease the camera from the last cinematic pose (opening space) to the title view */
+    home: null as null | { pos: THREE.Vector3; look: THREE.Vector3; t0: number },
     cine: null as null | {
       name: CineName
       sampler: CineSampler
@@ -528,6 +534,7 @@ export const StationOpening: React.FC<Props> = ({
 
   const startArrive = () => {
     const s = st.current
+    s.home = null
     s.fast = props.current.reducedMotion
     s.asked = false
     m.sh.visible = true
@@ -617,6 +624,7 @@ export const StationOpening: React.FC<Props> = ({
     }
   }
   const snapTitle = () => {
+    st.current.home = null
     st.current.cine = null
     props.current.onCaption?.(null)
     st.current.pendingSkip = false
@@ -777,17 +785,26 @@ export const StationOpening: React.FC<Props> = ({
     let stretch = 1
     {
       if (mode === 'title') {
-        cam(tmp.set(STCAM.x + s.tx * 2, STCAM.y - s.ty * 0.8, STCAM.z), tmp2.set(s.tx * 30, 44 - s.ty * 14, -60))
+        const eye = tmp.set(STCAM.x + s.tx * 2, STCAM.y - s.ty * 0.8, STCAM.z)
+        const lk = tmp2.set(s.tx * 30, 44 - s.ty * 14, -60)
+        if (s.home) {
+          const h = reduce ? 1 : Math.min(1, (performance.now() - s.home.t0) / HOME_BLEND_MS)
+          const w = ease(h)
+          eye.lerpVectors(s.home.pos, eye, w)
+          lk.lerpVectors(s.home.look, lk, w)
+          if (h >= 1) s.home = null
+        }
+        cam(eye, lk)
         setFov(FOV)
       } else if (mode === 'arrive') {
         const a = k(DUR.arrive)
         const u = ease(a)
         if (a > 0.446) once('app', () => sfx('shuttle-approach'))
         shipOn(ARRIVE, u, Math.sin(u * Math.PI) * 0.4 * (1 - u))
-        if (a > 0.8) {
-          m.sh.rotation.set(0, 0, 0)
-          m.sh.position.y = lerp(44, 40, seg(a, 0.8, 1))
-        }
+        // hover-turn: the shuttle flies in nose-first toward the platform (~150° off its parked heading), so blend
+        // the curve attitude into the parked attitude (nose −Z, level) over ~3 s instead of snapping on short final
+        const turn = smooth(seg(a, 0.35, 0.88))
+        if (turn > 0) m.sh.quaternion.slerp(qIdent, turn)
         setGear(seg(a, 0.6, 0.85))
         if (a > 0.82 && t % 3 === 0) puff(STPAD, 2)
         tmp.copy(m.sh.position)
@@ -880,6 +897,9 @@ export const StationOpening: React.FC<Props> = ({
             const u = ease(seg(a, 0.72, 1))
             setGear(1 - seg(a, 0.72, 0.8))
             shipOn(DEPART, u, -Math.sin(u * Math.PI) * 0.4)
+            // lift off level, then ease into the climb attitude (the curve's start tangent is steep)
+            const lift = smooth(seg(a, 0.72, 0.86))
+            if (lift < 1) m.sh.quaternion.slerp(qIdent, 1 - lift)
             if (a < 0.76 && t % 3 === 0) puff(STPAD, 2)
           }
           if (a >= 1) {
@@ -1027,6 +1047,9 @@ export const StationOpening: React.FC<Props> = ({
               poseRef.current = { ...ROOFTOP_SPAWN }
               P.onTransitionEnd?.('play')
             } else {
+              // the walk-off ends on the station deck: glide from that pose to the title view instead of cutting
+              const look = new THREE.Vector3(0, 0, -20).applyQuaternion(camera.quaternion).add(camera.position).sub(OPEN_OFFSET)
+              s.home = { pos: camera.position.clone().sub(OPEN_OFFSET), look, t0: performance.now() }
               m.sh.visible = false
               boardMode.current = 'idle'
               s.mode = 'title'
