@@ -12,6 +12,7 @@ import { SkylineCity } from './SkylineCity'
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { PostFx, useNeonEnvironment } from './PostFx'
 import { pixTex } from './geo'
+import { warnMissingClip } from '../clips'
 import { CineSampler, loadCinematic, newCineSample, type CineEvent, type CineName } from './cinematics'
 import {
   ARRIVE,
@@ -249,7 +250,8 @@ export const StationOpening: React.FC<Props> = ({
     const mixer = new THREE.AnimationMixer(root)
     const acts: Record<string, THREE.AnimationAction> = {}
     for (const c of pilotG.animations) acts[c.name] = mixer.clipAction(c)
-    acts.Idle?.play()
+    if (acts.Idle) acts.Idle.play()
+    else warnMissingClip('pilot.glb', 'Idle')
     return { root, mixer, acts, cur: 'Idle' }
   }, [pilotG, m])
 
@@ -479,7 +481,10 @@ export const StationOpening: React.FC<Props> = ({
   const rsClip = (name: string, once = false) => {
     if (curClip.current === name) return
     const next = m.rsActs[name]
-    if (!next) return
+    if (!next) {
+      warnMissingClip('researcher.glb', name)
+      return
+    }
     const prev = m.rsActs[curClip.current]
     next.reset()
     next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity)
@@ -936,7 +941,9 @@ export const StationOpening: React.FC<Props> = ({
             else if (e.type === 'light') c.cabinTarget = e.cabin
             else if (e.type === 'pilot' && pilot) {
               const next = pilot.acts[e.clip]
-              if (next) {
+              // a flight JSON cue the pilot model lacks (e.g. ThrottlePush): skip it, keep the current clip
+              if (!next) warnMissingClip('pilot.glb', e.clip)
+              else {
                 const prev = pilot.acts[pilot.cur]
                 next.reset().setLoop(THREE.LoopOnce, 1)
                 next.clampWhenFinished = true

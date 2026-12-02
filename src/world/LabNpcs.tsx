@@ -5,6 +5,7 @@ import { useGLTF } from '@react-three/drei'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { Locale, NpcDef, PortfolioContent } from '@/types/portfolio'
 import { makePixelCanvasTexture } from './textures'
+import { warnMissingClip } from './clips'
 import { LAB_SCALE, LAB_Y, type PlayerPose } from './layout'
 import type { RideState } from './ElevatorRide'
 
@@ -251,7 +252,11 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
         for (const c of clips) acts[c.name] = mixer.clipAction(c)
         let cur = ''
         const play = (n: string) => {
-          if (cur === n || !acts[n]) return
+          if (cur === n) return
+          if (!acts[n]) {
+            warnMissingClip('researcher.glb (NPC)', n)
+            return
+          }
           const next = acts[n]
           next.reset().play()
           if (acts[cur]) acts[cur].crossFadeTo(next, 0.25, false)
