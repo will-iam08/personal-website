@@ -34,7 +34,7 @@ const { outputFiles } = await build({
         export const useRef = current => ({ current });
         export default { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
       ` }))
-      plugin.onLoad({ filter: /\/cinematics\.ts$/ }, ({ path }) => ({
+      plugin.onLoad({ filter: /[\\/]cinematics\.ts$/ }, ({ path }) => ({
         contents: readFileSync(path, 'utf8').replace(/import\.meta\.glob\([^\n]+/,
           JSON.stringify(flights) + ' as Record<string, unknown>'),
         loader: 'ts',
@@ -100,7 +100,8 @@ const materials = screens.map(n => {
   assert.equal(shuttle.glb.accessors[p.attributes.POSITION].count, 4)
   const uv = shuttle.glb.accessors[p.attributes.TEXCOORD_0]
   assert(uv && uv.count === 4)
-  const uvValues = Array.from(node(n.name).geometry.getAttribute('uv').array).map(v => Math.round(v * 1e6) / 1e6)
+  const attribute = node(n.name).geometry.getAttribute('uv')
+  const uvValues = Array.from({ length: attribute.count }, (_,i) => [attribute.getX(i), attribute.getY(i)]).flat().map(v => Math.round(v * 1e6) / 1e6)
   const corners = new Set(Array.from({ length: 4 }, (_,i) => uvValues.slice(i*2,i*2+2).join(',')))
   assert.deepEqual([...corners].sort(), ['0,0','0,1','1,0','1,1'])
   return p.material
@@ -292,7 +293,14 @@ for (const name of ['flight_in','flight_out']) {
       `${name} eye height at ${time}s must include the seat anchor exactly once`)
   assert.equal(cine.version, 1)
   assert.equal(cine.space, 'opening')
-  assert(cine.duration >= 18 && cine.duration <= 22)
+  assert(cine.duration >= 18 && cine.duration <= (inFlight ? 22 : 24))
+  if (!inFlight) {
+    const deployment = cine.events.filter(e => e.type === 'wings' && e.value === 'deploy').at(-1)
+    assert(deployment.t + shuttle.animations.find(a => a.name === 'WingsDeploy').duration <= cine.duration,
+      'the exterior must show the complete final deployment')
+    const nose = sampler.sample(22, samplerState)
+    assert(nose.camPos.x < -8 && nose.camPos.z < -12, 'final exterior must frame the nose from the front quarter')
+  }
   assert(cine.keyframes.every((k,i,keys) => i === 0 || k.t > keys[i-1].t))
   assert(cine.keyframes.every(k => Math.abs(Math.hypot(...k.shuttle.quat)-1) < .00001))
   assert(cine.events.every((e,i,a) => e.t >= 0 && e.t <= cine.duration && (!i || e.t >= a[i-1].t)))

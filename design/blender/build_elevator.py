@@ -326,7 +326,7 @@ def label(name, value, loc, size, material, collection, parent=None, rot=None, r
     data.size = size
     data.space_character = spacing
     # Flat outline lettering stays legible without dense curve fans.
-    data.resolution_u = data.render_resolution_u = 1
+    data.resolution_u = data.render_resolution_u = 3
     obj = bpy.data.objects.new(name, data)
     collection.objects.link(obj)
     obj.location = loc
@@ -351,10 +351,10 @@ for side in (-1, 1):
                      (-1, 0, 0), .007, cab_collection, shell)
 
 for z, floor, led in ((1.391, "L2", white), (1.284, "L1", white), (1.177, "B1", cyan)):
-    console("Control switch recess", (1.138, .535, z), (.005, .118, .035), shadow, bevel=.004)
-    console(f"Btn_Floor_{floor}", (1.134, .535, z), (.004, .102, .027), armour, bevel=.004)
+    console("Control switch recess", (1.138, .535, z), (.005, .129, .043), shadow, bevel=.004)
+    console(f"Btn_Floor_{floor}", (1.134, .535, z), (.004, .116, .035), armour, bevel=.004)
     console(f"Light_Floor_{floor}", (1.128, .612, z), (.002, .004, .019), led)
-    label(f"Keycap legend {floor}", floor, (1.127, .535, z), .042,
+    label(f"Keycap legend {floor}", floor, (1.127, .535, z), .055,
           white, cab_collection, shell, rot=(pi / 2, 0, -pi / 2))
 
 # The runtime can replace Screen_Status with its own phase text. This is the preview state.
@@ -430,16 +430,18 @@ for name, y, pitch in (("ShaftLoopNear", -2.28, 2.0), ("ShaftLoopFar", -4.70, 1.
                           (.060 if major else .032, .008, .010 if major else .006),
                           cyan if step == 0 else white)
             # Stenciled sector plaque visible cleanly inside the left pane of the rear window.
-            parts("Shaft level plaque", (-.54, y + .108, z + .98), (.295, .012, .078), shadow, bevel=.004)
-            label(f"ShaftNear_{i}", tag, (-.54, y + .126, z + .98), .078,
+            parts("Shaft level plaque", (-.54, y + .108, z + .98), (.39, .012, .100), shadow, bevel=.004)
+            label(f"ShaftNear_{i}", tag, (-.54, y + .126, z + .98), .115,
                   cyan if ("B1" in tag or "L1" in tag) else white,
                   shaft_collection, loop, rear=True, spacing=1.10)
         else:
             # A layer must repeat at exactly 8 m, including its stencils.
             ftag = far_labels.get(i % count)
             if ftag:
-                parts("Shaft far stencil band", (.68, y + .112, z + .68), (.34, .012, .082), shadow)
-                label(f"ShaftFar_{i}", ftag, (.68, y + .130, z + .68), .088, white,
+                # Stencil plates project forward of the power conduits: at phone
+                # resolution a cable across a letter can erase the whole stroke.
+                parts("Shaft far stencil band", (.86, y + 1.782, z + .95), (.79, .012, .150), shadow)
+                label(f"ShaftFar_{i}", ftag, (.86, y + 1.800, z + .95), .220, white,
                       shaft_collection, loop, rear=True, spacing=1.14)
 
 fixed = partial(cube, c=shaft_collection, parent=shaft)

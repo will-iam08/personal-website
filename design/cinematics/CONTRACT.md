@@ -159,6 +159,8 @@ The `Elevator` root is at the centre of the cab’s walking surface. Author and 
 
 ## 8. L2 Observatory (`public/models/observatory.glb`)
 
+`Ceiling raft` and `PressureShell light_inset_sand` must remain separate named mesh nodes with their geometry intact. ObservatoryL2 hides each independently to expose the Milky Way; exclude both from static batching and simplification.
+
 Mount `Observatory` at world `(600, −30, 0)` as the isolated L2 deck, scale 1. The authored floor is local y = 0, +Y is up and −Z points from the lift into the panorama. The main lab and basement currently use world y = −80 and −140, and the ride cab uses −400. The footprint is approximately 17.2 m wide × 11.2 m deep and the ceiling tops out at 4.48 m.
 
 | Exact node | Runtime use |

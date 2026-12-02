@@ -21,7 +21,8 @@ function close(a,b,label,tolerance=1e-4){assert.equal(a.length,b.length,label);f
   const before=raw(oldPath),after=raw(newPath), errors=[];
   const oldNodes=new Map(before.j.nodes.map((n,i)=>[n.name,{n,i}])),newNodes=new Map(after.j.nodes.map((n,i)=>[n.name,{n,i}]));
   const animatedNames=new Set(before.j.animations.flatMap(a=>a.channels.map(c=>before.j.nodes[c.target.node].name)));
-  const contractNames=new Set([...animatedNames,...before.j.nodes.filter(n=>!('mesh' in n)||/^(Screen_|COL_|Btn_|Light_|Glass_|EngineGlow|NavLight|Beacon)/.test(n.name)).map(n=>n.name)]);
+  const hideableRoof=['Ceiling raft','PressureShell light_inset_sand'];
+  const contractNames=new Set([...animatedNames,...before.j.nodes.filter(n=>!('mesh' in n)||hideableRoof.includes(n.name)||/^(Screen_|COL_|Btn_|Light_|Glass_|EngineGlow|NavLight|Beacon)/.test(n.name)).map(n=>n.name)]);
   function parentName(j,index){return j.nodes.find(n=>n.children?.includes(index))?.name;}
   for(const key of contractNames){
    const old=oldNodes.get(key),next=newNodes.get(key);assert.ok(next,`missing ${name}/${key}`);
@@ -34,6 +35,13 @@ function close(a,b,label,tolerance=1e-4){assert.equal(a.length,b.length,label);f
   }
   assert.deepEqual(before.j.animations.map(a=>a.name).sort(),after.j.animations.map(a=>a.name).sort());
   const old=await load(loader,oldPath),next=await load(loader,newPath),poses=[];
+  if(name==='observatory') for(const key of hideableRoof){
+   const a=old.scene.getObjectByName(key.replaceAll(' ','_')),b=next.scene.getObjectByName(key.replaceAll(' ','_'));
+   assert(a?.isMesh&&b?.isMesh,`${key} must keep independently hideable geometry`);
+   const points=o=>{const p=o.geometry.getAttribute('position');return [...new Set(Array.from({length:p.count},(_,i)=>[p.getX(i),p.getY(i),p.getZ(i)].map(v=>v.toFixed(5)).join(',')))].sort()};
+   assert.deepEqual(points(a),points(b),`${key} geometry changed`);
+   b.visible=false;assert.equal(b.visible,false);
+  }
   const samples=[0,.125,.25,.375,.5,.625,.75,.875,1];
   for (const key of contractNames) if(key.startsWith('Screen_')) {
    const a=old.scene.getObjectByName(key),b=next.scene.getObjectByName(key);

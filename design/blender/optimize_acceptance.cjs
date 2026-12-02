@@ -27,7 +27,7 @@ async function optimize(input, output) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
   const doc = await io.read(input), root = doc.getRoot();
   const animated = new Set(root.listAnimations().flatMap(a=>a.listChannels().map(c=>c.getTargetNode())));
-  const protectedMesh = n => animated.has(n) || /^(Screen_|COL_|Btn_|Light_|Glass_|EngineGlow|NavLight|Beacon)/.test(n.getName());
+  const protectedMesh = n => animated.has(n) || ['Ceiling raft', 'PressureShell light_inset_sand'].includes(n.getName()) || /^(Screen_|COL_|Btn_|Light_|Glass_|EngineGlow|NavLight|Beacon)/.test(n.getName());
   // These materials can be changed independently by runtime code.
   const liveMaterials = new Set(root.listNodes().filter(protectedMesh).flatMap(n=>n.getMesh()?.listPrimitives().map(p=>p.getMaterial())||[]));
   if (path.basename(input)==='shuttle.glb') {
@@ -80,9 +80,10 @@ async function optimize(input, output) {
     owner.addChild(doc.createNode('Batch_'+key).setMesh(doc.createMesh('Batch_'+key).addPrimitive(prim)));
   }
   await doc.transform(weld());
-  // 0.06% of batch radius error limit; contract meshes excluded.
+  // Relative error: 0.01% elevator lettering, 0.1% shuttle, 0.06% elsewhere.
+  // Contract meshes (including independently hidden L2 roof panels) excluded.
   for (const n of root.listNodes()) if (n.getMesh() && !protectedMesh(n)) {
-    for (const p of n.getMesh().listPrimitives()) simplifyPrimitive(p,{simplifier:MeshoptSimplifier,ratio:.35,error:.0006,lockBorder:false});
+    for (const p of n.getMesh().listPrimitives()) simplifyPrimitive(p,{simplifier:MeshoptSimplifier,ratio:.35,error:path.basename(input)==='elevator.glb' ? .0001 : path.basename(input)==='shuttle.glb' ? .001 : .0006,lockBorder:false});
   }
   // Normal quantization does not need compensating node transforms.
   await doc.transform(quantize({pattern:/^NORMAL$/,quantizeNormal:8,cleanup:false}),
@@ -115,6 +116,8 @@ async function optimize(input, output) {
   // mesh datablock names merely repeat those labels in the transport JSON.
   for (const a of root.listAccessors()) a.setName('');
   for (const m of root.listMeshes()) m.setName('');
+  // Disposable batch labels carry no runtime meaning. Keep animation/contract names.
+  root.listNodes().filter(n=>n.getName().startsWith('Batch_')).forEach((n,i)=>n.setName('B'+i));
   await io.write(output,doc);
 }
 
@@ -123,7 +126,7 @@ async function optimize(input, output) {
   const [inputDir,outputDir] = process.argv.slice(2);
   fs.mkdirSync(outputDir,{recursive:true});
   const report = {};
-  for (const name of ['shuttle','pilot','elevator','observatory','lab']) {
+  for (const name of (process.argv.slice(4).length ? process.argv.slice(4) : ['shuttle','pilot','elevator','observatory','lab'])) {
     const input = path.join(inputDir,name+'.glb'), output = path.join(outputDir,name+'.glb');
     const before = metrics(input);
     await optimize(input,output);

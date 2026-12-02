@@ -17,13 +17,15 @@ from shuttle_takes import import_takes, schedule_take
 
 FPS = 24
 DURATION = 22
+OUT_DURATION = 24
 STATION = (0, 40, -20.5)
 LAB = (62, 60, -271.3)
 SEAT = (-1.1, 1.92, 1.46)
 SILL = (0, 2.37, 5.70)
 FOOT = (0, 1.68, 8.50)
 COCKPIT = (0, 2.37, -3.70)
-STATION_EYE = Vector((0, 41.75, 3.5))
+# Front three-quarter exterior, far enough back to frame the full deployed span.
+STATION_EYE = Vector((-14, 45, -39))
 ROOFTOP = (62, 61.65, -290.6)
 ROOFTOP_LOOK = (62, 61.65 + 20 * math.tan(.08), -310.6)
 BASIS = Matrix.Rotation(-math.pi / 2, 3, "X")
@@ -101,7 +103,8 @@ def returning():
                  (18.79, STATION, (0,0,0)),
                  (21.42, STATION, (0,0,0)),
                  (21.75, (0,40.27,-20.56), (0,.15,0)),
-                 (DURATION, (0,41.65,-21.08), (-1,1,0))])
+                 (DURATION, (0,41.65,-21.08), (-1,1,0)),
+                 (OUT_DURATION, (0,41.65,-21.08), (-1,1,0))])
     return path
 
 
@@ -159,8 +162,8 @@ def camera_keys(inbound):
         (18.47,(0,2.37,4.22),(0,1.91,11.7),61),
         (19.65,SILL,(0,1.9,14.3),62),
         (20.18,FOOT,(0,1.85,18.2),62),
-        (20.91,(0,1.72,16.4),(1.5,2.04,21),61),
-        (21.42,(0,1.75,24),(0,1.98,3.5),60),
+        (20.70,(-12,3.5,8),(0,2,0),60),
+        (21.42,(-14,5,-18.5),(0,2,0),60),
     ]
 
 
@@ -188,7 +191,7 @@ def events(inbound):
     ]
     if not inbound:
         beats.extend((cue(20.21,"ramp",value="close"), cue(20.21,"sfx",name="ramp-close"),
-                      cue(21.45,"sfx",name="shuttle-takeoff"), cue(21.92,"wings",value="deploy")))
+                      cue(21.45,"sfx",name="shuttle-takeoff"), cue(21.0,"wings",value="deploy")))
     return sorted(beats, key=lambda beat: beat["t"])
 
 
@@ -359,7 +362,7 @@ def author(scene_name):
     inbound = scene_name == "flight_in"
     reset()
     scene = bpy.context.scene
-    scene.name, scene.frame_start, scene.frame_end = scene_name, 1, DURATION*FPS+1
+    scene.name, scene.frame_start, scene.frame_end = scene_name, 1, (DURATION if inbound else OUT_DURATION)*FPS+1
     scene["events_json"] = json.dumps(events(inbound), ensure_ascii=False)
     scene["flight_space"] = "opening"
     shuttle_takes = import_takes(ROOT / "public/models/shuttle.glb")
@@ -396,7 +399,7 @@ def author(scene_name):
         for t, pos, angles in returning()[-3:]:
             inverse = pose_quat(angles).inverted()
             off = inverse @ (STATION_EYE - Vector(pos))
-            target = inverse @ (Vector((0,42,-18)) - Vector(pos))
+            target = inverse @ (Vector((0,43,-21)) - Vector(pos))
             if t > rows[-1][0]:
                 rows.append((t, off, target, 60))
     # Anticipate the exterior roll from the passenger's shoulder before the main bank.
