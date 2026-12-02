@@ -62,8 +62,6 @@ export function loadCinematic(name: CineName): Cinematic {
 export type AnchorResolver = (name: string) => THREE.Vector3 | null
 
 const _a = new THREE.Vector3()
-const _q0 = new THREE.Quaternion()
-const _q1 = new THREE.Quaternion()
 
 /** Non-uniform Catmull-Rom (finite-difference tangents) on a scalar series. */
 function hermite(ts: number[], vs: number[], i: number, u: number): number {
@@ -110,7 +108,19 @@ export class CineSampler {
       lx: cols((i) => this.resolved[i].look.x), ly: cols((i) => this.resolved[i].look.y), lz: cols((i) => this.resolved[i].look.z),
       fov: cols((i) => ks[i].camera.fov),
     }
+    // Shuttle rotation: keep every key on the same hemisphere as the previous one, then interpolate the four
+    // components with the same non-uniform Catmull-Rom as the position and renormalise. Unlike piecewise slerp,
+    // the turn rate is continuous across keys, so a hover-turn eases in and out instead of starting with a jolt.
+    const qs: number[][] = []
+    for (const k of ks) {
+      const q = [...k.shuttle.quat]
+      const p = qs[qs.length - 1]
+      if (p && p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3] < 0) for (let j = 0; j < 4; j++) q[j] = -q[j]
+      qs.push(q)
+    }
+    this.qcols = [0, 1, 2, 3].map((j) => qs.map((q) => q[j]))
   }
+  private qcols: number[][]
   readonly keys: CineKey[]
   private cols: Record<string, number[]>
 
@@ -124,10 +134,14 @@ export class CineSampler {
     const u = Math.min(1, Math.max(0, (tt - ks[i].t) / span))
     const c = this.cols
     out.shipPos.set(hermite(this.ts, c.px, i, u), hermite(this.ts, c.py, i, u), hermite(this.ts, c.pz, i, u))
-    const qa = ks[i].shuttle.quat, qb = ks[i + 1].shuttle.quat
-    _q0.set(qa[0], qa[1], qa[2], qa[3])
-    _q1.set(qb[0], qb[1], qb[2], qb[3])
-    out.shipQuat.copy(_q0).slerp(_q1, u)
+    const qc = this.qcols
+    if (qc.every((col) => Math.abs(col[i] - col[i + 1]) < 1e-7)) {
+      // a held attitude (parked on a pad) stays exactly still: no Catmull-Rom drift from the neighbouring keys
+      out.shipQuat.set(qc[0][i], qc[1][i], qc[2][i], qc[3][i])
+    } else {
+      out.shipQuat.set(hermite(this.ts, qc[0], i, u), hermite(this.ts, qc[1], i, u), hermite(this.ts, qc[2], i, u), hermite(this.ts, qc[3], i, u))
+    }
+    out.shipQuat.normalize()
     const sa = ks[i].camera.space ?? 'ship'
     const sb = ks[i + 1].camera.space ?? 'ship'
     out.space = sa

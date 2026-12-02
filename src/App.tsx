@@ -10,6 +10,10 @@ import { api } from '@/api/client'
 import { sfx } from '@/audio'
 import { UIRoot, handleStationInteract } from '@/ui'
 
+/** Authored flight length in seconds (design/cinematics/*.json), read from the world chunk so the JSON stays out of the main bundle. */
+const flightSeconds = (name: 'flight_in' | 'flight_out') =>
+  import('@/world/opening/cinematics').then((m) => m.loadCinematic(name).duration).catch(() => 30)
+
 // The 3D world (three.js) loads in its own chunk so the HUD and Book Mode are usable immediately.
 const World = lazy(() => import('@/world').then((m) => ({ default: m.World })))
 
@@ -100,14 +104,23 @@ export default function App() {
 
   // Safety net: if the world never reports the end of a fly-in/out (no WebGL, older world build), finish it anyway.
   // v4: 'entering' ends in the boarding question (never skip past it); after a choice, finish toward play/title.
-  // The timeouts must outlast the real cinematics (boarding walk ~2.6 s + flight_in 22 s; flight_out 22 s), or they cut the walk-off short.
+  // The timeouts must outlast the real cinematics (boarding walk ~2.6 s + flight_in; flight_out), or they cut the walk-off short,
+  // so they follow the authored durations (design/cinematics/*.json) plus a margin.
   useEffect(() => {
     let id = 0
+    let live = true
+    const after = (seconds: Promise<number>, extra: number, fn: () => void) =>
+      void seconds.then((s) => {
+        if (live) id = window.setTimeout(fn, (s + extra) * 1000)
+      })
     if (screen === 'entering') id = window.setTimeout(onBoardingAsk, 20000)
-    else if (screen === 'leaving') id = window.setTimeout(() => onTransitionEnd('title'), 35000)
+    else if (screen === 'leaving') after(flightSeconds('flight_out'), 15, () => onTransitionEnd('title'))
     else if (screen === 'boarding' && boardingChoice)
-      id = window.setTimeout(() => onTransitionEnd(boardingChoice === 'yes' ? 'play' : 'title'), 40000)
-    return () => window.clearTimeout(id)
+      after(flightSeconds('flight_in'), 2.6 + 15, () => onTransitionEnd(boardingChoice === 'yes' ? 'play' : 'title'))
+    return () => {
+      live = false
+      window.clearTimeout(id)
+    }
   }, [screen, boardingChoice, onTransitionEnd, onBoardingAsk])
   const lastSkip = useRef(skipNonce)
   useEffect(() => {
