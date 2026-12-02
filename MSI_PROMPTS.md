@@ -64,7 +64,7 @@
    - 中英文切换后没有漏翻译、没有文字溢出
 4. **性能。** 在普通笔记本上，飞行、L1 和 L2 都要尽量稳定在 60 帧。看 draw call 和贴图大小，超了就做懒加载，或者按需加载 L2 和 B1。
 5. **接入 Codex 的新资产。** Codex 交付后，确认节点名符合 `CONTRACT.md`，在浏览器里实测，提交并部署预览，然后把预览链接和截图发给 William。
-6. 全部完成后，问 William 要不要把 v5 正式上线（`npx wrangler pages deploy dist --project-name personal-website`，不带 `--branch`）。
+6. 全部完成后，问 William 要不要把新版本正式上线（v5 已于 2026-12-02 上线，版本 08306f2）（`npx wrangler pages deploy dist --project-name personal-website`，不带 `--branch`）。
 
 验收标准：类型检查和构建都通过；完整流程控制台 0 报错；手机能完成整条流程；截图齐全；预览站已更新。
 

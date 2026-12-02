@@ -49,7 +49,7 @@ Rules between agents: the 3D asset ↔ code contract is `design/cinematics/CONTR
 
 ## 6. Where it stands
 - Preview (latest): https://preview.personal-website-dul.pages.dev — all v5 features above.
-- Production: https://personal-website-dul.pages.dev — **still the old v4**. Going live is waiting for the owner's OK.
+- Production: https://personal-website-dul.pages.dev — **v5 is live** (deployed 2026-12-02 from commit 08306f2, the browser-tested preview build). Commits after it (newer lab.glb / observatory.glb and these docs) are not live yet; test them before the next production deploy.
 - Last checked on the Mac: typecheck and build pass; a headless browser run (title → boarding → flight → lab → elevator L1/L2/B1 → telescope → exit → station) had zero console errors.
 
 ## 7. Open work (in rough priority)
@@ -58,7 +58,7 @@ Rules between agents: the 3D asset ↔ code contract is `design/cinematics/CONTR
 3. **Art sign-off** on the new station and lab pad, and on the elevator cab revisions (Antigravity → Codex).
 4. `public/models/elevator.glb` ~1 MB because of high-poly 3D text; reduce curve resolution or bake text to textures (Codex).
 5. Cleanup: remove leftover third-person code (`ViewMode 'third'`, `viewMode/setViewMode/toggleViewMode` in `src/state/store.ts`, `WorldProps.viewMode`, `hud.view.*` strings) (Claude).
-6. Full QA on desktop and a phone (touch joystick, tap the elevator panel, book mode under 30 s, EN/中文 parity, 60 fps target), then ask the owner to go live (Antigravity + Claude).
+6. Full QA on desktop and a phone (touch joystick, tap the elevator panel, book mode under 30 s, EN/中文 parity, 60 fps target), then ask the owner before the next production deploy (Antigravity + Claude).
 7. Later, only when the owner asks: redesign the whole city with real models.
 
 ## 8. How to verify and ship
