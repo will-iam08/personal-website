@@ -325,7 +325,8 @@ def label(name, value, loc, size, material, collection, parent=None, rot=None, r
     data.align_y = "CENTER"
     data.size = size
     data.space_character = spacing
-    data.resolution_u = data.render_resolution_u = 3
+    # Flat outline lettering stays legible without dense curve fans.
+    data.resolution_u = data.render_resolution_u = 1
     obj = bpy.data.objects.new(name, data)
     collection.objects.link(obj)
     obj.location = loc

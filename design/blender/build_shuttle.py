@@ -4,7 +4,7 @@
       design/blender/shuttle.blend public/models/shuttle.glb [preview_dir]
 
 Layout (metres, Blender axes: +X right, +Y nose, +Z up; ground = Z 0, cabin deck = Z 0.72)
-  length  -6.0 (tail) .. +6.98 (nose)     hull width 4.5      fin height 8.40
+  length  -6.0 (tail) .. +7.60 (nose)     hull width 4.5      fin height 8.40
   cabin   y -5.6 .. 2.3  (4 rows x 2 seats, side windows)     cockpit y 2.3 .. 6.6 (2 seats, dash, canopy)
 Collections / glTF group nodes: Hull Wings Fin Cockpit Cabin Ramp Gear Engines Lights Anchors
 Animated nodes: Ramp, Gear, Shuttle, Engines, Cabin, EngineGlowL/R and the navigation lamps.
@@ -40,7 +40,7 @@ M = {
     "hull_accent": mat("hull_accent", (0.81, 0.22, 0.014), 0.25, 0.43),
     "panel_line": mat("panel_line", (0.015, 0.018, 0.025), 0.4, 0.6),
     "gear_metal": mat("gear_metal", (0.34, 0.36, 0.4), 0.9, 0.3),
-    "glass_canopy": mat("glass_canopy", (0.08, 0.22, 0.28), 0.28, 0.16, alpha=0.21),
+    "glass_canopy": mat("glass_canopy", (0.028, 0.055, 0.071), 0.28, 0.16, alpha=0.48),
     "glass_window": mat("glass_window", (0.08, 0.2, 0.3), 0.2, 0.04, alpha=0.16),
     "interior_wall": mat("interior_wall", (0.5, 0.52, 0.56), 0.1, 0.55),
     "interior_trim": mat("interior_trim", (0.2, 0.22, 0.26), 0.8, 0.35),
@@ -60,7 +60,7 @@ M = {
     "light_landing": mat("light_landing", (1, 0.97, 0.9), 0, 0.3, emit=(1, 0.96, 0.88), strength=14),
     "light_cabin": mat("light_cabin", (1, 0.9, 0.78), 0, 0.4, emit=(1.0, 0.86, 0.66), strength=3.5),
     "light_ramp": mat("light_ramp", (1.0, 0.7, 0.2), 0, 0.4, emit=(1.0, 0.62, 0.1), strength=5),
-    "engine_glow": mat("engine_glow", (0.025, 0.40, 0.73), 0.26, 0.38, emit=(0.012, 0.36, 0.76), strength=2.4),
+    "engine_glow": mat("engine_glow", (0.012, 0.035, 0.055), 0.26, 0.38, emit=(0.012, 0.36, 0.76), strength=.18),
     "engine_flame": mat("engine_flame", (0.2, 0.8, 1.0), 0, 0.4, emit=(0.1, 0.8, 1.0), strength=2.3, alpha=.30),
     "engine_inner": mat("engine_inner", (0.013, 0.017, 0.022), 0.75, 0.45),
 }
@@ -86,22 +86,22 @@ OUTER = [  # y, half-width, underside, crown, squareness
     (-3.25, 2.26, .41, 3.93, 5.0),
     (-.2, 2.23, .43, 3.83, 4.9),
     (2.32, 2.15, .48, 3.78, 4.8),
-    (3.42, 1.96, .53, 3.59, 4.6),
-    (4.77, 1.59, .65, 3.22, 4.2),
-    (5.98, 1.26, .79, 2.67, 3.8),
-    (6.67, .91, .98, 2.20, 3.7),
-    (6.98, .68, 1.08, 1.84, 4.2),
+    (3.42, 1.96, .53, 3.42, 4.6),
+    (4.77, 1.59, .65, 2.94, 4.2),
+    (5.98, 1.26, .79, 2.35, 3.8),
+    (6.67, .91, .98, 1.96, 3.7),
+    (7.60, .36, 1.22, 1.47, 4.2),
 ]
 CAVITY = [
     (-5.75, 1.62, DECK - 0.02, 3.2, 4.0),
     (-5.0, 1.74, DECK - 0.02, 3.34, 4.0),
     (-1.0, 1.80, DECK - 0.02, 3.5, 4.0),
     (2.0, 1.74, DECK - 0.02, 3.42, 3.8),
-    (3.8, 1.42, DECK - 0.02, 3.12, 3.6),
-    (5.25, 0.98, 0.84, 2.61, 3.2),
-    (6.12, 0.5, 1.02, 2.24, 2.8),
-    (6.62, .64, 1.08, 2.18, 4.2),
-    (6.80, .52, 1.19, 1.89, 4.2),
+    (3.8, 1.42, DECK - 0.02, 2.94, 3.6),
+    (5.25, 0.98, 0.84, 2.30, 3.2),
+    (6.12, 0.5, 1.02, 1.99, 2.8),
+    (6.62, .57, 1.08, 1.79, 4.2),
+    (6.80, .48, 1.19, 1.64, 4.2),
 ]
 
 
@@ -217,7 +217,7 @@ def bool_diff(target, cutters, name_prefix="Cut"):
 
 # ---- the Hull object: exterior shell, cavity + window/canopy cut-outs applied as live modifiers
 cH, gH = P("Hull")
-hull = loft("HullShell", OUTER, -6.0, 6.98, .58, 16)
+hull = loft("HullShell", OUTER, -6.0, 7.60, .58, 16)
 finish(hull, M["hull_paint"], cH, gH, smooth=False)
 for key in ("hull_panel", "hull_chine"):
     hull.data.materials.append(M[key])
@@ -244,7 +244,7 @@ cutters = [cavity]
 WIN_Y = [-4.0, -2.7, -1.4, -0.1]
 for s in (-1, 1):
     for i, wy in enumerate(WIN_Y):
-        cutters.append(cutbox(f"Cut_Window{'L' if s < 0 else 'R'}{i}", (s * 2.1, wy, 2.0), (0.7, 0.4, 0.46), mat_=M["interior_trim"], bevel=0.12))
+        cutters.append(cutbox(f"Cut_Window{'L' if s < 0 else 'R'}{i}", (s * 2.1, wy, 2.0), (0.7, 0.4, 0.34), mat_=M["interior_trim"], bevel=0.08))
     cutters.append(cutbox(f"Cut_CockpitWindow{'L' if s < 0 else 'R'}", (s * 1.55, 3.6, 2.45), (0.5, 0.6, 0.38), (0, 0, 0.15 * s), M["interior_trim"], 0.08))
 # The windshield's shoulders lead the crown. A narrow split mullion follows the facets.
 def windscreen(name, start, end):
@@ -254,6 +254,7 @@ def windscreen(name, start, end):
         return [(2.98 + .77*abs(math.cos(a)) + v*(3.64 - .61*abs(math.cos(a))), a + trim)
                 for a in angles]
 
+    # Keep the cutter dense enough to follow every shoulder chine reliably.
     rows = [outline(i/22, 0) for i in range(23)]
     bm = bmesh.new()
     skins = [[[bm.verts.new(skin(y, a, offset)) for y,a in row] for row in rows] for offset in (-.64,.23)]
@@ -351,12 +352,12 @@ for bank in range(8):
 for s in (-1,1):
     side = "L" if s < 0 else "R"
     for i,wy in enumerate(WIN_Y):
-        cube(f"Glass_Window{side}{i}", (s * 2.15, wy, 2.0), (.018,.408,.465),
+        cube(f"Glass_Window{side}{i}", (s * 2.15, wy, 2.0), (.018,.408,.345),
              M["glass_window"], *P("Cabin"), .049, 1)
-        for z in (1.55,2.45):
+        for z in (1.67,2.33):
             cube("Inset glazing liner", (s*2.078,wy,z), (.091,.360,.023), M["hull_dark"], cH,gH,.012,1)
         for y in (wy-.383,wy+.383):
-            cube("Inset glazing jamb", (s*2.082,y,2.0), (.089,.018,.411),M["hull_dark"],cH,gH,.012,1)
+            cube("Inset glazing jamb", (s*2.082,y,2.0), (.089,.018,.291),M["hull_dark"],cH,gH,.012,1)
     cube(f"Glass_CockpitWindow{side}", (s * 1.84, 3.6, 2.45), (.021,.61,.39),
          M["glass_window"], *P("Cockpit"), .02,1,(0,0,.15*s))
 ring_band("WindscreenMullion", 2.95,6.66,1.534,1.608,M["hull_dark"],.040)
@@ -431,11 +432,11 @@ for s in (-1,1):
         "hull_paint",.032)
     pod("Intake rim",[(.177,-.22,1.22,.427,.244),(.269,-.22,1.22,.379,.214)],
         "hull_chine",.018)
-    pod("Intake throat",[(.258,-.22,1.22,.327,.169),(.281,-.22,1.22,.326,.164)],
+    pod("Intake throat",[(-.24,-.22,1.22,.327,.169),(.255,-.22,1.22,.326,.164)],
         "engine_inner",.009)
     for i in range(5):
         u = (i-2)*.112
-        cube("Intake baffle",(x-s*.22+u,.299,1.22),(.029,.096,.141-.1*abs(u)),
+        cube("Intake baffle",(x-s*.22+u,-.12,1.22),(.029,.096,.141-.1*abs(u)),
              M["gear_metal"],ec,eg,.009,1,(0,0,.24*s))
     pod("Hot panel", [(-4.93,0,1.27,.694,.55),(-5.59,0,1.28,.692,.61),
                       (-6.30,0,1.30,.617,.53)],"hull_chine",.017)
@@ -614,14 +615,14 @@ def seat(name, loc, parent, c, pilot=False):
         return o
     k = 1.15 if pilot else 1.0
     parts = []
-    parts.append(cube(f"{name}_base", (x, y, z + 0.17), (0.12, 0.2, 0.17), M["interior_trim"], None, None, 0.02, 1))
+    parts.append(cube(f"{name}_base", (x, y, z + 0.17), (0.12, 0.2, 0.17), M["interior_trim"], None, None, 0, 1))
     parts.append(cube(f"{name}_pad", (x, y + 0.02, z + 0.40), (0.26 * k, 0.26 * k, 0.065), M["seat_fabric"], None, None, 0.045, 1))
     back = cube(f"{name}_back", (x, y - 0.25 * k, z + 0.8), (0.25 * k, 0.07, 0.38 * k), M["seat_fabric"], None, None, 0.04, 1, (-0.12, 0, 0))
     parts.append(back)
-    parts.append(cube(f"{name}_head", (x, y - 0.29 * k, z + 1.28), (0.14, 0.055, 0.1), M["seat_fabric"], None, None, 0.035, 1, (-0.12, 0, 0)))
+    parts.append(cube(f"{name}_head", (x, y - 0.29 * k, z + 1.28), (0.14, 0.055, 0.1), M["seat_fabric"], None, None, 0, 1, (-0.12, 0, 0)))
     parts.append(cube(f"{name}_trim", (x, y - 0.325 * k, z + 0.8), (0.04, 0.012, 0.36 * k), M["seat_trim"], None, None, 0, 1, (-0.12, 0, 0)))
     for sx in (-1, 1):
-        parts.append(cube(f"{name}_arm{sx}", (x + sx * 0.3 * k, y + 0.02, z + 0.55), (0.03, 0.2, 0.025), M["interior_trim"], None, None, 0.01, 1))
+        parts.append(cube(f"{name}_arm{sx}", (x + sx * 0.3 * k, y + 0.02, z + 0.55), (0.03, 0.2, 0.025), M["interior_trim"], None, None, 0, 1))
     for o in parts:
         apply_modifiers(o)
     o = join(parts, name)
@@ -931,8 +932,23 @@ batches = defaultdict(list)
 for obj in list(sc.objects):
     if obj.type != "MESH" or obj.hide_get():
         continue
+    for modifier in list(obj.modifiers):
+        if modifier.type == "BEVEL":
+            if modifier.width <= .04:
+                obj.modifiers.remove(modifier)
+            else:
+                modifier.segments = 1
     if obj.modifiers:
         apply_modifiers(obj)
+    if obj == hull:
+        # Collapse coplanar Boolean subdivisions, retaining the dense, robust
+        # cutter above and every real shoulder/window/material boundary.
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        bmesh.ops.dissolve_limit(bm, angle_limit=.001, verts=list(bm.verts),
+                                edges=list(bm.edges), delimit={"MATERIAL", "NORMAL"})
+        bm.to_mesh(obj.data)
+        bm.free()
     if (not obj.animation_data and obj.parent and len(obj.data.materials) == 1
         and not obj.name.startswith(("Screen_", "Glass_", "Flame"))):
         batches[obj.parent, obj.data.materials[0]].append(obj)

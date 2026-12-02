@@ -14,7 +14,7 @@ from bl_common import cube, cyl, import_static_glb, mat, reset
 from shuttle_takes import import_takes, schedule_take
 
 args = sys.argv[sys.argv.index("--")+1:]
-models, output = map(Path, args[:2])
+models, output = [Path(arg).resolve() for arg in args[:2]]
 output.mkdir(parents=True, exist_ok=True)
 
 
@@ -99,7 +99,7 @@ def render(name, mode, position, target, lens):
         schedule_take(takes,"WingsFold" if mode == "folding" else "WingsDeploy",1)
         schedule_take(takes,"GearUp",1)
         schedule_take(takes,"EngineSpool",1)
-        ship.location.z = {"flight":3.1,"eye_level":.74,"folding":1.30}[mode]
+        ship.location.z = {"flight":3.1,"eye_level":.74,"folding":3.1}[mode]
         sc.frame_set(33 if mode == "folding" else 68)
     elif mode in ("landed","cabin"):
         schedule_take(takes,"RampOpen",1)
@@ -159,6 +159,8 @@ def render(name, mode, position, target, lens):
 
 
 for shot in (
+    ("acceptance_wings_deployed","flight",(11.0,23.0,9.78),(0,-.35,6.10),34),
+    ("acceptance_wings_midfold","folding",(11.0,23.0,9.78),(0,-.35,6.10),34),
     ("shuttle_exterior","flight",(11.0,23.0,9.78),(0,-.35,6.10),34),
     ("shuttle_boarding","landed",(10.4,-19.4,2.15),(0,-2.25,4.1),28),
     ("shuttle_folding","folding",(12.4,-18.0,7.12),(0,-1.2,4.85),32),

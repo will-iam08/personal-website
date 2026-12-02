@@ -1,0 +1,521 @@
+{
+  "shuttle": {
+    "before": {
+      "bytes": 1516452,
+      "nodes": 170,
+      "primitives": 132,
+      "materials": 38,
+      "triangles": 26576,
+      "clips": [
+        "Hover",
+        "CabinShake",
+        "EngineGlow",
+        "EngineSpool",
+        "GearDown",
+        "GearUp",
+        "NavBlink",
+        "RampOpen",
+        "RampClose",
+        "WingsFold",
+        "WingsDeploy"
+      ]
+    },
+    "after": {
+      "bytes": 510896,
+      "nodes": 143,
+      "primitives": 105,
+      "materials": 36,
+      "triangles": 14565,
+      "clips": [
+        "Hover",
+        "CabinShake",
+        "EngineGlow",
+        "EngineSpool",
+        "GearDown",
+        "GearUp",
+        "NavBlink",
+        "RampOpen",
+        "RampClose",
+        "WingsFold",
+        "WingsDeploy"
+      ]
+    },
+    "contractNodesChecked": 63,
+    "poses": [
+      {
+        "clip": "Hover",
+        "duration": 8,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      },
+      {
+        "clip": "CabinShake",
+        "duration": 1,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      },
+      {
+        "clip": "EngineGlow",
+        "duration": 1,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      },
+      {
+        "clip": "EngineSpool",
+        "duration": 1.75,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      },
+      {
+        "clip": "GearDown",
+        "duration": 1,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      },
+      {
+        "clip": "GearUp",
+        "duration": 1,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      },
+      {
+        "clip": "NavBlink",
+        "duration": 2.4583332538604736,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      },
+      {
+        "clip": "RampOpen",
+        "duration": 1.75,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      },
+      {
+        "clip": "RampClose",
+        "duration": 1.2083333730697632,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      },
+      {
+        "clip": "WingsFold",
+        "duration": 2.7916667461395264,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      },
+      {
+        "clip": "WingsDeploy",
+        "duration": 2.7916667461395264,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      }
+    ],
+    "validation": {
+      "numErrors": 0,
+      "numWarnings": 0,
+      "numInfos": 22,
+      "messages": []
+    }
+  },
+  "pilot": {
+    "before": {
+      "bytes": 133652,
+      "nodes": 32,
+      "primitives": 32,
+      "materials": 13,
+      "triangles": 4824,
+      "clips": [
+        "Idle",
+        "ThrottlePush",
+        "TurnToCabin",
+        "TurnBack"
+      ]
+    },
+    "after": {
+      "bytes": 96580,
+      "nodes": 39,
+      "primitives": 23,
+      "materials": 13,
+      "triangles": 4704,
+      "clips": [
+        "Idle",
+        "ThrottlePush",
+        "TurnToCabin",
+        "TurnBack"
+      ]
+    },
+    "contractNodesChecked": 16,
+    "poses": [
+      {
+        "clip": "Idle",
+        "duration": 3,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      },
+      {
+        "clip": "ThrottlePush",
+        "duration": 2.1666667461395264,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      },
+      {
+        "clip": "TurnToCabin",
+        "duration": 1.5,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      },
+      {
+        "clip": "TurnBack",
+        "duration": 1,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      }
+    ],
+    "validation": {
+      "numErrors": 0,
+      "numWarnings": 0,
+      "numInfos": 5,
+      "messages": []
+    }
+  },
+  "elevator": {
+    "before": {
+      "bytes": 922944,
+      "nodes": 102,
+      "primitives": 84,
+      "materials": 17,
+      "triangles": 16270,
+      "clips": [
+        "DoorsOpen",
+        "DoorsClose"
+      ]
+    },
+    "after": {
+      "bytes": 559248,
+      "nodes": 97,
+      "primitives": 79,
+      "materials": 17,
+      "triangles": 14590,
+      "clips": [
+        "DoorsOpen",
+        "DoorsClose"
+      ]
+    },
+    "contractNodesChecked": 29,
+    "poses": [
+      {
+        "clip": "DoorsOpen",
+        "duration": 1.2000000476837158,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      },
+      {
+        "clip": "DoorsClose",
+        "duration": 1.2000000476837158,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      }
+    ],
+    "validation": {
+      "numErrors": 0,
+      "numWarnings": 0,
+      "numInfos": 20,
+      "messages": []
+    }
+  },
+  "observatory": {
+    "before": {
+      "bytes": 1109564,
+      "nodes": 131,
+      "primitives": 106,
+      "materials": 20,
+      "triangles": 25757,
+      "clips": [
+        "DoorsClose",
+        "DoorsOpen",
+        "TelescopeSlew"
+      ]
+    },
+    "after": {
+      "bytes": 674296,
+      "nodes": 104,
+      "primitives": 79,
+      "materials": 20,
+      "triangles": 20691,
+      "clips": [
+        "DoorsClose",
+        "DoorsOpen",
+        "TelescopeSlew"
+      ]
+    },
+    "contractNodesChecked": 57,
+    "poses": [
+      {
+        "clip": "DoorsClose",
+        "duration": 1.2000000476837158,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      },
+      {
+        "clip": "DoorsOpen",
+        "duration": 1.2000000476837158,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      },
+      {
+        "clip": "TelescopeSlew",
+        "duration": 12,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      }
+    ],
+    "validation": {
+      "numErrors": 0,
+      "numWarnings": 0,
+      "numInfos": 20,
+      "messages": []
+    }
+  },
+  "lab": {
+    "before": {
+      "bytes": 1498232,
+      "nodes": 205,
+      "primitives": 49,
+      "materials": 23,
+      "triangles": 25718,
+      "clips": [
+        "DoorsOpen",
+        "DoorsClose"
+      ]
+    },
+    "after": {
+      "bytes": 1041364,
+      "nodes": 205,
+      "primitives": 49,
+      "materials": 23,
+      "triangles": 20669,
+      "clips": [
+        "DoorsOpen",
+        "DoorsClose"
+      ]
+    },
+    "contractNodesChecked": 162,
+    "poses": [
+      {
+        "clip": "DoorsOpen",
+        "duration": 1.2000000476837158,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      },
+      {
+        "clip": "DoorsClose",
+        "duration": 1.2000000476837158,
+        "samples": [
+          0,
+          0.125,
+          0.25,
+          0.375,
+          0.5,
+          0.625,
+          0.75,
+          0.875,
+          1
+        ]
+      }
+    ],
+    "validation": {
+      "numErrors": 0,
+      "numWarnings": 0,
+      "numInfos": 119,
+      "messages": []
+    }
+  }
+}

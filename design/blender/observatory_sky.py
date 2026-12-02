@@ -90,12 +90,14 @@ def milky_way(path):
         cloud = .47 * sample(6) + .28 * sample(16) + .15 * sample(42) + .10 * sample(112)
         dark = .52 * sample(11) + .28 * sample(28) + .20 * sample(74)
         knots = sample(164)
-        plane = .375 * x + .872 * y + .315 * z
-        core = np.maximum(0, .367 * x + .168 * y - .915 * z) ** 4
+        # Nearly vertical great circle: visible across the upper hemisphere,
+        # rather than confined to the horizon by the old .872 Y normal.
+        plane = .91 * x + .12 * y + .397 * z
+        core = np.maximum(0, -.18 * x + .88 * y - .439 * z) ** 4
         broad = np.exp(-((plane + (cloud - .5) * .14) / (.16 + .11 * core)) ** 2)
         dust = np.exp(-((plane - (dark - .5) * .17) / .045) ** 2)
         stream = np.exp(-((plane + .055 - (cloud - .5) * .32) / .055) ** 2)
-        band = broad * (cloud ** 1.65 * .84 + knots ** 2 * .052)
+        band = broad * (cloud ** 1.65 * 1.64 + knots ** 2 * .10)
         band *= (.54 + .92 * core) * (1 - dust * (.42 + .47 * dark))
         gold = stream * cloud * core * (1 - dust * .65) * .22
         haze = sample(4) * .025 + .014
@@ -109,7 +111,7 @@ def milky_way(path):
     for _ in range(18000):
         col = rng.integers(w - 1)
         l = lon[col]
-        center = np.arctan2(-(.375 * np.cos(l) + .315 * np.sin(l)), .872)
+        center = np.arctan2(-(.91 * np.cos(l) + .397 * np.sin(l)), .12)
         row = int((.5 - (center + rng.normal(0, .14)) / pi) * (h - 1))
         if 0 <= row < h:
             rgb[row, col] += rng.uniform(.015, .11) * np.array((1., .91, .83))
