@@ -164,7 +164,7 @@ def pong():
     strut(g,"Antenna arm",(.205,-.14,.751),(.261,-.20,1.062),.008,m["alloy"],body)
     sphere("Antenna telemetry",(.261,-.20,1.064),(.019,)*3,m["amber"],c=g,parent=body,seg=10,rings=7)
     animation(paddle,"Idle","location",0,[(1,0),(17,-.10),(33,0),(49,.10),(65,0)])
-    return g,root,(1.70,2.47,1.25),(0,0,.48),52
+    return g,root,(1.70,2.47,1.25),(0,0,.53),46
 
 
 def byte():
@@ -204,7 +204,7 @@ def byte():
     animation(tail,"Idle","rotation_euler",2,[(1,0),(15,.24),(29,0),(43,-.24),(57,0)])
     animation(head,"Idle","rotation_euler",0,[(1,0),(20,.06),(39,0),(58,-.04),(77,0)])
     animation(tail,"Walk","rotation_euler",2,[(1,0),(8,.22),(15,0),(22,-.22),(29,0)])
-    return g,root,(-1.30,2.03,.85),(0,.035,.33),61
+    return g,root,(-1.30,2.03,.85),(0,.035,.33),55
 
 
 def build(stem, author):

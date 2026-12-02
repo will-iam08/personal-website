@@ -139,8 +139,9 @@ def render(name, mode, position, target, lens):
     sc.view_settings.view_transform = "AgX"
     sc.view_settings.look = "AgX - Medium High Contrast"
     sc.render.engine = "CYCLES"
-    sc.cycles.samples = 36
-    sc.cycles.adaptive_threshold = .065
+    sc.cycles.samples = 18
+    sc.cycles.adaptive_threshold = .09
+    sc.cycles.adaptive_min_samples = 4
     sc.cycles.use_denoising = True
     sc.cycles.max_bounces = 5
     sc.render.resolution_x,sc.render.resolution_y = 1600,900

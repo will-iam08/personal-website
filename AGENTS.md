@@ -1,3 +1,5 @@
+> **START HERE (MSI, from 2026-12-02): read `HANDOFF.md` first.** It replaces the agent roster and ownership table below: on the MSI, Claude Code = integrator and web code, Codex = Blender/3D assets, Antigravity = art direction and QA. The rest of this file describes older versions and is kept for history.
+
 # Personal Website (`个人网站`) — Multi-Agent Spec & Strict Ownership Rules
 
 > **CRITICAL MULTI-AGENT RULE:** Seven agents (`Opus`, `Orchestrator Neon`, `Astra`, `Sonnet`, `Sol`, `Neon`, `Hydrogen`) share this workspace in Orca. **NEVER create, edit, or delete files outside your assigned directories.** Read `PLAN.md` in this root directory for the full spatial layout, API spec, and asset map. Need an interface change? Ask `@Opus` in the groupchat.

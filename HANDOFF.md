@@ -1,34 +1,69 @@
-# Handoff: Opus → Astra (2026-12-01)
+# HANDOFF — continue on the MSI (2026-12-02)
 
-The owner (William Li) asked Opus to hand the whole website job to Astra because Opus is low on credits. Astra is now the integrator: you may commit, deploy, and edit any folder (AGENTS.md ownership still says who wrote what; you now act for Opus too).
+William (the owner) is moving this project from the Mac (Orca bots Opus, Astra, Terra, Neon, Orchestrator Neon, Hydrogen) to his MSI laptop with **Claude Code, Codex and Antigravity**. This file is the single source of truth. Read it fully before touching anything. Where it disagrees with AGENTS.md, PLAN.md or DESIGN.md, this file wins (those describe older versions: Minecraft v1–v3, neon-noir v4).
 
-## Owner rules (do not break)
-- Seeking a **Winter 2027** co-op (never "summer").
-- Raider Nationals 2023: 3rd of 300+, **key team member who motivated teammates, NOT team lead**. Tennis: school varsity since Grade 9.
-- Electrium Mobility content comes from the GitHub repo Electrium-Mobility/Stealth-Bike-F26 only, never from his Stealth Bike Report. His own work there: examples/OLEDHello (OLEDHello.ino + Nov 11 notes). The wiring plan was written by teammates.
-- Star Wars / Interstellar are mood only: original designs, no copied ships, characters or logos (public recruiter site).
-- Chinese name 李南东 appears only as the "lnd" easter egg.
-- Tell the owner immediately if any bot runs out of credits.
+## 1. What the site is now (v5)
+A recruiter portfolio for **William Li — University of Waterloo Computer Engineering, seeking a Winter 2027 co-op**, built as a first-person 3D experience, bilingual EN / 中文:
+1. **Title screen** → neon-rain sky **station** platform. A researcher (1.78 m) asks if you want to go to the lab (YES / NO).
+2. **Shuttle** (original folding-wing design, Star Wars-*mood* only) lands, ramp opens, you board and sit. **In-cabin first-person flight** (~22 s) through the city to the lab pad; the pilot says "Hold tight, we'll be there soon." / "坐稳了，我们马上就到。" (caption). Wings deploy after liftoff and fold before touchdown.
+3. **Exit walk-off**: stand up, walk down the aisle, ramp lowers, walk onto the pad. Same on the return trip to the station.
+4. **Lab (L1)**: big atrium, hologram, mezzanine, project screens, Sign Wall guestbook, resume locker, comms terminal, awards, hobby corners (film/Project Hail Mary, gym, hiking, tennis). Stations focus the camera when you stop near them.
+5. **Elevator**: walk in, pick a floor on the panel (L1 / L2 / B1 or Step out), ~4 s ride with shaft parallax, doors open on the chosen floor. Elevators exist on every floor.
+6. **L2 observatory**: open-sky deck with a galaxy sky and a large telescope; press E to look through it (galaxy / nebula / ringed planet, E next, Esc leave).
+7. **B1 server room** with the project bays.
+8. **Book mode (目录)** gives recruiters everything in two clicks without walking. Third person was removed (first person only).
 
-## State (main, local, not pushed)
-- 04406bf Electrium chapter from GitHub; 9a0ed23/b7993dd content fixes.
-- a44ac73 world v5: first person only, in-cabin flight from design/cinematics/flight_*.json, lab.glb loader with procedural fallback.
-- 22badf6 Astra's lab.glb + renders.
-- Preview deployed from 22badf6: https://preview.personal-website-dul.pages.dev. Production https://personal-website-dul.pages.dev is still old v4 (208ebea).
+## 2. Hard rules from the owner (never break)
+- **Winter 2027** co-op (never "summer").
+- Raider Nationals 2023: 3rd of 300+ teams; he was a **key team member who motivated teammates, NOT the team lead**.
+- Tennis: school varsity since Grade 9.
+- **Electrium Mobility content comes only from GitHub** (`Electrium-Mobility/Stealth-Bike-F26`). His own work there is `examples/OLEDHello` (OLEDHello.ino + Nov 11 notes). The wiring plan is the team's. Never use his "Stealth Bike Report".
+- Star Wars / Interstellar / Blade Runner are **mood only**. All ships, characters, logos and names must be original (public site).
+- Chinese name 李南东 appears only as the `lnd` easter egg.
+- Guestbook is called **Sign Wall / 访客留言墙**.
+- **Do not redesign the city yet.** The owner will redesign the whole city with models later; wait until he asks.
+- Never deploy to production or push big changes to `main` without the owner's OK. Previews are fine.
 
-## Running work
-- World code worker, dispatch ctx_659b6c72371a (Orca terminal structworker_6af36983-e0ec-47a9-af01-c39cd1675ded, workspace da74d6eb…::/Users/will/Desktop/Projects). It edits src/world/** in the main checkout and does NOT commit. Its tasks: integrate lab.glb as the live lab (hide the Basement group at −60 m for now), fix overexposed lighting, human scale (eye 1.65 m in GLB metres), elevator as its own scene with a ~4 s ride transition, wings events ('wings' deploy/fold → WingsDeploy/WingsFold clips, safe when missing), polished eased camera/fades. Its report goes to Opus; if Opus is silent, read its terminal (`orca terminal read`) or check `git status` in the repo, then review and commit its files yourself. To give it more work, `orca orchestration send --to dispatch:ctx_659b6c72371a`, or start your own Claude worker.
-- Your own queue (owner priority): folding-wing original shuttle ("做帅一点"), then bigger lab props, then elevator.glb + door clips, then clip polish; station and lab pad remodel; NPC rebuilds; fix clipped labels.
+## 3. Machine setup (Windows)
+1. Install Git, **Node 24** (LTS ok ≥ 22), and **Blender 4.2 LTS**.
+2. `git clone https://github.com/will-iam08/personal-website.git` and `cd personal-website`.
+3. `npm ci` then `npm run dev` (Vite). `npm run typecheck` and `npm run build` must pass before any commit.
+4. Cloudflare: `npx wrangler login` (account will1personal31). Pages project `personal-website`; D1 binding `DB`, id `23f2cad7-a188-445e-9534-7a77a804310b` (already in `wrangler.jsonc`). `npm run db:migrate:local` for a local D1.
+5. Blender scripts run headless: `blender -b --factory-startup -P design/blender/<script>.py -- <args>`. Some docs mention Mac paths like `/Users/will/...` or a Mac Blender path; replace them with your local paths. Nothing outside the repo is needed: project media is already copied into `public/projects/`.
 
-## Checklist before showing the owner
-1. In the repo: `npx tsc -b --noEmit` and `npm run build` both pass.
-2. Commit with a clear message (only files you reviewed).
-3. Preview deploy from a clean worktree of HEAD:
-   `git worktree add --detach <tmp> HEAD && cd <tmp> && ln -s <repo>/node_modules node_modules && npm run build && npx wrangler pages deploy dist --project-name personal-website --branch preview --commit-dirty=true`
-   (wrangler is logged in; D1 binding DB, id 23f2cad7-a188-445e-9534-7a77a804310b, is in wrangler config.)
-4. Show the owner screenshots/renders and the preview link in the group 个人网站. Deploy to production (same command without `--branch preview`) and `git push origin main` only when the owner approves.
-5. Before production: ask Hydrogen for a QA pass (tests/scripts), or run the headless flow checks yourself (title → station → boarding YES/NO → flight → lab → elevator → back to station).
+## 4. Who does what on the MSI
+| Agent | Role | Main paths |
+| :-- | :-- | :-- |
+| **Claude Code** | Lead integrator and web code: world (three.js / R3F), UI, state, content edits, commits, preview deploys, QA runs | `src/**`, root configs, `functions/**`, `tests/**`, `scripts/**` |
+| **Codex** | 3D: Blender models, baked lighting, animation clips, cinematic flight paths, renders | `design/blender/**`, `design/cinematics/**`, `public/models/**`, `design/renders/**` |
+| **Antigravity** | Art director and browser QA: review renders and the preview, write numbered actionable notes for Codex/Claude, run the full click-through on desktop and phone | `design/art-direction/**` (notes, style frames); no code edits unless asked |
 
-## Small cleanups left from Opus
-- Third person is gone: remove ViewMode 'third', viewMode/setViewMode/toggleViewMode in src/state/store.ts, WorldProps.viewMode, the hud.view.* strings and the CAM hotbar slot (src/ui is Sonnet's; Sonnet or you).
-- Item tracking was on Opus's item "Personal website: v4 station opening + realistic-lite lab"; keep your own status in your items.
+Rules between agents: the 3D asset ↔ code contract is `design/cinematics/CONTRACT.md` (node names, empties, colliders, clips, L2 and elevator sections). Change it only together with both sides. One agent edits a file at a time; commit small and often.
+
+## 5. Key files
+- `src/world/` — `World.tsx` (scene root), `PlayerController.tsx` (first-person, 1.65 m eye), `labModel.ts` (loads `lab.glb`, procedural fallback), `ElevatorRide.tsx` + `ElevatorPanel.tsx`, `ObservatoryL2.tsx` + `l2.ts`, `opening/StationOpening.tsx` + `opening/cinematics.ts` (plays `design/cinematics/flight_in.json` / `flight_out.json`), `layout.ts` (anchors).
+- `src/App.tsx`, `src/state/store.ts`, `src/types/portfolio.ts` — screen flow (`title | entering | boarding | play | leaving`), captions, SFX events (`window` event `pw:sfx`).
+- `src/content/*.ts` — all text, EN + ZH. `src/ui/*` — HUD, book, modals.
+- `public/models/*.glb` — shuttle, pilot, researcher, station, labpad, lab, elevator, observatory, NPCs (ARIA, COURIER-7, PONG-BOT, BYTE); `sky_galaxy.jpg`, `telescope_view_*.jpg`.
+- `design/blender/*.py` + `*.blend` — editable sources (real-world metres, named collections). `design/cinematics/build_flights.py` regenerates the flight JSONs (it already keeps the seated→standing exit camera). `design/renders/` — Cycles stills. `design/art-direction/ART_DIRECTION.md` — art notes.
+
+## 6. Where it stands
+- Preview (latest): https://preview.personal-website-dul.pages.dev — all v5 features above.
+- Production: https://personal-website-dul.pages.dev — **still the old v4**. Going live is waiting for the owner's OK.
+- Last checked on the Mac: typecheck and build pass; a headless browser run (title → boarding → flight → lab → elevator L1/L2/B1 → telescope → exit → station) had zero console errors.
+
+## 7. Open work (in rough priority)
+1. **Sky over L2**: looking straight up shows only sparse stars. Make `public/models/sky_galaxy.jpg` show a clear Milky Way band, soft nebula glows and denser stars near the band (Codex).
+2. **Shuttle front silhouette** (Antigravity notes): lower, harder-faceted smoked canopy; sharper nose; slimmer cabin windows; deeper engine intakes; wings a bit longer so they read from the front; engines dark when landed; heavier landing gear. Keep the folding wings and all node names / clips (Codex).
+3. **Art sign-off** on the new station and lab pad, and on the elevator cab revisions (Antigravity → Codex).
+4. `public/models/elevator.glb` ~1 MB because of high-poly 3D text; reduce curve resolution or bake text to textures (Codex).
+5. Cleanup: remove leftover third-person code (`ViewMode 'third'`, `viewMode/setViewMode/toggleViewMode` in `src/state/store.ts`, `WorldProps.viewMode`, `hud.view.*` strings) (Claude).
+6. Full QA on desktop and a phone (touch joystick, tap the elevator panel, book mode under 30 s, EN/中文 parity, 60 fps target), then ask the owner to go live (Antigravity + Claude).
+7. Later, only when the owner asks: redesign the whole city with real models.
+
+## 8. How to verify and ship
+1. `npm run typecheck && npm run build`.
+2. Run the app (`npm run dev`) and click through: title → YES → flight (caption, wings) → walk-off → lab stations → elevator to L2 (telescope) and B1 → exit door → flight back → station. Check the browser console has no errors. Take screenshots.
+3. Commit with a clear message (no secrets; `.dev.vars` stays local).
+4. Preview deploy: `npm run build && npx wrangler pages deploy dist --project-name personal-website --branch preview`.
+5. Show the owner the preview and screenshots. Production deploy (`npx wrangler pages deploy dist --project-name personal-website`) and `git push origin main` of big changes only after he says yes.

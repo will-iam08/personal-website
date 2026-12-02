@@ -2,6 +2,8 @@
 
 Blender -b --factory-startup --python-exit-code 1 -P design/blender/build_observatory.py -- \
     design/blender/observatory.blend public/models/observatory.glb design/renders
+
+Add --metal on Apple Silicon for GPU renders or --reuse-images to retain the generated JPEGs.
 """
 
 from collections import defaultdict
@@ -37,7 +39,7 @@ def setparent(obj, parent):
 bl_common.setparent = setparent
 
 args = sys.argv[sys.argv.index("--") + 1:]
-blend_path, glb_path, *render_dirs = [Path(p).resolve() for p in args if p != "--reuse-images"]
+blend_path, glb_path, *render_dirs = [Path(p).resolve() for p in args if not p.startswith("--")]
 reset()
 if "--reuse-images" not in args:
     build_space_images(glb_path.parent)
@@ -202,8 +204,8 @@ for x in (-5.20, -2.64, 2.64, 5.20):
 
 for sign in (-1, 1):
     for i in range(4):
-        x = sign * (1.84 + i * 1.849 + .924)
-        width = .897 if i < 3 else .824
+        x = sign * (1.82 + (i + .5) * 1.625)
+        width = .8165
         room("Rear bulkhead", (x, -5.53, 2.18), (width, .16, 2.19), graphite)
         room("Rear panel lower", (x, -5.346, .69), (width - .055, .044, .60), lining, bevel=.035, seg=1)
         room("Rear panel upper", (x, -5.346, 2.65), (width - .055, .044, 1.31), hull, bevel=.043, seg=1)
@@ -230,7 +232,7 @@ for sign, side in ((-1, "L"), (1, "R")):
     panel("Door lower kickplate", (sign * .412, -5.377, .307), (.31, .007, .039), metal)
     panel("Door side sensor", (sign * .693, -5.377, 1.39), (.024, .010, .17), black, bevel=.005, seg=1)
     panel("Door interlock mark", (sign * .693, -5.365, 1.39), (.006, .004, .11), light_amber)
-    for name, values in (("DoorsOpen", (.411, 1.247)), ("DoorsClose", (1.247, .411))):
+    for name, values in (("DoorsClose", (1.247, .411)), ("DoorsOpen", (.411, 1.247))):
         clip(leaf, name, [(f, {("location", 0): sign * v}) for f, v in zip((1, 37), values)])
     leaf.animation_data.nla_tracks["DoorsClose"].mute = True
     leaf.location.x = sign * .411
@@ -400,7 +402,7 @@ for moving, axis, degrees in ((azimuth, 2, (-22, -12, -28, -34, -22)),
          [(f, {("rotation_euler", axis): radians(v)}) for f, v in zip((1, 91, 181, 271, 361), degrees)], loop=True)
 azimuth.rotation_euler.z = park_azimuth
 altitude.rotation_euler.x = park_altitude
-blocker("TelescopeSweep", -2.17, .30, -1.42, 2.53, 0, 2.24)
+blocker("TelescopeSweep", -2.40, .58, -1.42, 2.83, 0, 3.20)
 
 # The console remains to the side of the ocular approach. Screens retain their engraved displays in the GLB.
 col("Control deck foot", (1.90, -.54, .064), (.68, .39, .064), graphite, bevel=.025, seg=1)
@@ -482,7 +484,7 @@ def area(name, loc, target, power, color, size, size_y):
 
 
 wide = camera("01 Deck wide", (-5.55, -4.62, 1.79), (.77, 1.13, 2.18), 21.5, preview)
-hero = camera("02 Telescope hero", (4.02, 2.99, 2.21), (-1.15, .67, 1.57), 39, preview)
+hero = camera("02 Telescope hero", (4.02, 2.99, 2.21), (-.80, .74, 1.46), 29, preview)
 area("Cold simulated starlight", (3.12, 3.55, 3.33), (-1.33, .39, 1.33), 105, (.52, .70, 1), 3.45, 1.8)
 area("Scope key", (-2.85, -.35, 3.93), (-1.12, .66, 1.0), 207, (1, .79, .59), 2.4, .85)
 area("Gallery west pools", (-4.56, -1.12, 3.99), (-6.26, .25, .05), 166, (1, .69, .44), .75, 4.5)
@@ -499,20 +501,23 @@ links = scene.world.node_tree.links
 image = nodes.new("ShaderNodeTexEnvironment")
 image.image = bpy.data.images.load(str(glb_path.parent / "sky_galaxy.jpg"))
 image.image.pack()
-# Rotate the Blender environment into the same cardinal view as the Three.js panorama.
-coordinate = nodes.new("ShaderNodeTexCoord")
-mapping = nodes.new("ShaderNodeVectorRotate")
-mapping.rotation_type = "Z_AXIS"
-mapping.inputs["Angle"].default_value = pi / 2
-links.new(coordinate.outputs["Generated"], mapping.inputs["Vector"])
-links.new(mapping.outputs["Vector"], image.inputs["Vector"])
 links.new(image.outputs["Color"], nodes["Background"].inputs["Color"])
-nodes["Background"].inputs["Strength"].default_value = 1.45
+light_path = nodes.new("ShaderNodeLightPath")
+sky_strength = nodes.new("ShaderNodeMath")
+sky_strength.operation = "MULTIPLY_ADD"
+sky_strength.inputs[1].default_value = 2.4
+sky_strength.inputs[2].default_value = .8
+links.new(light_path.outputs["Is Camera Ray"], sky_strength.inputs[0])
+links.new(sky_strength.outputs[0], nodes["Background"].inputs["Strength"])
 
 scene.render.engine = "CYCLES"
-scene.cycles.samples = 24
+scene.cycles.samples = 14
 scene.cycles.use_denoising = True
-scene.cycles.transparent_max_bounces = 5
+scene.cycles.adaptive_threshold = .065
+scene.cycles.max_bounces = 5
+scene.cycles.transparent_max_bounces = 3
+scene.world.cycles.sampling_method = "MANUAL"
+scene.world.cycles.sample_map_resolution = 512
 scene.render.resolution_x = 1600
 scene.render.resolution_y = 900
 scene.render.resolution_percentage = 100
@@ -586,6 +591,7 @@ scene_collection = bpy.context.view_layer.layer_collection.children
 scene_collection[preview.name].exclude = True
 for side in ("L", "R"):
     bpy.data.objects[f"DoorOutside_L2_{side}"].animation_data.nla_tracks["DoorsClose"].mute = False
+scene.frame_set(1)
 batches = defaultdict(list)
 preserve = {"Btn_Call_L2", "Screen_TelescopeTelemetry"}
 depsgraph = bpy.context.evaluated_depsgraph_get()
@@ -616,6 +622,14 @@ assert .3e6 < glb_path.stat().st_size < 2.2e6, f"GLB size is {glb_path.stat().st
 
 if render_dirs:
     bpy.ops.wm.open_mainfile(filepath=str(blend_path))
+    if "--metal" in args:
+        cycles = bpy.context.preferences.addons["cycles"].preferences
+        cycles.compute_device_type = "METAL"
+        cycles.refresh_devices()
+        for device in cycles.devices:
+            device.use = device.type == "METAL"
+        for shot_scene in bpy.data.scenes:
+            shot_scene.cycles.device = "GPU"
     output = render_dirs[0]
     output.mkdir(parents=True, exist_ok=True)
     for scene_name, camera_name, filename in (
