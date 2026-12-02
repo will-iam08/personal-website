@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { Floor } from '@/types/portfolio'
 import type { PlayerPose } from './layout'
+import { whenLabReached } from './lazyGate'
 
 /**
  * Elevator ride scene (`public/models/elevator.glb`, CONTRACT.md §7) with procedural fallback while loading or on error.
@@ -234,6 +235,8 @@ export const ElevatorCab: React.FC<{
     let created: ElevatorGlbRig | null = null
 
     const load = async () => {
+      await whenLabReached() // deferred: the cab is only used inside the lab
+      if (!alive) return
       try {
         const head = await fetch('/models/elevator.glb', { method: 'HEAD' })
         const ct = head.headers.get('content-type') || ''

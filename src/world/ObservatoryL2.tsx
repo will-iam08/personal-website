@@ -4,6 +4,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { PlayerPose } from './layout'
 import { isL2Pos, L2, L2_X, L2_Y, l2Ui, scopeState } from './l2'
+import { useAppStore } from '@/state'
+import { whenLabReached } from './lazyGate'
 
 /**
  * L2 observation deck + telescope.
@@ -559,6 +561,8 @@ export const ObservatoryL2: React.FC<{
   useEffect(() => {
     let alive = true
     ;(async () => {
+      await whenLabReached() // deferred: not needed on the title screen or during the flight
+      if (!alive) return
       try {
         if (await imageExists('/models/sky_galaxy.jpg')) {
           const im = await loadImage('/models/sky_galaxy.jpg')
@@ -724,20 +728,29 @@ export const ObservatoryL2: React.FC<{
         else if (/^(Arrow|Key[WSA-Z]|Space)/.test(e.code)) eat()
         return
       }
-      if (e.code !== 'KeyE' || st.current.panel || st.current.screen !== 'play' || e.repeat) return
-      if (l2Ui.prompt === 'scope') { eat(); enter() }
-      else if (l2Ui.prompt === 'call') { eat(); window.dispatchEvent(new CustomEvent('pw:world-elevator-ride')) }
+      if (e.code !== 'KeyE' || e.repeat) return
+      if (interact()) eat()
     }
+    /** E on desktop, or a tap on the prompt (pw:l2-interact) on phones: use whatever the prompt offers */
+    const interact = (): boolean => {
+      if (scopeState.active || st.current.panel || st.current.screen !== 'play') return false
+      if (l2Ui.prompt === 'scope') { enter(); return true }
+      if (l2Ui.prompt === 'call') { window.dispatchEvent(new CustomEvent('pw:world-elevator-ride')); return true }
+      return false
+    }
+    const onInteractEvent = () => { interact() }
     const onPanel = (ev: Event) => { st.current.panel = !!(ev as CustomEvent<{ open: boolean }>).detail?.open }
     const onLeaveEvent = () => { if (scopeState.active) leave() }
     window.addEventListener('keydown', onKey, true)
     window.addEventListener('pw:elevator-panel', onPanel)
     window.addEventListener('pw:l2-scope-leave', onLeaveEvent)
+    window.addEventListener('pw:l2-interact', onInteractEvent)
     window.addEventListener('pw:l2-scope-cycle', ((ev: CustomEvent<number>) => { if (scopeState.active) cycle(ev.detail) }) as EventListener)
     return () => {
       window.removeEventListener('keydown', onKey, true)
       window.removeEventListener('pw:elevator-panel', onPanel)
       window.removeEventListener('pw:l2-scope-leave', onLeaveEvent)
+      window.removeEventListener('pw:l2-interact', onInteractEvent)
     }
   }, [camera])
 
@@ -825,6 +838,7 @@ export const ObservatoryL2: React.FC<{
 // ---------------------------------------------------------------- DOM overlay
 export const ObservatoryOverlay: React.FC<{ locale: 'en' | 'zh'; reducedMotion: boolean }> = ({ locale, reducedMotion }) => {
   const [, force] = useState(0)
+  const isTouch = useAppStore((s) => s.isTouch)
   const cvs = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const f = () => force((n) => n + 1)
@@ -872,9 +886,16 @@ export const ObservatoryOverlay: React.FC<{ locale: 'en' | 'zh'; reducedMotion: 
   }
   if (!l2Ui.prompt) return null
   const text = l2Ui.prompt === 'scope' ? (zh ? '用望远镜观星' : 'Look through the telescope') : (zh ? '呼叫电梯' : 'Call the elevator')
+  // a button so phones can tap it (there is no E key on touch); on touch it sits above the joystick / jump buttons
   return (
-    <div data-testid="l2-prompt" style={{ position: 'absolute', left: '50%', bottom: 170, transform: 'translateX(-50%)', zIndex: 20, padding: '8px 14px', background: 'rgba(8,13,22,0.88)', border: '2px solid #ff2bd6', color: '#fff', fontFamily: 'var(--font-pixel, monospace)', fontSize: 12, pointerEvents: 'none' }}>
-      <span style={{ background: '#ff2bd6', padding: '2px 6px', marginRight: 8 }}>E</span>{text}
-    </div>
+    <button
+      type="button"
+      data-testid="l2-prompt"
+      onClick={(e) => { e.stopPropagation(); window.dispatchEvent(new CustomEvent('pw:l2-interact')) }}
+      onPointerDown={(e) => e.stopPropagation()}
+      style={{ position: 'absolute', left: '50%', bottom: isTouch ? 196 : 170, transform: 'translateX(-50%)', zIndex: 20, minHeight: 40, maxWidth: 'calc(100vw - 32px)', padding: '8px 14px', background: 'rgba(8,13,22,0.88)', border: '2px solid #ff2bd6', color: '#fff', fontFamily: 'var(--font-pixel, monospace)', fontSize: 12, pointerEvents: 'auto', cursor: 'pointer', touchAction: 'manipulation' }}
+    >
+      <span style={{ background: '#ff2bd6', padding: '2px 6px', marginRight: 8 }}>{isTouch ? (zh ? '点击' : 'TAP') : 'E'}</span>{text}
+    </button>
   )
 }

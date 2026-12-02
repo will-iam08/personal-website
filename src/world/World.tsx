@@ -22,6 +22,7 @@ import { ElevatorCab, type RideState } from './ElevatorRide'
 import { ElevatorPanel } from './ElevatorPanel'
 import { ObservatoryL2, ObservatoryOverlay } from './ObservatoryL2'
 import { loadLabModel, type LabData } from './labModel'
+import { useLabReached } from './lazyGate'
 
 /** Imperative helper matching `src/state/world-events.ts` (`pw:world-teleport`). */
 export function requestWorldTeleport(target: StationId | ChapterId): void {
@@ -186,6 +187,8 @@ export const World: React.FC<WorldProps> = ({
 }) => {
   const screen: Screen = screenProp ?? (cinematic ? 'title' : 'play')
   const storeIsTouch = useAppStore((s) => s.isTouch)
+  // lab-only models (NPCs) mount on the first arrival in the lab, not on the title screen
+  const labReached = useLabReached()
   const storeProjectIndex = useAppStore((s) => s.projectIndex)
   const [touchDetected, setTouchDetected] = useState<boolean>(storeIsTouch)
   const [focusedStation, setFocusedStation] = useState<StationId | null>(null)
@@ -413,7 +416,7 @@ export const World: React.FC<WorldProps> = ({
               />
             </group>
 
-            <Suspense fallback={null}>
+            {labReached && <Suspense fallback={null}>
             <LabNpcs
               content={content}
               locale={locale}
@@ -424,7 +427,7 @@ export const World: React.FC<WorldProps> = ({
               npcPaths={lab?.npcPaths}
               humanScale={!!lab}
             />
-            </Suspense>
+            </Suspense>}
 
             <ElevatorCab rideRef={rideRef} reducedMotion={reducedMotion} />
             <ObservatoryL2 poseRef={playerPoseRef} screen={screen} reducedMotion={reducedMotion} />

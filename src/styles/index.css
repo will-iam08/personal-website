@@ -289,3 +289,9 @@ textarea.nn-input { min-height: 120px; resize: vertical; }
   .nn-title[data-phase="out"] { opacity: 0; }
 }
 @media (max-width: 760px) { .nn-row { grid-template-columns: 1fr; } .nn-corner { font-size: 15px; } .nn-corner--r { display: none; } }
+
+/* short landscape phones: the book page is only ~200px tall, so keep text and pictures smaller */
+@media (max-height: 500px) {
+  .nn-page p { font-size: 17px; }
+  .nn-pic img, .nn-pic video { max-height: 150px; }
+}
