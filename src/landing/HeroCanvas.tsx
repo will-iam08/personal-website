@@ -14,6 +14,11 @@ import { isPhoneLike, prefersReducedMotion } from './detect'
 export const PORTAL_EVENT = 'pw:portal'
 export const PORTAL_HINT_EVENT = 'pw:portal-hint'
 
+// scene start timing (see the effect below); the towers' rise-in intro covers the wait
+const AFTER_LCP_MS = 350
+const NO_LCP_MS = 900
+const START_CAP_MS = 3000
+
 const sceneOff = () => new URLSearchParams(window.location.search).get('scene') === '0'
 
 export function HeroCanvas() {
@@ -40,7 +45,10 @@ export function HeroCanvas() {
       }
       if (dead) return
       try {
-        scene = mod.createHeroScene(canvas, { lite: isPhoneLike(), reduced: prefersReducedMotion() })
+        const made = await mod.createHeroScene(canvas, { lite: isPhoneLike(), reduced: prefersReducedMotion() })
+        // the page may have left while the shaders linked: release the context right away
+        if (dead) return made?.destroy()
+        scene = made
       } catch (e) {
         console.warn('[hero] scene failed', e)
         scene = null
@@ -113,8 +121,35 @@ export function HeroCanvas() {
     // Safari has no requestIdleCallback
     const hasRic = typeof window.requestIdleCallback === 'function'
     let idle = 0
+    let wait = 0
+    let cap = 0
+    let lcpObs: PerformanceObserver | undefined
+    // The scene is decoration: it starts once the page's own largest paint has settled (350 ms after the last LCP entry;
+    // 900 ms after load where there is no LCP API, e.g. Safari; never later than 3 s), then on idle.
+    const go = () => {
+      if (idle || dead) return
+      window.clearTimeout(wait)
+      window.clearTimeout(cap)
+      lcpObs?.disconnect()
+      idle = hasRic ? window.requestIdleCallback(() => void start(), { timeout: 1500 }) : window.setTimeout(() => void start(), 50)
+    }
+    const arm = (ms: number) => {
+      window.clearTimeout(wait)
+      wait = window.setTimeout(go, ms)
+    }
     const kick = () => {
-      idle = hasRic ? window.requestIdleCallback(() => void start(), { timeout: 1200 }) : window.setTimeout(() => void start(), 300)
+      cap = window.setTimeout(go, START_CAP_MS)
+      let lcp = false
+      try {
+        lcpObs = new PerformanceObserver(() => {
+          lcp = true
+          arm(AFTER_LCP_MS)
+        })
+        lcpObs.observe({ type: 'largest-contentful-paint', buffered: true })
+      } catch {
+        /* no LCP API */
+      }
+      if (!lcp) arm(NO_LCP_MS)
     }
     if (document.readyState === 'complete') kick()
     else window.addEventListener('load', kick, { once: true })
@@ -122,6 +157,9 @@ export function HeroCanvas() {
     return () => {
       dead = true
       window.removeEventListener('load', kick)
+      window.clearTimeout(wait)
+      window.clearTimeout(cap)
+      lcpObs?.disconnect()
       if (hasRic) window.cancelIdleCallback(idle)
       else window.clearTimeout(idle)
       cleanups.forEach((c) => c())

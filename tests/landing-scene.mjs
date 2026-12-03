@@ -239,6 +239,8 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
   await page.addInitScript(() => {
     const orig = HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return /webgl/.test(type) ? null : orig.call(this, type, ...rest) }
+    // the renderer would otherwise run in a worker on an OffscreenCanvas, out of reach of this stub
+    delete HTMLCanvasElement.prototype.transferControlToOffscreen
   })
   await page.goto(BASE, { waitUntil: 'networkidle' })
   await sleep(2500)
