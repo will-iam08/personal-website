@@ -17,6 +17,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { enterLab } from './lib/enter-lab.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const require = createRequire(process.env.PW_CORE ? path.join(process.env.PW_CORE, 'x.js') : import.meta.url)
@@ -51,7 +52,7 @@ const cursor = () => page.evaluate(() => document.querySelector('canvas').style.
 const lockMove = (dx, dy) => page.evaluate(([dx, dy]) => document.dispatchEvent(new MouseEvent('mousemove', { movementX: dx, movementY: dy, bubbles: true })), [dx, dy])
 
 async function toRooftop() {
-  await page.goto(BASE)
+  await enterLab(page, BASE) // About page → "Visit my lab" → transit → 3D title
   await page.waitForSelector('.nn-title', { timeout: 30000 })
   await waitFor(async () => S('s.worldReady'), 60000, 'worldReady')
   await page.click('.nn-btn--main')
