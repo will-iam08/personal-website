@@ -4,11 +4,11 @@
  * Usage: node tests/look-and-board.mjs [baseUrl]   Env as tests/v5-flow.mjs (PW_CORE, CHROME, GL); HEADED=1 runs a visible window;
  *        QA_OUT (default .qa-shots/controls/look).
  * Checks, on the rooftop after the arrival:
- *  1. hint overlay shows "click to look around" (mode free) before any click;
+ *  1. hint overlay shows the "Click to look around" card (mode free, data-kind first) before any click;
  *  2. drag-look still turns the view and does not take the pointer lock;
  *  3. a plain click on the scene takes the pointer lock (mode locked, reticle); locked mouse movement turns the view with
  *     light smoothing (partial after one frame, complete after ~0.3 s), pitch stays inside ±1.25 rad, spikes are dropped;
- *  4. Esc releases the lock without leaving the lab;
+ *  4. Esc releases the lock without leaving the lab or moving the player, and the "Click to resume" card appears;
  *  5. hovering the parked shuttle (unlocked) shows the pointer cursor + "Board shuttle" prompt; under pointer lock the centre
  *     reticle finds it too; a locked click on it starts the return flight (screen 'leaving');
  *  6. second run of 5 unlocked: a plain click on the shuttle starts the return flight.
@@ -18,6 +18,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { enterLab } from './lib/enter-lab.mjs'
+import { holdSkip } from './lib/keys.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const require = createRequire(process.env.PW_CORE ? path.join(process.env.PW_CORE, 'x.js') : import.meta.url)
@@ -61,7 +62,7 @@ async function toRooftop() {
   await page.click('.nn-dlg .nn-btn--main')
   await waitFor(async () => (await page.evaluate(() => window.__opening?.state().mode)) === 'cine', 60000, 'cine')
   await sleep(600)
-  await page.keyboard.press('Escape')
+  await holdSkip(page)
   await waitFor(async () => (await S('s.screen')) === 'play', 60000, 'play')
   await waitFor(async () => (await S('s.floor')) === 'rooftop', 5000, 'rooftop')
   await sleep(2500) // boot text / HUD
@@ -71,6 +72,7 @@ async function toRooftop() {
 await toRooftop()
 let o = await overlay()
 check(o?.mode === 'free', `hint shown before the first click (mode ${o?.mode})`)
+check((await page.evaluate(() => document.querySelector('[data-testid="look-hint"]')?.dataset.kind)) === 'first', 'the first hint is the "Click to look around" card')
 await page.screenshot({ path: path.join(OUT, '01-hint.png') })
 
 // 2. drag-look (sky area, away from the lab door)
@@ -114,12 +116,17 @@ if (lockSupported) {
   await sleep(300)
   check(Math.abs((await pose()).yaw - before) < 1e-6, 'a 2000 px movement spike is dropped')
 
-  // 4. Esc releases the mouse, stays in the lab
+  // 4. Esc releases the mouse, stays in the lab, does not move the player, and the "Click to resume" card appears
+  const pEsc = await pose()
   await page.keyboard.press('Escape')
   await sleep(500)
   if (await locked()) { log('note: headless Esc did not release the lock; releasing via exitPointerLock'); await page.evaluate(() => document.exitPointerLock()); await sleep(300) }
   check(!(await locked()), 'Esc releases the pointer lock')
   check((await S('s.screen')) === 'play', `Esc while locked does not leave (screen ${await S('s.screen')})`)
+  const pAfter = await pose()
+  check(Math.hypot(pAfter.x - pEsc.x, pAfter.z - pEsc.z) < 0.01 && Math.abs(pAfter.y - pEsc.y) < 0.01, 'Esc does not move or teleport the player')
+  await sleep(300)
+  check((await page.evaluate(() => document.querySelector('[data-testid="look-hint"]')?.dataset.kind)) === 'resume', 'after Esc the "Click to resume" card shows')
 }
 
 // 5. hover the shuttle, unlocked

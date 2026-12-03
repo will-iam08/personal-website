@@ -92,5 +92,3 @@ export interface LookUiState {
   hover: 'shuttle' | null
 }
 export const LOOK_UI_EVENT = 'pw:look-ui'
-/** the look card was clicked: take the mouse (pointer lock) for looking around */
-export const REQUEST_LOOK_EVENT = 'pw:request-look'

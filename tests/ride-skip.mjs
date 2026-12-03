@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { enterLab } from './lib/enter-lab.mjs'
+import { holdSkip } from './lib/keys.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const require = createRequire(process.env.PW_CORE ? path.join(process.env.PW_CORE, 'x.js') : import.meta.url)
@@ -30,11 +31,11 @@ await page.waitForFunction(() => !!window.__opening, null, { timeout: 60000 })
 await sleep(2000)
 await page.click('.nn-btn--main')
 await sleep(500)
-await page.keyboard.press('Escape') // fast-forward to the question
+await holdSkip(page) // fast-forward to the question
 await page.waitForSelector('.nn-dlg', { timeout: 30000 })
 await page.click('.nn-dlg .nn-btn--main')
 await sleep(500)
-await page.keyboard.press('Escape') // skip the fly-in
+await holdSkip(page) // skip the fly-in
 await waitFor(async () => (await page.evaluate(() => window.__opening.state().mode)) === 'landed', 30000)
 await sleep(3000)
 await page.evaluate(() => window.dispatchEvent(new CustomEvent('pw:world-teleport', { detail: { target: 'exit' } })))
@@ -49,7 +50,7 @@ const trace = page.evaluate(() => new Promise((res) => {
   requestAnimationFrame(f)
 }))
 await sleep(150)
-await page.keyboard.press('Escape')
+await holdSkip(page)
 for (const ms of [200, 700, 1400, 2600]) { await sleep(ms === 200 ? 200 : ms - [200, 700, 1400, 2600][[200, 700, 1400, 2600].indexOf(ms) - 1]); await page.screenshot({ path: path.join(OUT, `skip-return-${ms}ms.png`) }) }
 const tr = await trace
 // the skip itself is a deliberate cut to the flight's last 2.5 s; measure only after that first jump

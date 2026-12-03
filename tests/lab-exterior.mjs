@@ -15,6 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { enterLab } from './lib/enter-lab.mjs'
+import { holdSkip } from './lib/keys.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const require = createRequire(process.env.PW_CORE ? path.join(process.env.PW_CORE, 'x.js') : import.meta.url)
@@ -115,7 +116,7 @@ if (LABEL !== 'before') {
 }
 
 // 2. on the pad / forecourt
-await page.keyboard.press('Escape')
+await holdSkip(page)
 await waitFor(async () => (await S('s.screen')) === 'play', 60000, 'play')
 await sleep(2500)
 const pose = () => page.evaluate(() => { const p = window.__pose.current; return { x: p.x, y: p.y, z: p.z, yaw: p.yaw } })

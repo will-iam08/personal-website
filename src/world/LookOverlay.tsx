@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { LOOK_UI_EVENT, REQUEST_LOOK_EVENT, type LookUiState } from './interact'
+import { LOOK_UI_EVENT, type LookUiState } from './interact'
 
 const TXT = {
   en: {
@@ -25,7 +25,7 @@ const TXT = {
 /**
  * Mouse look is the default on desktop: a clear "Click to look around" card at the start, "Click to resume" after Esc
  * (or a panel) gave the cursor back, a short "Esc frees the cursor" note when the lock engages, the centre reticle under
- * pointer lock and the "Board shuttle / 登船返回" hover prompt. Clicking the card itself also takes the mouse.
+ * pointer lock and the "Board shuttle / 登船返回" hover prompt. The card lets clicks through to the scene (a click there takes the mouse).
  * Driven by PlayerController's `pw:look-ui` event (sent only on change); the prompt follows the cursor with a direct
  * style write, so moving the mouse never re-renders React.
  */
@@ -66,7 +66,7 @@ export const LookOverlay: React.FC<{ locale: 'en' | 'zh' }> = ({ locale }) => {
 
   const t = TXT[locale]
   const follow = ui.hover && !locked
-  // the card stays out of the way while the shuttle is under the cursor (that click boards instead)
+  // below the centre (the reticle and the shuttle stay visible); hidden while the shuttle is under the cursor (that click boards)
   const card = ui.mode === 'free' && !ui.hover
   return (
     <div aria-hidden data-testid="look-overlay" data-mode={ui.mode} data-hover={ui.hover ?? ''} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 3 }}>
@@ -90,11 +90,10 @@ export const LookOverlay: React.FC<{ locale: 'en' | 'zh' }> = ({ locale }) => {
         <div
           data-testid="look-hint"
           data-kind={lockedOnce ? 'resume' : 'first'}
-          onClick={() => window.dispatchEvent(new Event(REQUEST_LOOK_EVENT))}
           style={{
             position: 'absolute',
             left: '50%',
-            top: '50%',
+            top: '64%',
             transform: 'translate(-50%, -50%)',
             padding: '14px 22px 12px',
             background: 'rgba(6, 12, 22, 0.8)',
@@ -102,8 +101,6 @@ export const LookOverlay: React.FC<{ locale: 'en' | 'zh' }> = ({ locale }) => {
             color: '#eafaff',
             textAlign: 'center',
             maxWidth: 'calc(100vw - 32px)',
-            cursor: 'pointer',
-            pointerEvents: 'auto',
           }}
         >
           <div style={{ font: '600 18px Inter, "Noto Sans SC", sans-serif', letterSpacing: '0.02em' }}>

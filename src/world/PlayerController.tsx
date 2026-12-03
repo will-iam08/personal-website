@@ -32,7 +32,7 @@ import {
 } from './ElevatorRide'
 import { isL2Pos, L2, scopeState } from './l2'
 import type { MobileInputState } from './MobileControls'
-import { LOOK, LOOK_UI_EVENT, REQUEST_LOOK_EVENT, type LookUiState, rayHitsShuttle, shuttleTarget } from './interact'
+import { LOOK, LOOK_UI_EVENT, type LookUiState, rayHitsShuttle, shuttleTarget } from './interact'
 import { QA_HOOKS } from '@/state/qa'
 
 export interface TeleportDetail {
@@ -762,11 +762,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       hoverNdcRef.current = null
     }
 
-    const onRequestLook = () => {
-      if (frozenRef.current || activeFocusRef.current || scopeState.active || rideRef.current) return
-      requestLock()
-    }
-    window.addEventListener(REQUEST_LOOK_EVENT, onRequestLook)
     window.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('keyup', onKeyUp)
     window.addEventListener('blur', onWindowBlur)
@@ -783,7 +778,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       dom.removeEventListener('pointerleave', onPointerLeave)
       if (document.pointerLockElement === dom) document.exitPointerLock()
       dom.style.cursor = ''
-      window.removeEventListener(REQUEST_LOOK_EVENT, onRequestLook)
       window.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onWindowBlur)

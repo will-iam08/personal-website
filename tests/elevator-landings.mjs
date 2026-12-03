@@ -11,6 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { enterLab } from './lib/enter-lab.mjs'
+import { holdSkip } from './lib/keys.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const require = createRequire(process.env.PW_CORE ? path.join(process.env.PW_CORE, 'x.js') : import.meta.url)
@@ -45,7 +46,7 @@ await sleep(800)
 await page.click('.nn-dlg .nn-btn--main')
 await waitFor(async () => (await page.evaluate(() => window.__opening?.state().mode)) === 'cine', 60000, 'cine')
 await sleep(600)
-await page.keyboard.press('Escape')
+await holdSkip(page)
 await waitFor(async () => (await S('s.screen')) === 'play', 60000, 'play')
 await sleep(1500)
 await page.evaluate(() => window.dispatchEvent(new CustomEvent('pw:world-teleport', { detail: { target: 'skills' } })))

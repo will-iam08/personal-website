@@ -15,6 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { enterLab } from './lib/enter-lab.mjs'
+import { holdSkip } from './lib/keys.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const PW = process.env.PW_CORE ?? 'C:/Users/willi/AppData/Local/Temp/pw/node_modules/playwright-core'
@@ -138,7 +139,7 @@ await sleep(800)
 await page.click('.nn-dlg .nn-btn--main')
 await page.waitForFunction(() => window.__opening?.state().mode === 'cine', null, { timeout: 60000 })
 await sleep(600)
-await page.keyboard.press('Escape')
+await holdSkip(page)
 await waitS('s.screen', 'play')
 await waitS('s.floor', 'rooftop', 5000)
 await page.addStyleTag({ content: '.nn-hud, .nn-cap, .nn-lb, [data-testid="look-overlay"] { visibility: hidden !important }' })

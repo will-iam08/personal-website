@@ -138,7 +138,7 @@ await page.keyboard.press('KeyE'); await sleep(2500)
 await shot('15-telescope-2.png')
 await page.keyboard.press('KeyE'); await sleep(2500)
 await shot('16-telescope-3.png')
-await page.keyboard.press('Escape'); await sleep(2000)
+await page.keyboard.press('KeyQ'); await sleep(2000) // leave the telescope (Q; Esc only releases the mouse)
 await shot('17-telescope-left.png')
 // back to elevator via call button → B1
 await page.evaluate(() => window.dispatchEvent(new CustomEvent('pw:world-elevator-ride'))); await sleep(1500)
