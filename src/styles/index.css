@@ -297,3 +297,5 @@ textarea.nn-input { min-height: 120px; resize: vertical; }
   .nn-page p { font-size: 17px; }
   .nn-pic img, .nn-pic video { max-height: 150px; }
 }
+/* way back from the 3D title screen to the About page (src/landing) */
+.nn-about-back { position: absolute; left: max(4vw, 16px); top: calc(16px + env(safe-area-inset-top, 0px)); pointer-events: auto; }

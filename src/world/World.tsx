@@ -1,3 +1,4 @@
+import './bootHook'
 import { QA_HOOKS } from '@/state/qa'
 import React, { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type * as THREE from 'three'

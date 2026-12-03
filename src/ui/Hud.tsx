@@ -6,6 +6,7 @@ import { INFO_STATIONS } from './Info'
 import { QualityButton } from './QualityButton'
 import { play, useS, useX } from './hooks'
 import type { XKey } from './strings'
+import { exitToAbout } from '@/landing/detect'
 
 interface SlotDef {
   code: string
@@ -105,6 +106,7 @@ export function Hud({ leaving }: { leaving: boolean }) {
         <button className="nn-chip" onClick={() => { play('click'); useAppStore.getState().setScreen('leaving') }}>{x('backTitle')} <span>esc</span></button>
         <button className="nn-chip" onClick={() => { play('click'); useAppStore.getState().setScreen('entering') }}>{x('replay')}</button>
         <QualityButton className="nn-chip" />
+        <button className="nn-chip" onClick={() => { play('click'); exitToAbout() }} data-testid="exit-lab-hud">{x('aboutPage')}</button>
       </div>
       <Stats />
       <Pill />

@@ -4,6 +4,7 @@ import { content } from '@/content'
 import { useAppStore } from '@/state'
 import { play, useS, useX } from './hooks'
 import { X } from './strings'
+import { exitToAbout } from '@/landing/detect'
 
 /** Neon-noir title: glitch logo with mouse parallax, chamfered menu. Animates out on 'entering', in on 'leaving'→'title'. */
 export function TitleScreen({ phase }: { phase: 'idle' | 'out' | 'in' }) {
@@ -49,6 +50,7 @@ export function TitleScreen({ phase }: { phase: 'idle' | 'out' | 'in' }) {
 
   return (
     <div className="nn-title" data-phase={phase === 'idle' ? undefined : phase}>
+      <button type="button" className="nn-chip nn-about-back" onClick={() => { play('click'); exitToAbout() }} data-testid="exit-lab">{x('aboutPage')}</button>
       <p className="nn-status-line">{x('station')}</p>
       <h1 ref={logoRef} className="nn-logo">{name.toUpperCase()}</h1>
       <p className="nn-sub">{lead}{rest !== null && <><b>@</b>{rest}</>}</p>

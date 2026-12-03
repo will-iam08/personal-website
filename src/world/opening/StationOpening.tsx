@@ -1,4 +1,6 @@
 import { QA_HOOKS } from '@/state/qa'
+import { useAppStore } from '@/state'
+import { boot } from '@/state/boot'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -850,6 +852,9 @@ export const StationOpening: React.FC<Props> = ({
     }
     const run = async () => {
       running = true
+      // the landing page's transition waits for the first full prewarm that starts once the world is ready (src/state/boot.ts)
+      const report = useAppStore.getState().worldReady && !boot.get().prewarmDone
+      let step = 0
       const l2 = scene.getObjectByName('pw-l2-deck')
       const elev = scene.getObjectByName('pw-elevator-lights')
       const tower = scene.getObjectByName('lab-tower-and-stations') // hidden on the title screen only; it holds one lamp
@@ -941,9 +946,11 @@ export const StationOpening: React.FC<Props> = ({
         }
         // one configuration per frame so the title screen keeps animating
         await new Promise((r) => requestAnimationFrame(r))
+        if (report) boot.set({ prewarm: ++step / (cfgs.length * 2) })
       }
       }
       running = false
+      if (report && alive) boot.set({ prewarm: 1, prewarmDone: true })
     }
     const tick = () => {
       if (!alive || running) return
@@ -951,7 +958,9 @@ export const StationOpening: React.FC<Props> = ({
       scene.traverse(() => n++)
       if (n < lastCount) lastCount = n
       // only when models were added (a few sprites coming and going must not re-run it: the warm-up draw costs a frame)
-      if (n > lastCount + 8) {
+      // (and once more right after the world reports ready, so the landing transition sees a complete warm-up of the loaded scene)
+      const firstAfterReady = useAppStore.getState().worldReady && !boot.get().prewarmDone
+      if (n > lastCount + 8 || firstAfterReady) {
         lastCount = n
         if (QA_HOOKS) {
           const w = window as unknown as { __prewarmLog?: unknown[]; __perf?: { phase: string } }

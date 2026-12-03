@@ -1,4 +1,5 @@
 import { QA_HOOKS } from '@/state/qa'
+import { boot } from '@/state/boot'
 /**
  * Global app state (zustand). OWNED BY OPUS. Any module may READ and call actions;
  * only Opus changes the shape. UI (Sonnet) and World (Carbon) both use this.
@@ -144,7 +145,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
   setProjectIndex: (projectIndex) => set({ projectIndex }),
   stepProject: (delta, count) => set({ projectIndex: (((get().projectIndex + delta) % count) + count) % count }),
   setFloor: (floor) => set({ floor }),
-  setWorldReady: (worldReady) => set({ worldReady }),
+  setWorldReady: (worldReady) => {
+    if (worldReady) boot.set({ ready: true }) // the landing page's lab transition (src/landing/LabLoader)
+    set({ worldReady })
+  },
   setSigns: (signs) => set({ signs }),
   addSign: (s) => set({ signs: [s, ...get().signs] }),
   setStats: (stats) => set({ stats }),

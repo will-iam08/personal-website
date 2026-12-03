@@ -27,6 +27,7 @@ export const X = {
   wip: { en: 'status: in progress', zh: '状态：进行中' },
   find: { en: 'find me', zh: '联系方式' },
   backTitle: { en: '◂ BACK TO STATION', zh: '◂ 返回站台' },
+  aboutPage: { en: '◂ ABOUT PAGE', zh: '◂ 返回主页' },
   station: { en: '> SKYLINE STATION 7 // 天际线 7 号站', zh: '> 天际线 7 号站 // SKYLINE STATION 7' },
   callShuttle: { en: 'CALL THE LAB SHUTTLE', zh: '呼叫穿梭机' },
   dlgWho: { en: 'DR. R. VOLT // W.LI LAB', zh: 'DR. R. VOLT // W.LI LAB' },
