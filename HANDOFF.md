@@ -9,7 +9,7 @@ A recruiter portfolio for **William Li — University of Waterloo Computer Engin
 3. **Exit walk-off**: stand up, walk down the aisle, ramp lowers, walk onto the pad. Same on the return trip to the station.
 4. **Lab (L1)**: big atrium, hologram, mezzanine, project screens, Sign Wall guestbook, resume locker, comms terminal, awards, hobby corners (film/Project Hail Mary, gym, hiking, tennis). Stations focus the camera when you stop near them.
 5. **Elevator**: walk in, pick a floor on the panel (L1 / L2 / B1 or Step out), ~4 s ride with shaft parallax, doors open on the chosen floor. Elevators exist on every floor.
-6. **L2 observatory**: open-sky deck with a galaxy sky and a large telescope; press E to look through it (galaxy / nebula / ringed planet, E next, Esc leave).
+6. **L2 observatory**: open-sky deck with a galaxy sky and a large telescope; press E to look through it (galaxy / nebula / ringed planet, E next, Q leave).
 7. **B1 server room** with the project bays.
 8. **Book mode (目录)** gives recruiters everything in two clicks without walking. Third person was removed (first person only).
 
@@ -47,6 +47,32 @@ Rules between agents: the 3D asset ↔ code contract is `design/cinematics/CONTR
 - `public/models/*.glb` — shuttle, pilot, researcher, station, labpad, lab, elevator, observatory, NPCs (ARIA, COURIER-7, PONG-BOT, BYTE); `sky_galaxy.jpg`, `telescope_view_*.jpg`.
 - `public/models/district03-building.glb` — the first authored city tower (District 03), replacing one procedural block in `opening/SkylineCity.tsx`. **On by default since 2026-12-03** (approved by the owner); `?d03=0` shows the old procedural block for comparison. It downloads with the other lab models (counted in the Visit-my-lab progress, warmed by the shader prewarm); phones never load it. Code: `opening/district03.ts`, `opening/District03Building.tsx`; measurements: `tests/d03-trial.mjs`.
 - `design/blender/*.py` + `*.blend` — editable sources (real-world metres, named collections). `design/cinematics/build_flights.py` regenerates the flight JSONs (it already keeps the seated→standing exit camera). `design/renders/` — Cycles stills. `design/art-direction/ART_DIRECTION.md` — art notes.
+
+
+## 5b. Key map (2026-12-03, owner's request: "Esc's logic is broken")
+**Esc does exactly one thing: the browser releases the mouse (pointer lock).** Nothing in the world, the flights or the HUD binds Esc. The book and the modal windows still close on Esc (they never open while the mouse is locked), and they ignore the Esc that just ended a lock (`src/state/pointerLock.ts`).
+
+| Where | Key | Action |
+| :-- | :-- | :-- |
+| Lab (desktop) | click the scene | take the mouse: mouse look (first card "Click to look around", after Esc "Click to resume") |
+| | Esc | release the mouse (browser) — nothing else |
+| | mouse | look (locked); drag-look still works without the lock |
+| | W A S D (arrows mirror them) | walk; arrows never turn the camera; Q/R no longer turn |
+| | Shift | sprint |
+| | Space | jump |
+| | E / Enter | interact with what you are near (or the hotbar slot when nothing is near) |
+| | click / locked click on the reticle | station screens, Sign Wall, telescope, board the parked shuttle |
+| | 1–8, mouse wheel | select a hotbar slot (E or a click uses it; the EXIT slot by E asks first, like B) |
+| | **B** | back to the station: B once shows "Fly back to the station? Press B again", B again within 3 s flies; the HUD chip "BACK TO STATION B" and a click on the EXIT slot go straight away |
+| Flights / boarding | **hold Space 0.6 s** | skip (ring fills on the SKIP button); a tap does nothing; the SKIP button still works |
+| Elevator panel | W/S or ↑/↓, E/Enter/Space, 1/2/3 | aim, press, jump to L1/L2/B1 |
+| | Q | step out |
+| Telescope | E / → / D, ← / A | next / previous target |
+| | Q | leave |
+| Book | ← → / PageUp PageDown, Esc | turn pages, close |
+| Anywhere | type `lnd` | easter egg |
+
+Why hold-Space for skip: Space is the key people reach for, but a tap can be an accident (or a jump pressed a moment early); a 0.6 s hold with a visible ring is deliberate and still fast. Test: `tests/keys-esc.mjs` (Esc during a locked cinematic releases only; tap vs hold; B confirm; arrows walk but never look; elevator Esc vs Q). Test helpers: `tests/lib/keys.mjs` (`holdSkip`, `backToStation`).
 
 ## 6. Where it stands
 - Preview (latest): https://preview.personal-website-dul.pages.dev — all v5 features above.
