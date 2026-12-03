@@ -1,0 +1,91 @@
+{
+  "assetBytes": 1497996,
+  "sha256": "617de1ee57109ed2c144feb5a5925d77862e94219a83ed2ab17957d124dd844e",
+  "triangles": 18588,
+  "primitives": 3,
+  "materials": 3,
+  "meshes": 1,
+  "nodes": 1,
+  "images": [
+    {
+      "bufferView": 4,
+      "mimeType": "image/jpeg",
+      "name": "concrete_runoff_1k"
+    },
+    {
+      "bufferView": 13,
+      "mimeType": "image/jpeg",
+      "name": "room_depth_trim_1k"
+    }
+  ],
+  "extensionsUsed": [],
+  "extensionsRequired": [],
+  "gltfBoundsXYZ": [
+    [
+      -8.611464500427246,
+      8.811464309692383
+    ],
+    [
+      0,
+      137.94749450683594
+    ],
+    [
+      -8.518126487731934,
+      8.36812686920166
+    ]
+  ],
+  "canonicalSelectedBlock": {
+    "x": -17.80845911512545,
+    "z": -102.77234791348332,
+    "w": 17.722927128767097,
+    "h": 128.94715578212677,
+    "d": 17.236253188567353
+  },
+  "canonicalOriginalTop": 137.94749998349613,
+  "footprintNeighborGap": 7.848698593605647,
+  "clearanceAt10msSamples": {
+    "distance": 27.700243405528227,
+    "route": "flight_out.json",
+    "time": 14.30999999999974,
+    "position": [
+      16.24156602558648,
+      83.64019876456686,
+      -82.62860417993011
+    ]
+  },
+  "seatedView": {
+    "route": "flight_in",
+    "t": 8,
+    "camera": [
+      22.332914375739737,
+      117.93987168954787,
+      -103.3216512606482
+    ],
+    "forward": [
+      -0.9668300664364059,
+      0.09170127137229349,
+      -0.23839148362154183
+    ],
+    "fov": 66,
+    "firstBaselineRayHit": {
+      "x": -17.80845911512545,
+      "z": -102.77234791348332,
+      "distance": 31.284732685065585
+    }
+  },
+  "validatorIssues": {
+    "numErrors": 0,
+    "numWarnings": 0,
+    "numInfos": 1,
+    "numHints": 0,
+    "messages": [
+      {
+        "code": "UNUSED_OBJECT",
+        "message": "This object may be unused.",
+        "severity": 2,
+        "pointer": "/meshes/0/primitives/1/attributes/TEXCOORD_0"
+      }
+    ],
+    "truncated": false
+  }
+}
