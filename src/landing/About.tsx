@@ -7,6 +7,8 @@ import { awards } from '@/content/awards'
 import { T } from './strings'
 import { Backdrop } from './Backdrop'
 import { prefersReducedMotion } from './detect'
+import { useHoverFx } from './hoverFx'
+import { PORTAL_EVENT, PORTAL_HINT_EVENT } from './HeroCanvas'
 
 /**
  * The About page every visitor lands on (phones and desktops). Recruiter-first: who, what he's looking for, how to reach him,
@@ -80,7 +82,7 @@ function ProjectCard({ p, l, i }: { p: Project; l: Locale; i: number }) {
   const cover = p.media[p.coverIndex]
   const img = cover?.kind === 'image' ? cover : p.media.find((m) => m.kind === 'image')
   return (
-    <article className="ab-card" data-reveal style={delay(i % 2)} data-accent={i % 2 ? 'amber' : 'teal'}>
+    <article className="ab-card" data-tilt="3" data-reveal style={delay(i % 2)} data-accent={i % 2 ? 'amber' : 'teal'}>
       {img && (
         <div className="ab-card__media">
           <img src={img.src} alt={img.alt[l]} loading="lazy" decoding="async" width={img.width} height={img.height} />
@@ -149,6 +151,7 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
   const buf = useRef('')
   const active = useActiveSection(WATCHED) // 'top' (the hero) highlights nothing
   useReveal(rootRef, [])
+  useHoverFx(rootRef)
 
   useEffect(() => {
     if (locale === l) return
@@ -183,7 +186,14 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
 
   const visit = (e: MouseEvent<HTMLButtonElement>) => {
     const b = e.currentTarget.getBoundingClientRect()
-    onVisitLab?.({ x: b.left + b.width / 2, y: b.top + b.height / 2 })
+    const at = { x: b.left + b.width / 2, y: b.top + b.height / 2 }
+    // the hero scene pulls into the button; the transit iris opens from the same point
+    window.dispatchEvent(new CustomEvent(PORTAL_EVENT, { detail: at }))
+    onVisitLab?.(at)
+  }
+  const hint = (on: boolean) => (e: { currentTarget: HTMLElement }) => {
+    const b = e.currentTarget.getBoundingClientRect()
+    window.dispatchEvent(new CustomEvent(PORTAL_HINT_EVENT, { detail: { x: b.left + b.width / 2, y: b.top + b.height / 2, on } }))
   }
   const email = profile.email
   const nav: Record<(typeof SECTIONS)[number], keyof typeof T> = {
@@ -221,7 +231,7 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
           </nav>
           <div className="ab-top__acts">
             {onVisitLab && (
-              <button type="button" className="ab-pill" onClick={visit} data-testid="visit-lab-nav">
+              <button type="button" className="ab-pill" onClick={visit} data-testid="visit-lab-nav" data-magnet="0.2">
                 <span className="ab-pill__dot" aria-hidden />
                 {T.labNav[l]}
               </button>
@@ -267,18 +277,18 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
             </p>
             <p className="ab-cta ab-in" style={delay(5)}>
               {email && (
-                <a className="ab-btn ab-btn--main" href={`mailto:${email}`}>
+                <a className="ab-btn ab-btn--main" href={`mailto:${email}`} data-magnet>
                   {T.emailMe[l]}
                 </a>
               )}
-              <a className="ab-btn" href={profile.resumePdf} target="_blank" rel="noreferrer">
+              <a className="ab-btn" href={profile.resumePdf} target="_blank" rel="noreferrer" data-magnet>
                 {T.resumeShort[l]}
               </a>
-              <a className="ab-btn" href={profile.githubUrl} target="_blank" rel="noreferrer">
+              <a className="ab-btn" href={profile.githubUrl} target="_blank" rel="noreferrer" data-magnet>
                 GitHub
               </a>
               {profile.linkedinUrl && (
-                <a className="ab-btn" href={profile.linkedinUrl} target="_blank" rel="noreferrer">
+                <a className="ab-btn" href={profile.linkedinUrl} target="_blank" rel="noreferrer" data-magnet>
                   LinkedIn
                 </a>
               )}
@@ -286,7 +296,7 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
           </div>
 
           {onVisitLab ? (
-            <aside className="ab-lab ab-in" style={delay(4)} aria-labelledby="ab-lab-q">
+            <aside className="ab-lab ab-in" style={delay(4)} aria-labelledby="ab-lab-q" data-tilt="2.5">
               <div className="ab-lab__scope" aria-hidden>
                 <span />
                 <span />
@@ -298,7 +308,17 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
                 {T.labAsk[l === 'zh' ? 'en' : 'zh']}
               </p>
               <p className="ab-lab__body">{T.labBody[l]}</p>
-              <button type="button" className="ab-lab__go" onClick={visit} data-testid="visit-lab">
+              <button
+                type="button"
+                className="ab-lab__go"
+                onClick={visit}
+                onPointerEnter={hint(true)}
+                onPointerLeave={hint(false)}
+                onFocus={hint(true)}
+                onBlur={hint(false)}
+                data-testid="visit-lab"
+                data-magnet="0.3"
+              >
                 <span>{T.labGo[l]}</span>
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden>
                   <path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />

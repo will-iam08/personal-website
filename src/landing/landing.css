@@ -32,7 +32,10 @@ html:has(.ab) { scroll-behavior: smooth; scroll-padding-top: 72px; }
   transition: transform 0.7s var(--ease), filter 0.7s var(--ease), opacity 0.7s var(--ease);
 }
 .ab *, .ab *::before, .ab *::after, .lx *, .lx *::before, .lx *::after { box-sizing: border-box; }
-.ab[data-leaving] { transform: scale(0.965); filter: blur(3px) brightness(0.6); opacity: 0.6; pointer-events: none; }
+/* leaving for the lab: the page recedes, the backdrop scene stays sharp while it pulls into the button */
+.ab[data-leaving] { pointer-events: none; }
+.ab[data-leaving] > :not(.ab-bg) { transform: scale(0.965); filter: blur(3px) brightness(0.6); opacity: 0.45;
+  transition: transform 0.7s var(--ease), filter 0.7s var(--ease), opacity 0.7s var(--ease); }
 .ab a { color: var(--teal); text-decoration: none; transition: color 0.2s; }
 .ab a:hover { color: #9fd6de; }
 .ab :focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; border-radius: 6px; }
@@ -64,6 +67,11 @@ html:has(.ab) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 .ab-win--b2 { animation: ab-blink 11s steps(1) -3s infinite; }
 .ab-win--b3 { animation: ab-blink 17s steps(1) -9s infinite; }
 @keyframes ab-blink { 0%, 62% { opacity: 0.55; } 63%, 78% { opacity: 0.08; } 79% { opacity: 0.55; } }
+/* WebGL hero scene (HeroCanvas): fades in over the CSS rain / skyline, which step aside while it runs */
+.ab-bg__scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.2s var(--ease); }
+.ab-bg__scene[data-on] { opacity: 1; }
+.ab-bg__rain, .ab-bg__city { transition: opacity 1.4s var(--ease); }
+.ab-bg[data-scene] .ab-bg__rain, .ab-bg[data-scene] .ab-bg__city { opacity: 0; }
 .ab-bg__fog { position: absolute; left: 0; right: 0; bottom: 0; height: 40vh; background: linear-gradient(180deg, transparent, rgba(7, 9, 13, 0.55) 60%, var(--bg)); }
 
 /* ---------- top bar ---------- */
@@ -86,7 +94,7 @@ html:has(.ab) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 @media (min-width: 860px) { .ab-nav + .ab-top__acts { margin-left: 8px; } }
 .ab-pill { display: none; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 999px; cursor: pointer;
   border: 1px solid #3f8f9b66; background: #6fb9c414; color: #bfe3e8 !important; font-size: 14px; font-weight: 600;
-  transition: background 0.2s, border-color 0.2s, transform 0.15s; }
+  transition: background 0.2s, border-color 0.2s, transform 0.15s, translate 0.35s var(--ease); }
 .ab-pill:hover { background: #6fb9c426; border-color: var(--teal); }
 .ab-pill:active { transform: scale(0.97); }
 .ab-pill__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 0 #6fb9c4aa; animation: ab-ping 2.4s var(--ease) infinite; }
@@ -119,7 +127,7 @@ html:has(.ab) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 .ab-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 .ab-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 18px; border-radius: 12px;
   border: 1px solid var(--edge2); background: #0f141bcc; color: var(--ink) !important; font-size: 15px; font-weight: 600;
-  transition: transform 0.2s var(--ease), border-color 0.2s, background 0.2s, box-shadow 0.2s; }
+  transition: transform 0.2s var(--ease), border-color 0.2s, background 0.2s, box-shadow 0.2s, translate 0.35s var(--ease); }
 .ab-btn:hover { border-color: #4a5868; background: #151b24; transform: translateY(-1px); }
 .ab-btn:active { transform: translateY(0) scale(0.97); }
 .ab-btn--main { background: var(--amber); border-color: var(--amber); color: #170f05 !important; box-shadow: 0 6px 24px -10px #d9a55baa; }
@@ -144,7 +152,7 @@ html:has(.ab) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 .ab-lab__body { position: relative; margin-top: 14px; color: var(--ink2); font-size: 15px; }
 .ab-lab__go { position: relative; display: inline-flex; align-items: center; gap: 10px; margin-top: 22px; height: 52px; padding: 0 22px; border: 0; border-radius: 14px; cursor: pointer;
   background: linear-gradient(135deg, #7cc6d0, #4f9fab); color: #071014 !important; font-size: 16px; font-weight: 700;
-  box-shadow: 0 10px 34px -12px #6fb9c4cc, 0 0 0 1px #ffffff22 inset; transition: transform 0.25s var(--ease), box-shadow 0.25s; overflow: hidden; }
+  box-shadow: 0 10px 34px -12px #6fb9c4cc, 0 0 0 1px #ffffff22 inset; transition: transform 0.25s var(--ease), box-shadow 0.25s, translate 0.35s var(--ease); overflow: hidden; }
 .ab-lab__go::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, #ffffff55 50%, transparent 70%); transform: translateX(-120%); animation: ab-sheen 4.5s var(--ease) 1.6s infinite; }
 @keyframes ab-sheen { 0% { transform: translateX(-120%); } 35%, 100% { transform: translateX(120%); } }
 .ab-lab__go:hover { transform: translateY(-2px); box-shadow: 0 16px 40px -12px #6fb9c4ee, 0 0 0 1px #ffffff33 inset; }
@@ -276,7 +284,7 @@ html:has(.ab) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 /* =================== lab transit (LabLoader) =================== */
 .lx { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; overflow: hidden; color: var(--ink); font: 15px/1.5 var(--font);
   background: radial-gradient(90% 70% at 50% 50%, #0d1820 0%, #070a0f 60%, #040609 100%);
-  clip-path: circle(0px at var(--ox) var(--oy)); animation: lx-iris 0.62s cubic-bezier(0.65, 0, 0.35, 1) forwards; }
+  clip-path: circle(0px at var(--ox) var(--oy)); animation: lx-iris 0.62s cubic-bezier(0.65, 0, 0.35, 1) 0.18s forwards; }
 @keyframes lx-iris { to { clip-path: circle(160vmax at var(--ox) var(--oy)); } }
 .lx[data-reduce] { animation: lx-fade 0.2s ease forwards; clip-path: none; opacity: 0; }
 @keyframes lx-fade { to { opacity: 1; } }
@@ -346,4 +354,29 @@ html:has(.ab) { scroll-behavior: smooth; scroll-padding-top: 72px; }
   .ab .ab-card[data-reveal] { transition: opacity 0.8s var(--ease) var(--d, 0ms), transform 0.5s var(--ease), border-color 0.3s, box-shadow 0.4s; }
 }
 .ab-lab__note { position: relative; margin-top: 12px !important; color: var(--mute); font-size: 13px; }
+
+/* ---------- hover life (src/landing/hoverFx.ts): magnetic buttons, card tilt + glare ---------- */
+.ab-hero, .ab-grid { perspective: 1100px; }
+.ab-lab { transition: rotate 0.5s var(--ease); }
+.ab .ab-card[data-reveal] { transition: opacity 0.8s var(--ease) var(--d, 0ms), transform 0.5s var(--ease), border-color 0.3s, box-shadow 0.4s, rotate 0.5s var(--ease); }
+.ab-card::after, .ab-lab::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 0.4s;
+  background: radial-gradient(420px circle at var(--gx, 50%) var(--gy, 50%), #9fd6de14, transparent 45%); }
+.ab-card[data-fx-on]::after, .ab-lab[data-fx-on]::after { opacity: 1; }
+.ab-card[data-fx-on], .ab-lab[data-fx-on] { transition-duration: 0.8s, 0.5s, 0.3s, 0.4s, 0.18s; }
+.ab-lab[data-fx-on] { transition-duration: 0.18s; }
+
+/* ---------- scroll-driven motion (progressive: Chromium today, static elsewhere) ---------- */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .ab-hero__text { animation: ab-hero-drift linear both; animation-timeline: scroll(root); animation-range: 0 100vh; }
+    @keyframes ab-hero-drift { to { translate: 0 -9vh; } }
+    .ab-h::after { transform-origin: 0 50%; animation: ab-h-line linear both; animation-timeline: view(); animation-range: entry 10% cover 35%; }
+    @keyframes ab-h-line { from { transform: scaleX(0); } }
+    .ab-h::before { animation: ab-h-tick linear both; animation-timeline: view(); animation-range: entry 0% cover 25%; }
+    @keyframes ab-h-tick { from { width: 0; } }
+  }
+}
 .ab-hero .ab-status { margin-top: 22px; }
+/* the scene draws its own skyline: thin the fog so it is not swallowed */
+.ab-bg__fog { transition: opacity 1.4s var(--ease); }
+.ab-bg[data-scene] .ab-bg__fog { opacity: 0.45; }

@@ -1,9 +1,12 @@
 import { memo } from 'react'
+import { HeroCanvas } from './HeroCanvas'
 
 /**
  * Quiet night-city backdrop for the About page: slate gradient, two slow teal / amber glows, fine rain and a distant skyline
  * with a few lit windows. CSS transforms and opacity only (compositor work, no layout or paint per frame); still under
  * prefers-reduced-motion. Fixed behind the page, decorative only.
+ * The WebGL hero scene (HeroCanvas) mounts on top of these after idle and replaces the CSS rain and skyline while it runs;
+ * without WebGL they stay as the static fallback.
  */
 
 // deterministic skyline (same every load, so no layout or hydration surprises)
@@ -64,6 +67,7 @@ export const Backdrop = memo(function Backdrop() {
           />
         ))}
       </svg>
+      <HeroCanvas />
       <div className="ab-bg__fog" />
     </div>
   )
