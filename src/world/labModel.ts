@@ -1,6 +1,6 @@
 import { QA_HOOKS } from '@/state/qa'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { createGLTFLoader } from './gltfLoader'
 import { LAB_Y, type AABB, type PlayerPose } from './layout'
 
 /**
@@ -177,7 +177,7 @@ export async function loadLabModel(): Promise<LabData | null> {
     const head = await fetch('/models/lab.glb', { method: 'HEAD' })
     const ct = head.headers.get('content-type') || ''
     if (!head.ok || ct.includes('text/html')) return null
-    const gltf = await new GLTFLoader().loadAsync('/models/lab.glb')
+    const gltf = await createGLTFLoader().loadAsync('/models/lab.glb')
     const d = extractLab(gltf.scene)
     if (QA_HOOKS) (window as unknown as Record<string, unknown>).__lab = d
     return d

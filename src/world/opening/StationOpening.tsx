@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { createGLTFLoader, extendGLTFLoader } from '../gltfLoader'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { BoardingChoice, Caption, PortfolioContent, Screen } from '@/types/portfolio'
 import type { PlayerPose } from '../layout'
@@ -99,10 +99,10 @@ export const StationOpening: React.FC<Props> = ({
 }) => {
   const { scene, camera, gl } = useThree()
   const env = useNeonEnvironment()
-  const station = useGLTF(MODELS[0], false)
-  const shuttleG = useGLTF(MODELS[1], false)
-  const labpadG = useGLTF(MODELS[2], false)
-  const researcherG = useGLTF(MODELS[3], false)
+  const station = useGLTF(MODELS[0], false, false, extendGLTFLoader)
+  const shuttleG = useGLTF(MODELS[1], false, false, extendGLTFLoader)
+  const labpadG = useGLTF(MODELS[2], false, false, extendGLTFLoader)
+  const researcherG = useGLTF(MODELS[3], false, false, extendGLTFLoader)
 
   const props = useRef({ screen, boardingChoice, reducedMotion, onBoardingAsk, onCaption, onTransitionEnd })
   props.current = { screen, boardingChoice, reducedMotion, onBoardingAsk, onCaption, onTransitionEnd }
@@ -115,7 +115,7 @@ export const StationOpening: React.FC<Props> = ({
       .then((r) => {
         const ct = r.headers.get('content-type') || ''
         if (!r.ok || ct.includes('text/html')) return
-        return new GLTFLoader().loadAsync('/models/pilot.glb').then((g) => {
+        return createGLTFLoader().loadAsync('/models/pilot.glb').then((g) => {
           if (alive) setPilotG(g)
         })
       })
@@ -1504,4 +1504,4 @@ export const StationOpening: React.FC<Props> = ({
   )
 }
 
-MODELS.forEach((u) => useGLTF.preload(u, false))
+MODELS.forEach((u) => useGLTF.preload(u, false, false, extendGLTFLoader))

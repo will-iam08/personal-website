@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { createGLTFLoader } from '../gltfLoader'
 import { smoothTexture } from '../texQuality'
 import { D03, D03_GLAZING, d03Enabled, d03Glazing } from './district03'
 
@@ -48,7 +48,7 @@ export function loadD03(): Promise<THREE.Object3D | null> {
     .then(async (r) => {
       const ct = r.headers.get('content-type') || ''
       if (!r.ok || ct.includes('text/html')) return null
-      const g = await new GLTFLoader().parseAsync(await r.arrayBuffer(), D03.url.slice(0, D03.url.lastIndexOf('/') + 1))
+      const g = await createGLTFLoader().parseAsync(await r.arrayBuffer(), D03.url.slice(0, D03.url.lastIndexOf('/') + 1))
       g.scene.name = 'district03-building'
       prepare(g.scene)
       return g.scene

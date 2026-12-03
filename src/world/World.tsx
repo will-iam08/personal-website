@@ -7,6 +7,7 @@ import type { ChapterId, Floor, Screen, StationId, WorldProps } from '@/types/po
 import { t, useAppStore } from '@/state'
 import { createProjectShowcaseController } from './textures'
 import { setMaxAnisotropy } from './texQuality'
+import { setLoaderRenderer } from './gltfLoader'
 import {
   computeWorldLayout,
   ROOFTOP_SPAWN,
@@ -430,6 +431,7 @@ export const World: React.FC<WorldProps> = ({
               gl.setClearColor('#05060d', 1)
               gl.outputColorSpace = 'srgb'
               setMaxAnisotropy(gl)
+              setLoaderRenderer(gl) // KTX2 transcoder target formats; starts the decoder downloads in a compressed build
               quality.init(rendererName(gl))
               // dev-only: lets tests/v5-flow.mjs read renderer.info (draw calls, textures)
               if (QA_HOOKS) Object.assign(window as unknown as Record<string, unknown>, { __renderer: gl, __scene: scene, __quality: quality, __frameGpu: frameGpu })

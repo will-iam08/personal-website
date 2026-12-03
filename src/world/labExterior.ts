@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { createGLTFLoader } from './gltfLoader'
 import type { AABB } from './layout'
 
 /**
@@ -27,7 +27,7 @@ export async function loadLabExterior(): Promise<LabExteriorRig | null> {
   const head = await fetch('/models/lab_exterior.glb', { method: 'HEAD' })
   const ct = head.headers.get('content-type') || ''
   if (!head.ok || ct.includes('text/html')) return null
-  const gltf = await new GLTFLoader().loadAsync('/models/lab_exterior.glb')
+  const gltf = await createGLTFLoader().loadAsync('/models/lab_exterior.glb')
   const scene = gltf.scene
   scene.position.copy(LAB_EXTERIOR_ORIGIN)
   scene.updateMatrixWorld(true)

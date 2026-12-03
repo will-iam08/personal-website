@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { createGLTFLoader } from './gltfLoader'
 import type { Floor } from '@/types/portfolio'
 import type { PlayerPose } from './layout'
 import { whenLabReached } from './lazyGate'
@@ -278,7 +278,7 @@ async function loadLandings(): Promise<LandingsRig | null> {
   const head = await fetch('/models/landings.glb', { method: 'HEAD' })
   const ct = head.headers.get('content-type') || ''
   if (!head.ok || ct.includes('text/html')) return null
-  const gltf = await new GLTFLoader().loadAsync('/models/landings.glb')
+  const gltf = await createGLTFLoader().loadAsync('/models/landings.glb')
   const scene = gltf.scene
   scene.name = 'pw-landings'
   const roots: LandingsRig['roots'] = {}
@@ -380,7 +380,7 @@ export const ElevatorCab: React.FC<{
         const head = await fetch('/models/elevator.glb', { method: 'HEAD' })
         const ct = head.headers.get('content-type') || ''
         if (!head.ok || ct.includes('text/html')) return
-        const gltf = await new GLTFLoader().loadAsync('/models/elevator.glb')
+        const gltf = await createGLTFLoader().loadAsync('/models/elevator.glb')
         if (!alive) return
 
         const root = gltf.scene

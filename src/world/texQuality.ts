@@ -15,7 +15,8 @@ export function setMaxAnisotropy(gl: THREE.WebGLRenderer): void {
 export function smoothTexture<T extends THREE.Texture>(t: T): T {
   t.magFilter = THREE.LinearFilter
   t.minFilter = THREE.LinearMipmapLinearFilter
-  t.generateMipmaps = true
+  // KTX2 (compressed) textures carry their own mip chain; the GPU cannot generate one for them
+  t.generateMipmaps = !(t as THREE.Texture & { isCompressedTexture?: boolean }).isCompressedTexture
   t.anisotropy = maxAniso
   t.needsUpdate = true
   return t

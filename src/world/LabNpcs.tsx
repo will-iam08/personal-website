@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
+import { extendGLTFLoader } from './gltfLoader'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { Locale, NpcDef, PortfolioContent } from '@/types/portfolio'
 import { makePixelCanvasTexture } from './textures'
@@ -178,11 +179,11 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
   onNearNpcRef.current = onNearNpc
 
   const models = {
-    aria: useGLTF('/models/npc-aria.glb', false),
-    courier: useGLTF('/models/npc-courier.glb', false),
-    pong: useGLTF('/models/npc-pongbot.glb', false),
-    byte: useGLTF('/models/npc-byte.glb', false),
-    volt: useGLTF('/models/researcher.glb', false),
+    aria: useGLTF('/models/npc-aria.glb', false, false, extendGLTFLoader),
+    courier: useGLTF('/models/npc-courier.glb', false, false, extendGLTFLoader),
+    pong: useGLTF('/models/npc-pongbot.glb', false, false, extendGLTFLoader),
+    byte: useGLTF('/models/npc-byte.glb', false, false, extendGLTFLoader),
+    volt: useGLTF('/models/researcher.glb', false, false, extendGLTFLoader),
   }
   const npcDefs = content.npcs && content.npcs.length > 0 ? content.npcs : FALLBACK_NPCS
 

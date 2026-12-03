@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { createGLTFLoader, loadKTX2, MODELS_COMPRESSED } from './gltfLoader'
 import type { PlayerPose } from './layout'
 import { isL2Pos, L2, L2_X, L2_Y, l2Ui, scopeState } from './l2'
 import type { RideState } from './ElevatorRide'
@@ -602,8 +602,21 @@ export const ObservatoryL2: React.FC<{
     ;(async () => {
       await whenLabReached() // deferred: not needed on the title screen or during the flight
       if (!alive) return
+      // compressed build: the KTX2 copy (scripts/compress-models.mjs, ETC1S, Y-flipped at encode time like an Image texture's
+      // flipY) is ~4x lighter on the GPU than the 4096x2048 RGBA jpg; the jpg stays the fallback and the dev-server path
+      let skyDone = false
+      if (MODELS_COMPRESSED)
+        try {
+          const t = await loadKTX2('/models/sky_galaxy.ktx2')
+          if (!alive) return void t.dispose()
+          t.minFilter = THREE.LinearMipmapLinearFilter
+          t.magFilter = THREE.LinearFilter
+          deck.skyMat.map = t
+          deck.skyMat.needsUpdate = true
+          skyDone = true
+        } catch { /* fall back to the jpg */ }
       try {
-        if (await imageExists('/models/sky_galaxy.jpg')) {
+        if (!skyDone && (await imageExists('/models/sky_galaxy.jpg'))) {
           const im = await loadImage('/models/sky_galaxy.jpg')
           if (!alive) return
           const t = new THREE.Texture(im)
@@ -617,7 +630,7 @@ export const ObservatoryL2: React.FC<{
         const head = await fetch('/models/observatory.glb', { method: 'HEAD' })
         const ct = head.headers.get('content-type') || ''
         if (!head.ok || ct.includes('text/html')) return
-        const gltf = await new GLTFLoader().loadAsync('/models/observatory.glb')
+        const gltf = await createGLTFLoader().loadAsync('/models/observatory.glb')
         if (!alive) return
         const root = gltf.scene
         // the deck group is already translated to (L2_X, L2_Y, 0): the asset is authored deck-local, so no extra offset here

@@ -3,7 +3,10 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath, URL } from 'node:url'
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // `npm run build` compresses the models after vite (scripts/compress-models.mjs, skipped with MODELS_RAW=1); the world then
+  // prefetches the Draco/KTX2 decoders early (src/world/gltfLoader.ts). `vite dev` serves the uncompressed public/models.
+  define: { __MODELS_COMPRESSED__: JSON.stringify(command === 'build' && process.env.MODELS_RAW !== '1') },
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
@@ -16,4 +19,4 @@ export default defineConfig({
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
   },
-})
+}))
