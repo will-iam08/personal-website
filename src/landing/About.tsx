@@ -138,6 +138,7 @@ export interface AboutProps {
 }
 
 const SECTIONS = ['about', 'experience', 'projects', 'skills', 'contact'] as const
+const WATCHED = ['top', ...SECTIONS]
 
 export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
   // the language switch cross-fades: fade out, swap, fade in
@@ -146,7 +147,7 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
   const [egg, setEgg] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const buf = useRef('')
-  const active = useActiveSection(SECTIONS as unknown as string[])
+  const active = useActiveSection(WATCHED) // 'top' (the hero) highlights nothing
   useReveal(rootRef, [])
 
   useEffect(() => {
