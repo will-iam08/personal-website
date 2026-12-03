@@ -31,6 +31,7 @@ import {
   STCAM,
   STPAD,
 } from './skyline'
+import { D03_GLAZING_SEAT, d03Glazing } from './district03'
 
 type Mode =
   | 'title' | 'arrive' | 'ramp' | 'walkout' | 'ask' | 'yes' | 'cine' | 'no' | 'landed'
@@ -825,13 +826,15 @@ export const StationOpening: React.FC<Props> = ({
       /** the R3F scene (tests/d03-trial.mjs walks it for texture memory and per-object triangles) */
       scene: () => scene,
       camera: () => camera,
-      /** freeze a cinematic at time t (seconds): window.__opening.cine('flight_in', 22) */
-      cine: (name: CineName, t: number) => {
+      /** freeze a cinematic at time t (seconds): window.__opening.cine('flight_in', 22); play = true runs on from t instead */
+      cine: (name: CineName, t: number, play = false) => {
         m.rs.visible = false
         startCine(name)
         applyCineSilently(t)
-        st.current.cine!.frozen = t
+        if (!play) st.current.cine!.frozen = t
       },
+      /** seated-view blend and the District 03 glazing intensity (null with ?d03=0) */
+      seat: () => ({ seatView: st.current.seatView, glazing: d03Glazing.mat?.emissiveIntensity ?? null }),
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -1383,6 +1386,8 @@ export const StationOpening: React.FC<Props> = ({
         if (!cityWindows.current && mt && mt.name === 'city_windows') cityWindows.current = mt
       })
       if (cityWindows.current) cityWindows.current.emissiveIntensity = CITY_WINDOW_EMISSIVE * (1 + 1.1 * sv)
+      // District 03 trial (?d03=1 only, null otherwise): the lit-room glazing follows the same blend, 0.8 standing -> 2.1 seated
+      if (d03Glazing.mat) d03Glazing.mat.emissiveIntensity = 1 + D03_GLAZING_SEAT * sv
     }
 
     // ----- shared ambient motion -----

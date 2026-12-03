@@ -1,3 +1,4 @@
+import type * as THREE from 'three'
 import type { Geo } from './geo'
 
 /**
@@ -19,6 +20,13 @@ export const D03 = {
   height: 137.94749998349613,
   url: '/models/district03-building.glb',
 }
+
+/** The glb's lit-room glazing material (emissive RGB 0.8 over room_depth_trim_1k), boosted in the seated view. */
+export const D03_GLAZING = 'D03 neutral room / opaque mobile glazing'
+/** emissiveIntensity = 1 + D03_GLAZING_SEAT * seatView: effective emission 0.8 standing, 0.8 * 2.625 = 2.1 seated. */
+export const D03_GLAZING_SEAT = 1.625
+/** The loaded glazing material (shared by its meshes, never cloned), set by District03Building while mounted; StationOpening writes one uniform per frame. */
+export const d03Glazing: { mat: THREE.MeshStandardMaterial | null } = { mat: null }
 
 /** Default when the URL has no `d03` parameter. */
 const D03_DEFAULT = false

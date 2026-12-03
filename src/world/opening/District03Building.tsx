@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { smoothTexture } from '../texQuality'
-import { D03 } from './district03'
+import { D03, D03_GLAZING, d03Glazing } from './district03'
 
 const TEX_SLOTS = ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'alphaMap'] as const
 const SRGB_SLOTS = new Set<string>(['map', 'emissiveMap'])
@@ -16,6 +16,7 @@ function prepare(root: THREE.Object3D): void {
     if (!mesh.isMesh) return
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
     for (const m of mats) {
+      if (m.name === D03_GLAZING) d03Glazing.mat = m as THREE.MeshStandardMaterial
       const rec = m as unknown as Record<string, THREE.Texture | null | undefined>
       for (const slot of TEX_SLOTS) {
         const t = rec[slot]
@@ -36,6 +37,7 @@ function dispose(root: THREE.Object3D): void {
     for (const m of mats) {
       const rec = m as unknown as Record<string, THREE.Texture | null | undefined>
       for (const slot of TEX_SLOTS) rec[slot]?.dispose()
+      if (d03Glazing.mat === m) d03Glazing.mat = null
       m.dispose()
     }
   })
