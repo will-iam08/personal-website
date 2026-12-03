@@ -246,7 +246,7 @@ html:has(.ab) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 .ab-contact__list span { color: var(--mute); flex: none; }
 .ab-contact__list a { text-align: right; min-width: 0; }
 
-.ab-foot { padding-top: 56px; padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px)); color: #5f6875; font-size: 13px; }
+.ab-foot { padding-top: 56px; padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px)); color: #8a93a0; font-size: 13px; }
 
 .ab-egg { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: #000a; pointer-events: none; animation: ab-egg 2.6s ease both; }
 .ab-egg span { font-size: clamp(48px, 16vw, 96px); font-weight: 700; color: #f4f7fa; letter-spacing: 0.2em; text-shadow: 0 0 24px var(--teal); }

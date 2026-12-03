@@ -168,7 +168,7 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
       </a>
       <header className="ab-top">
         <div className="ab-top__in">
-          <a className="ab-brand" href="#top" aria-label={profile.name[l]}>
+          <a className="ab-brand" href="#top">
             <span className="ab-brand__mark" aria-hidden>
               WL
             </span>
@@ -192,7 +192,7 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
               type="button"
               className="ab-lang"
               onClick={() => onLocale(locale === 'en' ? 'zh' : 'en')}
-              aria-label={T.switchLabel[locale]}
+              aria-label={`EN 中文 · ${T.switchLabel[locale]}`}
               data-testid="m-lang"
             >
               <span data-on={locale === 'en' ? '' : undefined}>EN</span>
