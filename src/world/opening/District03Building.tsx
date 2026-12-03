@@ -72,13 +72,6 @@ export const District03Building: React.FC<{ position: readonly [number, number, 
   return (
     <group position={position as [number, number, number]}>
       {obj && <primitive object={obj} />}
-      {import.meta.env.DEV && new URLSearchParams(window.location.search).has('d03box') && (
-        // dev-only footprint check: a box of the authored footprint and height (never in a production build)
-        <mesh position={[0, D03.height / 2, 0]}>
-          <boxGeometry args={[D03.footprint[0], D03.height, D03.footprint[1]]} />
-          <meshBasicMaterial color={0xff7a1a} wireframe toneMapped={false} />
-        </mesh>
-      )}
     </group>
   )
 }

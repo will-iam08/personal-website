@@ -787,6 +787,7 @@ export const StationOpening: React.FC<Props> = ({
       },
       /** the R3F scene (tests/d03-trial.mjs walks it for texture memory and per-object triangles) */
       scene: () => scene,
+      camera: () => camera,
       /** freeze a cinematic at time t (seconds): window.__opening.cine('flight_in', 22) */
       cine: (name: CineName, t: number) => {
         m.rs.visible = false
