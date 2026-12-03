@@ -13,8 +13,8 @@ import { prefersReducedMotion } from './detect'
  * Timeline: 'open' (iris, ~600 ms; onCovered fires when the page is fully hidden) → 'load' → 'arrive' (~900 ms) → onDone.
  */
 
-/** the iris starts after a short beat, so the hero scene is seen pulling into the button first */
-const IRIS_DELAY_MS = 180
+/** the iris starts as the hero city finishes spiralling into the button (~0.8 s), so the collapse is seen first */
+const IRIS_DELAY_MS = 640
 const IRIS_MS = 620 + IRIS_DELAY_MS
 const ARRIVE_MS = 950
 /** after the world is ready, wait at most this long for the prewarm (no WebGL / no new objects → no prewarm run) */

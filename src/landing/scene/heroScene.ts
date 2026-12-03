@@ -1,17 +1,16 @@
 /**
- * Hero scene for the About page: a night city made of light, in raw WebGL 1 (no three.js on the landing page).
+ * Hero scene for the About page (v3): a full-screen night city made of light, in raw WebGL 1 (no three.js on the landing).
  *
- * Layers (back to front, all in one shader program):
- *   - towers: dark slate quads in three depth layers (solid, drawn first)
- *   - city lights: window lights on those towers, teal / amber, some twinkle; they scatter away from the cursor
- *   - motes: slow drifting dust / embers on a sine flow field; swirl in the cursor's wake
- *   - rain: thin slanted lines that bend around the cursor
+ * Layers (back to front, one shader program): stars; five depth layers of towers, each followed by its window lights; rain;
+ * drifting motes (the nearest are big bokeh); the name particles; the cursor wake; shockwave rings; a few glow sprites.
+ * The camera drifts slowly and every layer moves with the mouse at its own rate (parallax).
  *
- * Everything moves in the vertex shader from per-particle constants plus a few uniforms (time, smoothed cursor, cursor
- * velocity, press, click bursts, scroll, portal), so the CPU work per frame is a dozen uniform writes, whatever the count.
- * Interactions: hover repels / wakes, press-and-hold gathers particles into a vortex at the cursor, click sends a shockwave,
- * hovering the "Visit my lab" button starts a faint pull toward it and clicking it pulls the whole scene into that point
- * (the LabLoader iris then opens from the same point).
+ * Signature moment: on load the name particles stream up out of the city and assemble into "William Li" over the real h1
+ * (sampled from its rendered glyphs, see ../nameGlyphs.ts) in ~1.5 s; hovering the name scatters them back into the city and
+ * they re-form when the cursor leaves. Scrolling or a key skips the assembly.
+ * Interactions: the cursor leaves a glowing wake, a click sends a shockwave ring (particles shoved outward), press-and-hold
+ * makes a vortex that gathers light, hovering "Enter the lab" makes the field lean toward and orbit the card, and clicking it
+ * spirals the whole city into the button in ~0.8 s (the LabLoader iris then opens from the same point).
  *
  * Budget: DPR capped at 1.5; counts drop on phones and weak GPUs and adapt down if frames run long (the draw just uses a
  * shorter prefix of each shuffled buffer). The loop stops when the tab is hidden or the hero is off-screen (`setActive`).
@@ -33,11 +32,19 @@ export interface HeroScene {
   setScroll(vh: number): void
   /** region (CSS px) where particles dim so text stays readable */
   setCalm(rect: DOMRect | null): void
-  /** hovering the lab button: particles lean toward it */
-  hint(x: number, y: number, on: boolean): void
+  /** hovering the lab button: the field leans toward and orbits the card (its rect, CSS px) */
+  hint(card: { left: number; top: number; width: number; height: number }, on: boolean): void
   /** the lab button was clicked: pull everything into (x, y) */
   portal(x: number, y: number): void
   burst(x: number, y: number, strength?: number): void
+  /** glyph points of the name (CSS px relative to `at`, its top-left); `assemble` plays the stream-in */
+  setName(pts: Float32Array, at: [number, number], assemble: boolean): void
+  /** the name's top-left moved (scroll, layout) */
+  nameAt(x: number, y: number): void
+  /** scatter the name back into the city (hover) or re-form it */
+  scatter(on: boolean): void
+  /** finish the assembly now */
+  skip(): void
   destroy(): void
 }
 
@@ -49,7 +56,9 @@ export interface HeroStats {
   dtMs: number
   quality: number
   running: boolean
-  counts: { towers: number; lights: number; motes: number; rain: number }
+  counts: RenderStats['counts']
+  /** name assembly progress 0..1 */
+  asm: number
   webgl: boolean
   /** rendering in a worker (OffscreenCanvas) */
   worker: boolean
@@ -73,7 +82,7 @@ type Port = { send(m: RenderMsg): void; close(): void }
 export async function createHeroScene(canvas: HTMLCanvasElement, opts: HeroSceneOptions): Promise<HeroScene | null> {
   const stats: HeroStats = {
     frames: 0, cpuMs: 0, dtMs: 0, quality: 1, running: false,
-    counts: { towers: 0, lights: 0, motes: 0, rain: 0 }, webgl: true, worker: false,
+    counts: { towers: 0, lights: 0, motes: 0, rain: 0, stars: 0, name: 0, wake: 0, rings: 0 }, asm: 0, webgl: true, worker: false,
   }
   const onStats = (s: RenderStats, running: boolean) => {
     Object.assign(stats, s, { counts: { ...s.counts } })
@@ -197,14 +206,26 @@ export async function createHeroScene(canvas: HTMLCanvasElement, opts: HeroScene
     setCalm(rect) {
       send({ t: 'calm', r: rect ? [rect.left, rect.top, rect.right, rect.bottom] : null })
     },
-    hint(x, y, on) {
-      send({ t: 'hint', x, y, on })
+    hint(c, on) {
+      send({ t: 'hint', x: c.left + c.width / 2, y: c.top + c.height / 2, w: c.width / 2, h: c.height / 2, on })
     },
     portal(x, y) {
       send({ t: 'portal', x, y })
     },
     burst(x, y, strength = 1) {
       send({ t: 'burst', x, y, s: strength })
+    },
+    setName(pts, at, assemble) {
+      send({ t: 'name', pts, at, assemble: assemble && !opts.reduced })
+    },
+    nameAt(x, y) {
+      send({ t: 'nameAt', x, y })
+    },
+    scatter(on) {
+      send({ t: 'scatter', on })
+    },
+    skip() {
+      send({ t: 'skip' })
     },
     destroy() {
       if (!alive) return
@@ -232,3 +253,5 @@ export async function createHeroScene(canvas: HTMLCanvasElement, opts: HeroScene
   }
   return api
 }
+
+export { sampleGlyphs } from '../nameGlyphs'

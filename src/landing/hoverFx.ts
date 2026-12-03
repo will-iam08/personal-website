@@ -7,6 +7,8 @@ import { prefersReducedMotion } from './detect'
  *                  hover / press `transform`s already in landing.css)
  *   [data-tilt]    cards tilt a few degrees toward the cursor (CSS `rotate`, the parent supplies `perspective`) and a soft
  *                  glare follows it (--gx / --gy, drawn by ::after)
+ *   .ab-spot       a soft light that follows the cursor over the sections below the hero (lights the backdrop through
+ *                  the translucent cards); transform only, so it is compositor work
  * One delegated pointermove, batched to one rAF; nothing per frame when the pointer is still.
  */
 const REACH = 28
@@ -21,6 +23,7 @@ export function useHoverFx(root: RefObject<HTMLElement | null>) {
     let y = 0
     let tilted: HTMLElement | null = null
     const pulled = new Set<HTMLElement>()
+    const spot = el.querySelector<HTMLElement>('.ab-spot')
 
     const resetTilt = (t: HTMLElement) => {
       t.style.rotate = ''
@@ -44,6 +47,10 @@ export function useHoverFx(root: RefObject<HTMLElement | null>) {
         }
       }
       const hit = document.elementFromPoint(x, y)
+      if (spot) {
+        spot.style.transform = `translate3d(${x.toFixed(0)}px, ${y.toFixed(0)}px, 0)`
+        spot.toggleAttribute('data-on', hit instanceof Element && !!hit.closest('.ab-sec, .ab-foot'))
+      }
       const t = hit instanceof Element ? hit.closest<HTMLElement>('[data-tilt]') : null
       if (tilted && tilted !== t) resetTilt(tilted)
       tilted = t
@@ -66,6 +73,7 @@ export function useHoverFx(root: RefObject<HTMLElement | null>) {
       if (!raf) raf = requestAnimationFrame(apply)
     }
     const onLeave = () => {
+      spot?.removeAttribute('data-on')
       pulled.forEach((m) => (m.style.translate = ''))
       pulled.clear()
       if (tilted) resetTilt(tilted)

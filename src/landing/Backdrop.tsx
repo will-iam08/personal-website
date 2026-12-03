@@ -68,6 +68,7 @@ export const Backdrop = memo(function Backdrop() {
         ))}
       </svg>
       <HeroCanvas />
+      <div className="ab-spot" />
       <div className="ab-bg__fog" />
     </div>
   )

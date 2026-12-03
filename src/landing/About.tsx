@@ -191,9 +191,12 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
     window.dispatchEvent(new CustomEvent(PORTAL_EVENT, { detail: at }))
     onVisitLab?.(at)
   }
+  // hovering "Enter the lab": the scene leans toward and orbits the whole card
   const hint = (on: boolean) => (e: { currentTarget: HTMLElement }) => {
-    const b = e.currentTarget.getBoundingClientRect()
-    window.dispatchEvent(new CustomEvent(PORTAL_HINT_EVENT, { detail: { x: b.left + b.width / 2, y: b.top + b.height / 2, on } }))
+    const card = e.currentTarget.closest('.ab-lab') ?? e.currentTarget
+    const b = card.getBoundingClientRect()
+    card.toggleAttribute('data-hot', on)
+    window.dispatchEvent(new CustomEvent(PORTAL_HINT_EVENT, { detail: { left: b.left, top: b.top, width: b.width, height: b.height, on } }))
   }
   const email = profile.email
   const nav: Record<(typeof SECTIONS)[number], keyof typeof T> = {
@@ -256,8 +259,11 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
             <p className="ab-kicker ab-in" style={delay(0)}>
               {profile.school[l]}
             </p>
-            <h1 className="ab-in" style={delay(1)}>
-              {profile.name[l]}
+            <h1 className="ab-name ab-in" style={delay(1)} data-testid="hero-name">
+              <span className="ab-name__fill">{profile.name[l]}</span>
+              <span className="ab-name__ghost" aria-hidden>
+                {profile.name[l]}
+              </span>
             </h1>
             <p className="ab-headline ab-in" style={delay(2)}>
               {profile.headline[l]}
@@ -297,10 +303,12 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
 
           {onVisitLab ? (
             <aside className="ab-lab ab-in" style={delay(4)} aria-labelledby="ab-lab-q" data-tilt="2.5">
+              <div className="ab-lab__rim" aria-hidden />
               <div className="ab-lab__scope" aria-hidden>
                 <span />
                 <span />
                 <span />
+                <i />
               </div>
               <p className="ab-lab__k">{T.labKicker[l]}</p>
               <h2 id="ab-lab-q">{T.labAsk[l]}</h2>
@@ -334,6 +342,9 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
               <span>{T.phoneLab[l]}</span>
             </p>
           )}
+          <a className="ab-cue" href="#about" aria-label={T.about[l]}>
+            <span aria-hidden />
+          </a>
         </section>
 
         <main>
