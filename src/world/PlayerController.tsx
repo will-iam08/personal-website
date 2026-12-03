@@ -32,7 +32,7 @@ import {
 } from './ElevatorRide'
 import { isL2Pos, L2, scopeState } from './l2'
 import type { MobileInputState } from './MobileControls'
-import { LOOK, LOOK_UI_EVENT, type LookUiState, rayHitsShuttle, shuttleTarget } from './interact'
+import { LOOK, LOOK_UI_EVENT, REQUEST_LOOK_EVENT, type LookUiState, rayHitsShuttle, shuttleTarget } from './interact'
 import { QA_HOOKS } from '@/state/qa'
 
 export interface TeleportDetail {
@@ -51,7 +51,7 @@ const FRONT_LOOK_PITCH = Math.atan2(
   CAB_LOOK_DOOR.y - CAB_EYE.y,
   Math.hypot(CAB_LOOK_DOOR.x - CAB_EYE.x, CAB_LOOK_DOOR.z - CAB_EYE.z),
 )
-/** Esc that released pointer lock must not also fly the visitor back to the title (UIRoot listens for Esc too). */
+/** the Esc that released pointer lock may reach the page a moment later (browser-dependent): swallow it for this long */
 const LOCK_ESC_GRACE_MS = 350
 const CENTER_NDC = new THREE.Vector2(0, 0)
 
@@ -401,7 +401,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     onInteractRef.current(id)
   }
 
-  /** Return trip: board the parked shuttle (same as the HUD "back to station" chip and Esc). */
+  /** Return trip: board the parked shuttle (same as the HUD "back to station" chip and B). */
   const boardShuttle = () => {
     swingTimerRef.current = INTERACT_SWING_DURATION
     window.dispatchEvent(new CustomEvent('pw:sfx', { detail: 'click' }))
@@ -605,24 +605,17 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         return
       }
 
-      // Esc while the mouse is locked only releases the mouse (the browser does that); it must not also leave the lab
-      if (
-        e.key === 'Escape' &&
-        (document.pointerLockElement === dom || performance.now() - lockReleasedAtRef.current < LOCK_ESC_GRACE_MS)
-      ) {
-        e.preventDefault()
-        e.stopImmediatePropagation()
+      // Esc belongs to the browser: it releases the mouse and does nothing else in the world (no un-focus, no leaving,
+      // no skip). When it ends a lock (or a moment after: some browsers deliver that keydown late) swallow it outright.
+      if (e.key === 'Escape') {
+        if (document.pointerLockElement === dom || performance.now() - lockReleasedAtRef.current < LOCK_ESC_GRACE_MS) {
+          e.preventDefault()
+          e.stopImmediatePropagation()
+        }
         return
       }
 
       if (frozenRef.current) return
-
-      // Esc unfocuses an active station (UIRoot checks focusClearedAt so it won't leave to title!)
-      if (e.key === 'Escape' && activeFocusRef.current) {
-        e.preventDefault()
-        unfocusRef.current()
-        return
-      }
 
       if (e.code === 'KeyE' || e.code === 'Enter') {
         if (primaryInteractRef.current()) {
@@ -769,6 +762,11 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       hoverNdcRef.current = null
     }
 
+    const onRequestLook = () => {
+      if (frozenRef.current || activeFocusRef.current || scopeState.active || rideRef.current) return
+      requestLock()
+    }
+    window.addEventListener(REQUEST_LOOK_EVENT, onRequestLook)
     window.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('keyup', onKeyUp)
     window.addEventListener('blur', onWindowBlur)
@@ -785,6 +783,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       dom.removeEventListener('pointerleave', onPointerLeave)
       if (document.pointerLockElement === dom) document.exitPointerLock()
       dom.style.cursor = ''
+      window.removeEventListener(REQUEST_LOOK_EVENT, onRequestLook)
       window.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onWindowBlur)
@@ -1001,10 +1000,11 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
 
     let forwardInput = mobile.forward
     let strafeInput = mobile.strafe
-    if (keys.has('KeyW')) forwardInput += 1
-    if (keys.has('KeyS')) forwardInput -= 1
-    if (keys.has('KeyD')) strafeInput += 1
-    if (keys.has('KeyA')) strafeInput -= 1
+    // WASD moves; the arrow keys mirror it (looking is the mouse only: pointer lock, or drag without it)
+    if (keys.has('KeyW') || keys.has('ArrowUp')) forwardInput += 1
+    if (keys.has('KeyS') || keys.has('ArrowDown')) forwardInput -= 1
+    if (keys.has('KeyD') || keys.has('ArrowRight')) strafeInput += 1
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) strafeInput -= 1
 
     const hasMoveInput = !paused && Math.hypot(forwardInput, strafeInput) > 0.08
 
@@ -1060,12 +1060,6 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         mobile.lookDeltaX = 0
         mobile.lookDeltaY = 0
       }
-
-      // v3.4: WASD moves, the arrow keys look around (Q/R still turn as a bonus)
-      if (keys.has('KeyQ') || keys.has('ArrowLeft')) pose.yaw += 1.9 * dt
-      if (keys.has('KeyR') || keys.has('ArrowRight')) pose.yaw -= 1.9 * dt
-      if (keys.has('ArrowUp')) pose.pitch = Math.min(0.75, pose.pitch + 1.5 * dt)
-      if (keys.has('ArrowDown')) pose.pitch = Math.max(-0.85, pose.pitch - 1.5 * dt)
 
       const mag = Math.hypot(forwardInput, strafeInput)
       if (mag > 1) {

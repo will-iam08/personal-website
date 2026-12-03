@@ -299,3 +299,14 @@ textarea.nn-input { min-height: 120px; resize: vertical; }
 }
 /* way back from the 3D title screen to the About page (src/landing) */
 .nn-about-back { position: absolute; left: max(4vw, 16px); top: calc(16px + env(safe-area-inset-top, 0px)); pointer-events: auto; }
+
+/* hold-Space-to-skip ring on the SKIP button (fills over --hold-ms while Space is held) */
+.nn-skip__ring { width: 16px; height: 16px; vertical-align: -3px; margin-right: 7px; transform: rotate(-90deg); }
+.nn-skip__ring circle { fill: none; stroke: var(--cy); stroke-width: 2.5; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0.35; }
+.nn-skip[data-hold='1'] { border-color: var(--cy); color: var(--cy); }
+.nn-skip[data-hold='1'] .nn-skip__ring circle { opacity: 1; stroke-dashoffset: 0; transition: stroke-dashoffset var(--hold-ms, 600ms) linear; }
+.nn-skip small { text-transform: none; }
+
+/* "Fly back to the station? Press B again" confirm (Hud) */
+.nn-confirm { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); z-index: 6; padding: 10px 16px; background: var(--panel); color: var(--ink); border: 2px solid var(--cy); font: 15px var(--f-body); white-space: nowrap; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; box-shadow: 0 0 18px #00e5ff40; pointer-events: none; }
+.nn-confirm kbd { font: 13px var(--f-disp); padding: 1px 6px; margin: 0 2px; border: 1px solid var(--cy); color: var(--cy); }

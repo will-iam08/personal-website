@@ -241,7 +241,7 @@ export interface WorldProps {
   /** v3: which screen the app is on. 'title' = street flythrough behind the title UI; 'entering' = play the fly-in to the lab
    *  rooftop; 'play' = walkable; 'leaving' = play the fly-out back to the street. */
   screen?: Screen
-  /** v3: increments when the user presses Skip/Esc during 'entering' or 'leaving'; jump the transition to its end. */
+  /** v3: increments when the user clicks SKIP or holds Space during 'entering' or 'leaving'; jump the transition to its end. */
   skipNonce?: number
   /** v3: call once a fly-in ('play') or fly-out ('title') transition has finished (or was skipped). */
   onTransitionEnd?: (to: 'play' | 'title') => void

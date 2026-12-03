@@ -11,7 +11,7 @@ const ROWS: Array<{ id: FloorChoice; code: string; en: string; zh: string }> = [
 
 /**
  * Floor-select panel shown while the visitor stands in the cab (PlayerController ride phase 'select').
- * Mouse/touch: hover + click. Keyboard: W/S or arrows to aim, E/Enter to press, Esc/Q to step out (1/2 jump straight to a floor).
+ * Mouse/touch: hover + click. Keyboard: W/S or arrows to aim, E/Enter to press, Q to step out (never Esc) (1/2 jump straight to a floor).
  * L2 is the observation deck.
  */
 export const ElevatorPanel: React.FC<{ locale: 'en' | 'zh' }> = ({ locale }) => {
@@ -48,7 +48,7 @@ export const ElevatorPanel: React.FC<{ locale: 'en' | 'zh' }> = ({ locale }) => 
       else if (e.code === 'Digit1') { eat(); pick('main') }
       else if (e.code === 'Digit2') { eat(); pick('l2') }
       else if (e.code === 'Digit3') { eat(); pick('basement') }
-      else if (e.code === 'Escape' || e.code === 'KeyQ') { eat(); pick('leave') }
+      else if (e.code === 'KeyQ') { eat(); pick('leave') } // never Esc: Esc only releases the mouse
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
@@ -91,7 +91,7 @@ export const ElevatorPanel: React.FC<{ locale: 'en' | 'zh' }> = ({ locale }) => 
           </button>
         )
       })}
-      <div style={{ marginTop: 8, fontSize: 9, opacity: 0.7 }}>{zh ? 'W/S 选择 · E 确认 · Esc 离开' : 'W/S aim · E press · Esc step out'}</div>
+      <div style={{ marginTop: 8, fontSize: 9, opacity: 0.7 }}>{zh ? 'W/S 选择 · E 确认 · Q 离开' : 'W/S aim · E press · Q step out'}</div>
     </div>
   )
 }

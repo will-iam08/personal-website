@@ -716,7 +716,7 @@ export const StationOpening: React.FC<Props> = ({
     }
   }
   const snapTitle = () => {
-    // the app ends a skipped fly-out (Esc) ~0.4 s after the skip, while the tail is still playing: glide home from
+    // the app ends a skipped fly-out (SKIP / hold Space) ~0.4 s after the skip, while the tail is still playing: glide home from
     // the current pose like the natural end does, instead of cutting
     const midFlightOut = st.current.mode === 'cine' && st.current.cine?.name === 'flight_out'
     st.current.home = midFlightOut ? homeFromCamera() : null
@@ -758,7 +758,7 @@ export const StationOpening: React.FC<Props> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen])
 
-  // skip (Esc / Space / SKIP are handled by the UI, which bumps skipNonce)
+  // skip (SKIP button / hold Space are handled by the UI, which bumps skipNonce)
   useEffect(() => {
     const s = st.current
     if (skipNonce === s.skip) return

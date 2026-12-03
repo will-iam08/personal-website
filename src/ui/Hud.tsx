@@ -75,12 +75,41 @@ export function Hud({ leaving }: { leaving: boolean }) {
     return () => window.clearTimeout(id)
   }, [slot])
 
+  // B = back to the station. It is a long trip, so the key asks first: press B again within 3 s (the HUD button and the
+  // EXIT slot click go straight away; a click is already deliberate).
+  const [confirmBack, setConfirmBack] = useState(false)
+  const confirmTimer = useRef<number | null>(null)
+  const armOrLeave = useCallback(() => {
+    if (confirmTimer.current !== null) {
+      window.clearTimeout(confirmTimer.current)
+      confirmTimer.current = null
+      setConfirmBack(false)
+      play('click')
+      useAppStore.getState().setScreen('leaving')
+      return
+    }
+    play('dialog-blip')
+    setConfirmBack(true)
+    confirmTimer.current = window.setTimeout(() => {
+      confirmTimer.current = null
+      setConfirmBack(false)
+    }, 3000)
+  }, [])
+  useEffect(() => () => { if (confirmTimer.current !== null) window.clearTimeout(confirmTimer.current) }, [])
+
   useEffect(() => {
     if (paused) return
     const onKey = (e: KeyboardEvent) => {
       if (typingTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
+      const st = useAppStore.getState()
       if (e.key >= '1' && e.key <= String(SLOTS.length)) setSlot(Number(e.key) - 1)
-      else if ((e.key === 'e' || e.key === 'E') && !useAppStore.getState().focusedStation && !useAppStore.getState().nearStation) use(Math.min(useAppStore.getState().hotbarSlot, SLOTS.length - 1))
+      else if (e.code === 'KeyB') {
+        if (st.screen === 'play' && !e.repeat) armOrLeave()
+      } else if ((e.key === 'e' || e.key === 'E') && !st.focusedStation && !st.nearStation) {
+        const i = Math.min(st.hotbarSlot, SLOTS.length - 1)
+        if (i === SLOTS.length - 1) { if (st.screen === 'play' && !e.repeat) armOrLeave() } // EXIT slot by key asks first too
+        else use(i)
+      }
     }
     const onWheel = (e: WheelEvent) => {
       if (typingTarget(e.target) || !e.deltaY) return
@@ -94,7 +123,7 @@ export function Hud({ leaving }: { leaving: boolean }) {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('wheel', onWheel)
     }
-  }, [paused, setSlot, use])
+  }, [paused, setSlot, use, armOrLeave])
 
   const l2 = useL2State()
   const arriving = useElevatorArrival()
@@ -106,11 +135,12 @@ export function Hud({ leaving }: { leaving: boolean }) {
     <div className="nn-hud" data-leave={leaving ? 1 : 0}>
       <div className="nn-loc">{x(locKey)}</div>
       <div className="nn-acts">
-        <button className="nn-chip" onClick={() => { play('click'); useAppStore.getState().setScreen('leaving') }}>{x('backTitle')} <span>esc</span></button>
+        <button className="nn-chip" onClick={() => { play('click'); useAppStore.getState().setScreen('leaving') }}>{x('backTitle')} <span>B</span></button>
         <button className="nn-chip" onClick={() => { play('click'); useAppStore.getState().setScreen('entering') }}>{x('replay')}</button>
         <QualityButton className="nn-chip" />
         <button className="nn-chip" onClick={() => { play('click'); exitToAbout() }} data-testid="exit-lab-hud">{x('aboutPage')}</button>
       </div>
+      {confirmBack && !leaving && <div className="nn-confirm" role="status" data-testid="back-confirm">{x('backConfirm')}</div>}
       <Stats />
       <Pill />
       <div className="nn-hb-wrap">
@@ -265,7 +295,7 @@ function Pill() {
       ) : (
         <>
           <span className="nn-key">WASD</span>{locale === 'zh' ? '移动 · ' : 'move · '}
-          <span className="nn-key">←↑↓→</span>{locale === 'zh' ? '视角' : 'look'}
+          <span className="nn-key">{locale === 'zh' ? '鼠标' : 'MOUSE'}</span>{locale === 'zh' ? '视角' : 'look'}
         </>
       )}
     </div>

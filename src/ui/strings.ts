@@ -35,6 +35,8 @@ export const X = {
   dlgNo: { en: 'NOT NOW', zh: '不了' },
   replay: { en: 'REPLAY INTRO', zh: '重播开场' },
   skip: { en: 'SKIP ▸', zh: '跳过 ▸' },
+  skipHold: { en: 'hold space', zh: '按住空格' },
+  backConfirm: { en: 'Fly back to the station? Press B again', zh: '飞回站台？再按一次 B 确认' },
   walk: { en: 'walk', zh: '漫游' },
   fast: { en: '30 s', zh: '30 秒' },
   locFloor: { en: '> lab // main.floor', zh: '> 实验室 // 主楼层' },

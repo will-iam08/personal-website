@@ -768,7 +768,7 @@ export const ObservatoryL2: React.FC<{
         e.stopImmediatePropagation()
       }
       if (scopeState.active) {
-        if (e.code === 'Escape' || e.code === 'KeyQ') { eat(); leave() }
+        if (e.code === 'KeyQ') { eat(); leave() } // never Esc: Esc only releases the mouse
         else if (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'ArrowRight' || e.code === 'KeyD') { eat(); if (!e.repeat) cycle(1) }
         else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { eat(); if (!e.repeat) cycle(-1) }
         else if (/^(Arrow|Key[WSA-Z]|Space)/.test(e.code)) eat()
@@ -924,7 +924,7 @@ export const ObservatoryOverlay: React.FC<{ locale: 'en' | 'zh'; reducedMotion: 
           <div style={{ marginTop: 6, display: 'flex', gap: 8, justifyContent: 'center', pointerEvents: 'auto' }}>
             <button className="nn-chip" onClick={() => window.dispatchEvent(new CustomEvent('pw:l2-scope-cycle', { detail: -1 }))}>◀</button>
             <button className="nn-chip" onClick={() => window.dispatchEvent(new CustomEvent('pw:l2-scope-cycle', { detail: 1 }))}>{zh ? '下一个 · E' : 'NEXT · E'}</button>
-            <button className="nn-chip" onClick={() => window.dispatchEvent(new CustomEvent('pw:l2-scope-leave'))}>{zh ? '离开 · Esc' : 'LEAVE · Esc'}</button>
+            <button className="nn-chip" onClick={() => window.dispatchEvent(new CustomEvent('pw:l2-scope-leave'))}>{zh ? '离开 · Q' : 'LEAVE · Q'}</button>
           </div>
         </div>
         <style>{'@keyframes pw-scope-drift{from{transform:scale(1.04) rotate(0deg)}to{transform:scale(1.1) rotate(2.5deg)}}'}</style>

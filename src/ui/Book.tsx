@@ -5,6 +5,7 @@ import type { ExternalLink, MediaAsset, Project } from '@/types/portfolio'
 import { play, useS, useX } from './hooks'
 import { setPendingTeleport } from './pending'
 import { requestWorldTeleport } from '@/state'
+import { escReleasedLock } from '@/state/pointerLock'
 
 type Kind = 'toc' | 'ov1' | 'ov2' | 'p1' | 'p2' | 'p3' | 'excav'
 interface PageDef {
@@ -63,6 +64,7 @@ export function Book() {
     const onKey = (e: KeyboardEvent) => {
       const st = ref.current
       if (e.key === 'Escape') {
+        if (escReleasedLock()) return // that Esc only gave the mouse back
         e.stopPropagation()
         st.close()
       } else if (e.key === 'ArrowRight' || e.key === 'PageDown') st.go(st.page + 1)

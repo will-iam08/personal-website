@@ -14,6 +14,8 @@ import { TitleScreen as Title } from './Title'
 import { takePendingTeleport } from './pending'
 import { useX } from './hooks'
 
+const SKIP_HOLD_MS = 600
+
 /** Entire 2D layer: neon title, transitions (skip/boot), HUD, data-shard book, modals, loading, easter egg. */
 export const UIRoot: React.FC = () => {
   const x = useX()
@@ -62,31 +64,48 @@ export const UIRoot: React.FC = () => {
     return cleanup
   }, [])
 
-  // Esc / Space skip a transition; Esc while playing (nothing open, no station focused) flies back to the title.
-  // Esc on a focused station belongs to the world (it un-focuses); never leave in the same keypress.
-  const focusClearedAt = useRef(0)
-  useEffect(
-    () =>
-      useAppStore.subscribe((st, prev) => {
-        if (prev.focusedStation && !st.focusedStation) focusClearedAt.current = performance.now()
-      }),
-    [],
-  )
+  // Skip a transition: HOLD Space for 0.6 s (a ring fills on the SKIP button), or click SKIP. A tap does nothing, so a
+  // stray key press (or the Esc that releases the mouse) can never cut a flight short. Esc is never bound here.
+  const [skipHold, setSkipHold] = useState(false)
+  const holdTimer = useRef<number | null>(null)
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+    const cancel = () => {
+      if (holdTimer.current !== null) window.clearTimeout(holdTimer.current)
+      holdTimer.current = null
+      setSkipHold(false)
+    }
+    const canSkip = () => {
+      const st = useAppStore.getState()
+      return st.screen === 'entering' || st.screen === 'leaving' || (st.screen === 'boarding' && st.boardingChoice !== null)
+    }
+    const onDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return
       const el = e.target as HTMLElement | null
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
-      const st = useAppStore.getState()
-      if ((e.key === 'Escape' || e.key === ' ') && (st.screen === 'entering' || st.screen === 'leaving' || (st.screen === 'boarding' && st.boardingChoice !== null))) {
-        e.preventDefault()
-        st.skipTransition()
-      } else if (e.key === 'Escape' && st.screen === 'play' && !st.bookOpen && st.modal === null) {
-        if (st.focusedStation || performance.now() - focusClearedAt.current < 200) return
-        st.setScreen('leaving')
-      }
+      if (!canSkip()) return
+      e.preventDefault() // no page scroll, no click on a focused button
+      if (e.repeat || holdTimer.current !== null) return
+      setSkipHold(true)
+      holdTimer.current = window.setTimeout(() => {
+        holdTimer.current = null
+        setSkipHold(false)
+        if (canSkip()) useAppStore.getState().skipTransition()
+      }, SKIP_HOLD_MS)
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    const onUp = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return
+      if (canSkip()) e.preventDefault()
+      cancel()
+    }
+    window.addEventListener('keydown', onDown)
+    window.addEventListener('keyup', onUp)
+    window.addEventListener('blur', cancel)
+    return () => {
+      cancel()
+      window.removeEventListener('keydown', onDown)
+      window.removeEventListener('keyup', onUp)
+      window.removeEventListener('blur', cancel)
+    }
   }, [])
 
   // title visibility + "came from" memory
@@ -137,8 +156,9 @@ export const UIRoot: React.FC = () => {
       {screen === 'title' && !ready && <div className="nn-loading" aria-hidden />}
       {showTitle && <Title phase={titlePhase} />}
       {inTransition && (
-        <button className="nn-skip" onClick={skipTransition}>
-          {x('skip')}<small>esc</small>
+        <button className="nn-skip" onClick={skipTransition} data-testid="skip-btn" data-hold={skipHold ? 1 : 0} style={{ ['--hold-ms' as string]: `${SKIP_HOLD_MS}ms` }}>
+          <svg className="nn-skip__ring" viewBox="0 0 20 20" aria-hidden><circle cx="10" cy="10" r="8" pathLength="1" /></svg>
+          {x('skip')}<small>{x('skipHold')}</small>
         </button>
       )}
       {bootActive && screen === 'play' && !bootDone && <Boot onDone={() => { setBootDone(true); setBootActive(false) }} />}

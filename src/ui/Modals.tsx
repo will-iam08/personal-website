@@ -3,12 +3,14 @@ import { api } from '@/api/client'
 import { content } from '@/content'
 import { t, useAppStore } from '@/state'
 import { play, useS, useX } from './hooks'
+import { escReleasedLock } from '@/state/pointerLock'
 
 function Win({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
   const closeModal = useAppStore((st) => st.closeModal)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (escReleasedLock()) return // that Esc only gave the mouse back
         e.stopPropagation()
         closeModal()
       }
@@ -239,6 +241,7 @@ export function MovieModal() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (escReleasedLock()) return // that Esc only gave the mouse back
         e.stopPropagation()
         closeModal()
       }

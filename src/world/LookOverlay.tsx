@@ -1,17 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { LOOK_UI_EVENT, type LookUiState } from './interact'
+import { LOOK_UI_EVENT, REQUEST_LOOK_EVENT, type LookUiState } from './interact'
 
 const TXT = {
   en: {
-    first: 'Click to look around · Esc releases the mouse',
-    again: 'Click to look around',
-    release: 'Esc to release the mouse',
+    first: 'Click to look around',
+    firstSub: 'Move the mouse to turn · WASD to walk · Esc frees the cursor',
+    again: 'Click to resume',
+    againSub: 'Mouse look is paused · WASD still walks',
+    release: 'Esc frees the cursor',
     board: 'Board shuttle',
     boardSub: 'back to the station',
   },
   zh: {
-    first: '点击画面即可环顾四周 · 按 Esc 释放鼠标',
-    again: '点击画面环顾四周',
+    first: '点击画面，用鼠标环顾四周',
+    firstSub: '移动鼠标转向 · WASD 行走 · Esc 释放鼠标',
+    again: '点击画面继续',
+    againSub: '鼠标视角已暂停 · WASD 仍可行走',
     release: '按 Esc 释放鼠标',
     board: '登船返回',
     boardSub: '飞回车站',
@@ -19,7 +23,9 @@ const TXT = {
 } as const
 
 /**
- * Mouse-look hint, centre reticle (pointer lock) and the "Board shuttle / 登船返回" hover prompt.
+ * Mouse look is the default on desktop: a clear "Click to look around" card at the start, "Click to resume" after Esc
+ * (or a panel) gave the cursor back, a short "Esc frees the cursor" note when the lock engages, the centre reticle under
+ * pointer lock and the "Board shuttle / 登船返回" hover prompt. Clicking the card itself also takes the mouse.
  * Driven by PlayerController's `pw:look-ui` event (sent only on change); the prompt follows the cursor with a direct
  * style write, so moving the mouse never re-renders React.
  */
@@ -60,6 +66,8 @@ export const LookOverlay: React.FC<{ locale: 'en' | 'zh' }> = ({ locale }) => {
 
   const t = TXT[locale]
   const follow = ui.hover && !locked
+  // the card stays out of the way while the shuttle is under the cursor (that click boards instead)
+  const card = ui.mode === 'free' && !ui.hover
   return (
     <div aria-hidden data-testid="look-overlay" data-mode={ui.mode} data-hover={ui.hover ?? ''} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 3 }}>
       {locked && (
@@ -78,9 +86,50 @@ export const LookOverlay: React.FC<{ locale: 'en' | 'zh' }> = ({ locale }) => {
           }}
         />
       )}
-      {(ui.mode === 'free' || (locked && showRelease)) && (
+      {card && (
         <div
           data-testid="look-hint"
+          data-kind={lockedOnce ? 'resume' : 'first'}
+          onClick={() => window.dispatchEvent(new Event(REQUEST_LOOK_EVENT))}
+          style={{
+            position: 'absolute',
+            left: '50%',
+            top: '50%',
+            transform: 'translate(-50%, -50%)',
+            padding: '14px 22px 12px',
+            background: 'rgba(6, 12, 22, 0.8)',
+            boxShadow: 'inset 0 0 0 2px rgba(56, 216, 255, 0.75), 0 0 24px #00e5ff33',
+            color: '#eafaff',
+            textAlign: 'center',
+            maxWidth: 'calc(100vw - 32px)',
+            cursor: 'pointer',
+            pointerEvents: 'auto',
+          }}
+        >
+          <div style={{ font: '600 18px Inter, "Noto Sans SC", sans-serif', letterSpacing: '0.02em' }}>
+            <span
+              style={{
+                display: 'inline-block',
+                width: 12,
+                height: 18,
+                marginRight: 10,
+                verticalAlign: -3,
+                borderRadius: 6,
+                boxShadow: 'inset 0 0 0 2px #38d8ff',
+                background: 'linear-gradient(#38d8ff 0 0) 5px 3px / 2px 5px no-repeat',
+              }}
+            />
+            {lockedOnce ? t.again : t.first}
+          </div>
+          <div style={{ marginTop: 6, font: '500 12px Inter, "Noto Sans SC", sans-serif', color: '#9fd6e6', whiteSpace: 'normal' }}>
+            {lockedOnce ? t.againSub : t.firstSub}
+          </div>
+        </div>
+      )}
+      {locked && showRelease && (
+        <div
+          data-testid="look-hint"
+          data-kind="release"
           style={{
             position: 'absolute',
             left: '50%',
@@ -96,10 +145,10 @@ export const LookOverlay: React.FC<{ locale: 'en' | 'zh' }> = ({ locale }) => {
             maxWidth: 'calc(100vw - 32px)',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
-            opacity: locked || !lockedOnce ? 0.95 : 0.6,
+            opacity: 0.95,
           }}
         >
-          {locked ? t.release : lockedOnce ? t.again : t.first}
+          {t.release}
         </div>
       )}
       {ui.hover === 'shuttle' && (
