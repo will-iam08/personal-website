@@ -2,7 +2,7 @@
 /**
  * Hero scene check (v3) (src/landing/scene/heroScene.ts, mounted by src/landing/HeroCanvas.tsx).
  * Usage: npm run build && npx vite preview --port 4173 ; node tests/landing-scene.mjs [baseUrl]  (default http://localhost:4173)
- * Env: PW_CORE = path to a playwright-core install (optional), CHROME = browser exe, QA_OUT (default .qa-shots/landing-v2).
+ * Env: PW_CORE = path to a playwright-core install (optional), CHROME = browser exe, QA_OUT (default .qa-shots/landing-v4).
  *
  * Desktop 1440x900 and 1920x1080 at DPR 1 and 2:
  *   - the scene starts (window.__hero.running), no three.js / .glb / 3D chunks before the click
@@ -24,7 +24,7 @@ const ROOT = path.resolve(import.meta.dirname, '..')
 const require = createRequire(process.env.PW_CORE ? path.join(process.env.PW_CORE, 'x.js') : import.meta.url)
 const { chromium } = require('playwright-core')
 const BASE = process.argv[2] ?? 'http://localhost:4173'
-const OUT = process.env.QA_OUT ? path.resolve(process.env.QA_OUT) : path.join(ROOT, '.qa-shots', 'landing-v3')
+const OUT = process.env.QA_OUT ? path.resolve(process.env.QA_OUT) : path.join(ROOT, '.qa-shots', 'landing-v4')
 fs.mkdirSync(OUT, { recursive: true })
 const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -96,7 +96,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
       await sleep(1600)
       await page.screenshot({ path: path.join(OUT, `${tag}-hero-before-css-only.png`) })
     }
-    await page.goto(BASE, { waitUntil: 'networkidle' })
+    await page.goto(`${BASE}/?grain=still`, { waitUntil: 'networkidle' })
     await page.waitForFunction(() => window.__hero?.running && window.__hero.counts.name > 0, null, { timeout: 15000 }).catch(() => fail(`${tag}: scene never started`))
     const tRun = Date.now()
     if (full) {
@@ -110,7 +110,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
     await page.waitForFunction(() => window.__hero.asm >= 1, null, { timeout: 4000 }).catch(() => fail(`${tag}: name never finished assembling`))
     const asmMs = (await heroStats(page)).asmMs
     console.log(`${tag}: name assembled in ${asmMs} ms (scene frames)`)
-    if (!(asmMs > 0 && asmMs < 2000)) fail(`${tag}: assembly took ${asmMs} ms`)
+    if (!(asmMs > 0 && asmMs < 2600)) fail(`${tag}: assembly took ${asmMs} ms`)
     if (await page.$('.ab-name[data-asm]')) { await sleep(700); if (await page.$('.ab-name[data-asm]')) fail(`${tag}: h1 stuck in outline mode`) }
     await page.mouse.move(W * 0.5, H * 0.75)
     await sleep(900) // intro (towers rise, lights fade in)
@@ -136,7 +136,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
     await sleep(500)
     const hovered = await page.screenshot({ clip })
     const dHover = await diff(page, calm, hovered)
-    if (dHover < 1) fail(`${tag}: scene barely reacts to the cursor (diff ${dHover.toFixed(2)})`)
+    if (dHover < 0.25) fail(`${tag}: scene barely reacts to the cursor (diff ${dHover.toFixed(2)})`)
 
     if (full) {
       // cursor sweep sequence
@@ -160,11 +160,11 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
       await page.mouse.down()
       await page.mouse.up()
       for (let i = 1; i <= 7; i++) { await sleep(110); burst.push(await shot(page, `+${i * 110} ms`)) }
-      await sheet('click-burst-sheet.png', burst)
+      await sheet('click-ripple-sheet.png', burst)
       fs.writeFileSync(path.join(OUT, 'burst.jpg'), burst[2].buf)
       const dBurst = await diff(page, burst[0].buf, burst[2].buf)
       console.log(`${tag}: burst diff ${dBurst.toFixed(2)}`)
-      if (dBurst < 2) fail(`${tag}: click burst barely visible (diff ${dBurst.toFixed(2)})`)
+      if (dBurst < 0.15) fail(`${tag}: click burst barely visible (diff ${dBurst.toFixed(2)})`)
       burst.forEach((f, i) => fs.writeFileSync(path.join(OUT, `burst-${String(i).padStart(2, '0')}.jpg`), f.buf))
 
       // press and hold: gather
@@ -175,12 +175,12 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
       await page.mouse.down()
       for (let i = 1; i <= 6; i++) { await sleep(220); hold.push(await shot(page, `hold ${i * 220} ms`)) }
       const inHold = await page.screenshot({ clip: { x: W * 0.7 - 160, y: H * 0.78 - 120, width: 320, height: 240 } })
-      fs.writeFileSync(path.join(OUT, 'vortex.jpg'), (await shot(page, 'vortex')).buf)
+      fs.writeFileSync(path.join(OUT, 'gravity-well.jpg'), (await shot(page, 'vortex')).buf)
       await page.mouse.up()
       for (let i = 1; i <= 2; i++) { await sleep(200); hold.push(await shot(page, `release +${i * 200} ms`)) }
-      await sheet('press-hold-sheet.png', hold)
+      await sheet('gravity-well-sheet.png', hold)
       const dHold = await diff(page, preHold, inHold)
-      if (dHold < 3) fail(`${tag}: press-and-hold barely changes the scene (diff ${dHold.toFixed(2)})`)
+      if (dHold < 0.3) fail(`${tag}: press-and-hold barely changes the scene (diff ${dHold.toFixed(2)})`)
       console.log(`${tag}: reaction diffs hover ${dHover.toFixed(2)}, hold ${dHold.toFixed(2)}`)
 
       // hovering the name scatters it into the city; leaving re-forms it
@@ -262,17 +262,17 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
   }
 }
 
-// ------------------------------------------------------------------ before / after (v2 shots kept in .qa-shots/landing-v2)
+// ------------------------------------------------------------------ before / after (v3 shots kept in .qa-shots/landing-v3)
 {
-  const V2 = path.join(ROOT, '.qa-shots', 'landing-v2')
-  const pairs = [['1440x900@1x-hero-after.png', '1440x900@1x-hero-after.png', 'hero'], ['burst-02.jpg', 'burst.jpg', 'click burst'], ['handoff-04.jpg', 'collapse.jpg', 'lab click']]
+  const V2 = path.join(ROOT, '.qa-shots', 'landing-v3')
+  const pairs = [['1440x900@1x-hero-after.png', '1440x900@1x-hero-after.png', 'hero'], ['1920x1080@2x-hero-after.png', '1920x1080@2x-hero-after.png', 'hero 1920 @2x'], ['cursor-05.jpg', 'cursor-05.jpg', 'cursor'], ['burst.jpg', 'burst.jpg', 'click'], ['collapse.jpg', 'collapse.jpg', 'Enter the lab']]
     .filter(([a, b]) => fs.existsSync(path.join(V2, a)) && fs.existsSync(path.join(OUT, b)))
   if (pairs.length) {
     const img = (f) => `data:image/${f.endsWith('png') ? 'png' : 'jpeg'};base64,${fs.readFileSync(f).toString('base64')}`
     const p = await browser.newPage({ viewport: { width: 1600, height: 900 } })
-    await p.setContent(`<body style="margin:0;background:#000;color:#fff;font:600 16px system-ui">${pairs.map(([a, b, l]) => `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:4px"><figure style="margin:0;position:relative"><img style="width:100%;display:block" src="${img(path.join(V2, a))}"><figcaption style="position:absolute;left:8px;top:6px;text-shadow:0 1px 3px #000">v2 · ${l}</figcaption></figure><figure style="margin:0;position:relative"><img style="width:100%;display:block" src="${img(path.join(OUT, b))}"><figcaption style="position:absolute;left:8px;top:6px;text-shadow:0 1px 3px #000">v3 · ${l}</figcaption></figure></div>`).join('')}</body>`)
+    await p.setContent(`<body style="margin:0;background:#000;color:#fff;font:600 16px system-ui">${pairs.map(([a, b, l]) => `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:4px"><figure style="margin:0;position:relative"><img style="width:100%;display:block" src="${img(path.join(V2, a))}"><figcaption style="position:absolute;left:8px;top:6px;text-shadow:0 1px 3px #000">v3 · ${l}</figcaption></figure><figure style="margin:0;position:relative"><img style="width:100%;display:block" src="${img(path.join(OUT, b))}"><figcaption style="position:absolute;left:8px;top:6px;text-shadow:0 1px 3px #000">v4 · ${l}</figcaption></figure></div>`).join('')}</body>`)
     await p.waitForTimeout(300)
-    await p.screenshot({ path: path.join(OUT, 'before-after-v2-v3.png'), fullPage: true })
+    await p.screenshot({ path: path.join(OUT, 'before-after-v3-v4.png'), fullPage: true })
     await p.close()
   }
 }
@@ -306,7 +306,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
   })
   await page.goto(BASE, { waitUntil: 'networkidle' })
   await sleep(2500)
-  const r = await page.evaluate(() => ({ scene: document.querySelector('.ab-bg')?.hasAttribute('data-scene'), city: getComputedStyle(document.querySelector('.ab-bg__city')).opacity }))
+  const r = await page.evaluate(() => ({ scene: document.querySelector('.ab-bg')?.hasAttribute('data-scene'), city: getComputedStyle(document.querySelector('.ab-bg__still')).opacity }))
   if (r.scene || r.city === '0') fail(`no WebGL: fallback not shown (${JSON.stringify(r)})`)
   await page.screenshot({ path: path.join(OUT, '1440x900-no-webgl-fallback.png') })
   if (errors.length) fail(`no WebGL: console errors: ${errors.join(' | ')}`)

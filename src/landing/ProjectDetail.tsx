@@ -45,6 +45,8 @@ function span(period: string): [string, string | null] {
 export default function ProjectDetail({ p, l, onClose }: { p: Project; l: Locale; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null)
   const closeBtn = useRef<HTMLButtonElement>(null)
+  /** an outside click closes only when it both starts and ends on the backdrop (a text drag out of the box does not) */
+  const downOut = useRef(false)
 
   useEffect(() => {
     closeBtn.current?.focus()
@@ -85,7 +87,8 @@ export default function ProjectDetail({ p, l, onClose }: { p: Project; l: Locale
   if (endL) tl.push({ when: endL, what: ongoing ? T.tlNow[l] : T.tlEnd[l] })
 
   return (
-    <div className="ab-dlg" onPointerDown={(e) => e.target === e.currentTarget && onClose()} data-testid="project-dialog">
+    <div className="ab-dlg" onPointerDown={(e) => (downOut.current = e.target === e.currentTarget)}
+      onClick={(e) => downOut.current && e.target === e.currentTarget && onClose()} data-testid="project-dialog">
       <div className="ab-dlg__box" ref={box} role="dialog" aria-modal="true" aria-labelledby="ab-dlg-t">
         <header className="ab-dlg__head">
           <p className="ab-dlg__k">

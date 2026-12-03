@@ -21,7 +21,7 @@
   --on-acc: #15100a;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-io: cubic-bezier(0.65, 0, 0.35, 1);
-  --font: "InterL", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue",
+  --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue",
     Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Roboto Mono", monospace;
   --gut: max(16px, env(safe-area-inset-left, 0px));
@@ -31,6 +31,10 @@
 html[data-lt="b"] .ab, html[data-lt="b"] .lx { --bg: #0a0e12; --acc: #8cc6d4; --acc-rgb: 140, 198, 212; --on-acc: #061014; }
 html[data-lt="c"] .ab, html[data-lt="c"] .lx { --bg: #0c0d10; --bg2: #121317; --surface: rgba(20, 21, 25, 0.7); --surface-solid: #141519;
   --line: rgba(190, 194, 200, 0.12); --line2: rgba(190, 194, 200, 0.22); --acc: #a9b7c6; --acc-rgb: 169, 183, 198; --on-acc: #0c0e11; --mute: #8e949b; }
+/* Inter on mouse / trackpad devices only: phones keep the system face (SF Pro, Roboto) and skip the 26 KB download */
+@media (hover: hover) and (pointer: fine) {
+  .ab, .lx { --font: "InterL", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; }
+}
 html:has(.ab) { scroll-behavior: smooth; scroll-padding-top: 72px; background: #0b0e12; }
 html[data-lt="c"]:has(.ab) { background: #0c0d10; }
 @media (prefers-reduced-motion: reduce) { html:has(.ab) { scroll-behavior: auto; } }
@@ -395,7 +399,7 @@ html[data-lt="c"]:has(.ab) { background: #0c0d10; }
 .ab-m3 { position: absolute; inset: 8% 6% 12%; perspective: 900px; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
 .ab-m3:active { cursor: grabbing; }
 .ab-m3__rig { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform 1.2s var(--ease); }
-.ab-m3__plane { position: absolute; inset: 0; transform-style: preserve-3d; transform: translateZ(calc(var(--z) * 8px)); transition: transform 1.4s var(--ease); }
+.ab-m3__plane { position: absolute; inset: 0; pointer-events: none; transform-style: preserve-3d; transform: translateZ(calc(var(--z) * 8px)); transition: transform 1.4s var(--ease); }
 .ab-m3[data-ex] .ab-m3__plane { transform: translateZ(calc(var(--z) * 46px)); }
 .ab-m3__plane svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .ab-m3 path, .ab-ol path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
@@ -410,7 +414,7 @@ html[data-lt="c"]:has(.ab) { background: #0c0d10; }
   border: 1px solid var(--line2); background: rgba(11, 14, 18, 0.6); color: var(--ink2); font-size: 11.5px; cursor: pointer; transition: border-color 0.3s, color 0.3s; }
 .ab-m3__ex[aria-pressed="true"] { border-color: rgba(var(--acc-rgb), 0.6); color: var(--ink); }
 /* hotspots */
-.ab .ab-hs { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; padding: 0; border: 0; background: none; cursor: pointer; opacity: 0; transition: opacity 0.6s var(--ease) 2s; }
+.ab .ab-hs { position: absolute; pointer-events: auto; width: 28px; height: 28px; margin: -14px 0 0 -14px; padding: 0; border: 0; background: none; cursor: pointer; opacity: 0; transition: opacity 0.6s var(--ease) 2s; }
 .ab-m3[data-drawn] .ab-hs { opacity: 1; }
 .ab-hs__dot { position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; border: 1px solid var(--acc); background: var(--bg2);
   box-shadow: 0 0 0 0 rgba(var(--acc-rgb), 0.35); transition: box-shadow 0.5s var(--ease), background 0.4s; }
