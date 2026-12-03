@@ -785,6 +785,8 @@ export const StationOpening: React.FC<Props> = ({
           ship: m.sh.position.toArray(), shipVisible: m.sh.visible, fov: (camera as THREE.PerspectiveCamera).fov,
         }
       },
+      /** the R3F scene (tests/d03-trial.mjs walks it for texture memory and per-object triangles) */
+      scene: () => scene,
       /** freeze a cinematic at time t (seconds): window.__opening.cine('flight_in', 22) */
       cine: (name: CineName, t: number) => {
         m.rs.visible = false

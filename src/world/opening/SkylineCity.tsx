@@ -5,6 +5,8 @@ import type { PortfolioContent } from '@/types/portfolio'
 import type { ProjectShowcaseController } from '../textures'
 import { box, geoMesh, hex, NEON, newGeo, pixTex, sc, seeded, WIN } from './geo'
 import { LAB, laneAltitudeOver, laneInfo, SKY_LANES, ST } from './skyline'
+import { D03, d03Enabled, exposeD03Debug, isD03Cell } from './district03'
+import { District03Building } from './District03Building'
 
 interface Props {
   content: PortfolioContent
@@ -22,6 +24,7 @@ const FONT_ZH = '12px "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-ser
  * and sky-traffic lanes keep to altitudes/axes that never intersect the lane band.
  */
 export const SkylineCity: React.FC<Props> = ({ content, projectShowcase, reducedMotion }) => {
+  const d03 = useMemo(d03Enabled, [])
   const res = useMemo(() => {
     const { rnd, pick } = seeded(5)
     const nr = seeded(97).rnd
@@ -75,12 +78,21 @@ export const SkylineCity: React.FC<Props> = ({ content, projectShowcase, reduced
     disposables.push(winTex, bMat, nMat)
 
     // ---- city ----
-    const B = newGeo()
-    const N = newGeo()
+    const cityB = newGeo()
+    const cityN = newGeo()
+    // District 03 trial: the replaced block is still generated (every rnd()/nr() draw happens in the same order, so all
+    // neighbours stay identical), but into throwaway buffers, which drops its body, shoulder, antenna and neon.
+    const sinkB = newGeo()
+    const sinkN = newGeo()
+    const d03Cell = { x: NaN, z: NaN, b: [0, 0], n: [0, 0] }
     for (let gx = -300; gx <= 360; gx += 28)
       for (let gz = 120; gz >= -560; gz -= 28) {
         const x = gx + (rnd() - 0.5) * 8
         const z = gz + (rnd() - 0.5) * 8
+        const cell = isD03Cell(gx, gz)
+        const B = cell && d03 ? sinkB : cityB
+        const N = cell && d03 ? sinkN : cityN
+        if (cell) Object.assign(d03Cell, { x, z, b: [B.p.length, B.p.length], n: [N.p.length, N.p.length] })
         if (Math.hypot(x - ST.x, z - ST.z) < 40 && z > -36) continue
         if (Math.hypot(x - LAB.x, z - LAB.z) < 38) continue
         const w = 10 + rnd() * 12
@@ -113,8 +125,13 @@ export const SkylineCity: React.FC<Props> = ({ content, projectShowcase, reduced
             const bc = sc(hex(pick(NEON)), 0.5)
             if (nr() < 0.12) box(N, x, y, z + d / 2 + 0.02, w * 0.96, 0.22, 0.1, bc)
           }
+        if (cell) {
+          d03Cell.b[1] = B.p.length
+          d03Cell.n[1] = N.p.length
+        }
       }
-    const cityMeshes = [geoMesh(B, bMat), geoMesh(N, nMat)]
+    if (import.meta.env.DEV) exposeD03Debug(d03, d03Cell, cityB, cityN)
+    const cityMeshes = [geoMesh(cityB, bMat), geoMesh(cityN, nMat)]
     cityMeshes.forEach((m) => disposables.push(m.geometry))
 
     // ---- ground + tron streets ----
@@ -252,7 +269,7 @@ export const SkylineCity: React.FC<Props> = ({ content, projectShowcase, reduced
     disposables.push(cars.geometry, cars.material as THREE.Material)
 
     return { cityMeshes, gnd, streets, signs, signCanvases, drawSign, boards, frameGeo, frameMat, planeGeo, hireT, drawHire, ships, shipMeshes, cars, cd, disposables }
-  }, [content.profile.email])
+  }, [content.profile.email, d03])
 
   // redraw canvas fonts once web fonts have loaded
   useEffect(() => {
@@ -364,6 +381,7 @@ export const SkylineCity: React.FC<Props> = ({ content, projectShowcase, reduced
         <primitive key={i} object={m} />
       ))}
       <primitive object={res.cars} />
+      {d03 && <District03Building position={D03.base} />}
     </group>
   )
 }
