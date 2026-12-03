@@ -14,8 +14,8 @@ import { prefersReducedMotion } from './detect'
  */
 
 /** the iris starts as the hero city finishes spiralling into the button (~0.8 s), so the collapse is seen first */
-const IRIS_DELAY_MS = 640
-const IRIS_MS = 620 + IRIS_DELAY_MS
+const IRIS_DELAY_MS = 980
+const IRIS_MS = 720 + IRIS_DELAY_MS
 const ARRIVE_MS = 950
 /** after the world is ready, wait at most this long for the prewarm (no WebGL / no new objects → no prewarm run) */
 const PREWARM_GRACE_MS = 9000
@@ -146,11 +146,8 @@ export function LabLoader({
   return (
     <div ref={rootRef} className="lx" data-phase={phase} data-reduce={reduce ? '' : undefined} style={style} role="dialog" aria-modal="true" aria-labelledby="lx-title" data-testid="lab-loader">
       <div className="lx__tunnel" aria-hidden>
-        {Array.from({ length: 6 }, (_, i) => (
+        {Array.from({ length: 4 }, (_, i) => (
           <span key={i} className="lx__ring" style={{ ['--i' as string]: i } as CSSProperties} />
-        ))}
-        {Array.from({ length: 18 }, (_, i) => (
-          <span key={i} className="lx__streak" style={{ ['--a' as string]: `${i * 20 + (i % 3) * 7}deg`, ['--i' as string]: i % 6 } as CSSProperties} />
         ))}
       </div>
       <div className="lx__panel">

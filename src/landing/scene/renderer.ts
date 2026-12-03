@@ -1,108 +1,191 @@
 /**
- * The hero scene's renderer (v3): shaders, the procedural city, input smoothing and the frame loop. It runs in a Web Worker
- * on an OffscreenCanvas when the browser can (./heroWorker.ts), so creating the WebGL context, linking the program and
- * drawing never block the page's main thread; otherwise ./heroScene.ts runs it inline. Driven only by messages (RenderMsg),
- * all positions in CSS pixels. See ./heroScene.ts for what the scene does.
+ * The hero scene's renderer (v4): two small programs in raw WebGL 1, run in a Web Worker on an OffscreenCanvas when the
+ * browser can (./heroWorker.ts), otherwise inline (./heroScene.ts). Driven only by messages (RenderMsg), positions in CSS px.
  *
- * Everything moves in one vertex shader from per-particle constants plus a few uniforms, so the CPU cost per frame is a few
- * dozen uniform writes whatever the particle count. Layers, back to front: stars, five depth layers of towers each followed by
- * its own window lights (so far lights never show through near towers), rain, motes (near ones are big bokeh), the name
- * particles, the cursor wake, the shockwave rings and a few large glow sprites (cursor, vortex core, burst flash, portal).
+ * v4 is about restraint: the background is one full-screen pass that paints a soft, out-of-focus view into the lab, and a
+ * sparse point pass adds depth.
+ *   atrium (default)  the lab atrium seen through a long lens: defocused ceiling light panels, the oculus and its light
+ *                     shaft, the pool where it lands, and the lab's strip lights blurred to soft lines in the theme accent
+ *   grid   (?bg=grid) a fine blueprint grid that lenses gently toward the cursor, with slow oscilloscope traces
+ * Over both: a few hundred dust motes with real depth of field (near and far ones become soft bokeh discs, brightest inside
+ * the light shaft), a few distant instrument glows, and the name particles, which pull into focus as they assemble.
+ * Film grain, vignette and a slow intro are in the background pass, so the canvas is opaque and owns the look.
+ *
+ * Interactions are quiet: the cursor bends nearby motes with a soft light falloff; a click sends a faint ripple; holding
+ * the button is a gentle gravity well; hovering the lab card lights its edge; clicking it pulls the field out of focus and
+ * gathers the light into the button (~1.1 s) before the transit opens from there.
  */
+import type { BgId, ScenePalette } from '../theme'
 
-const VS = `
+const HEAD = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
-attribute vec3 aPos;   // home x, y (scene units: y in [-1, 1], x in [-aspect, aspect]), depth z (0 far .. 1 near, motes to 1.4)
-attribute vec4 aData;  // kind, seed, warm (0 teal .. 1 amber, 2 white), size (px)
-attribute float aEnd;  // rain: 0 head, 1 tail; tower: 0 bottom, 1 top
-attribute vec2 aTgt;   // name: glyph target; wake: lateral, drift; ring: slot, angle; fx: id
-uniform float uTime, uAspect, uScroll, uPortal, uPress, uHover, uPx, uIntro, uAsm, uScatter, uHint, uSwirl, uMaxPt;
-uniform vec2 uMouse, uVel, uTilt, uPortalPos, uCard, uNameOff, uNameC;
-uniform vec4 uBurst[3];   // x, y, start time, strength
-uniform vec3 uTrail[24];  // cursor path, newest first: x, y, time
+#else
+precision mediump float;
+#endif
+`
+
+const BG_VS = `
+attribute vec2 aXY;
+void main() { gl_Position = vec4(aXY, 0.0, 1.0); }
+`
+
+const BG_FS = `${HEAD}
+uniform vec2 uRes;
+uniform float uTime, uAspect, uScroll, uIntro, uPortal, uHint, uHover, uMode, uGrainT, uLinePx;
+uniform vec2 uMouse, uPortalPos, uCard, uTilt;
+uniform vec4 uBurst[3];
 uniform vec4 uCalm;
-varying vec4 vCol;
-varying float vSharp;
+uniform vec3 uBg, uLight, uAcc;
 
-const vec3 TEAL = vec3(0.40, 0.85, 0.92);
-const vec3 AMBER = vec3(1.0, 0.70, 0.33);
-const vec3 HOT = vec3(0.93, 0.99, 1.0);
-
-vec2 rot(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }
-
-// camera: mouse parallax (near layers move much more than far ones), slow drift and breathing zoom
-vec2 cam(vec2 p, float z) {
-  vec2 drift = vec2(sin(uTime * 0.043) * 0.07, sin(uTime * 0.029 + 1.3) * 0.03);
-  float zoom = 1.0 + z * 0.04 * (0.5 + 0.5 * sin(uTime * 0.05));
-  return p * zoom + uTilt * vec2(0.02 + 0.16 * z, 0.012 + 0.08 * z) + drift * (0.2 + z);
+float hash(vec2 p) { p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
+float box(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+float soft(float d, float w) { d = max(d, 0.0); return exp(-d * d / (w * w)); }
 
-vec3 tint(float w) { return w > 1.5 ? HOT : mix(TEAL, AMBER, w); }
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec2 p = vec2((uv.x * 2.0 - 1.0) * uAspect, uv.y * 2.0 - 1.0);
+  // the room sits a little behind the page: slow parallax with the cursor, and it rises as the page scrolls
+  vec2 q = p - uTilt * vec2(0.035, 0.02) + vec2(sin(uTime * 0.021) * 0.012, uScroll * 0.3);
+  vec3 col = uBg;
 
-// cursor wake, press vortex, shockwaves, lab-card swirl and the portal collapse acting on a point; glow collects the energy
-vec2 field(vec2 p, float z, float s, float k, inout float glow) {
-  vec2 d = p - uMouse;
-  float r = length(d) + 1e-4;
-  vec2 dir = d / r;
-  float R = mix(0.15, 0.24, min(z, 1.0));
-  float f = exp(-(r * r) / (R * R)) * uHover * (1.0 - uPress);
-  vec2 off = dir * f * (k == 2.0 ? 0.05 : 0.1 + 0.05 * z) + uVel * f * 0.05;
-  glow += f * 1.6;
-  // the path the cursor just took lights up and parts sideways
-  for (int i = 0; i < 8; i++) {
-    vec3 tr = uTrail[i * 3 + 2];
-    float tf = exp(-(uTime - tr.z) * 2.2);
-    vec2 td = p - tr.xy;
-    float w = exp(-dot(td, td) / 0.005) * tf;
-    glow += w * 1.4;
-    off += td * w * 0.5;
+  if (uMode < 0.5) {
+    // ---- atrium ----
+    // ceiling bounce: the upper middle is a touch lighter
+    col += uLight * 0.022 * smoothstep(-0.3, 1.2, q.y) * exp(-q.x * q.x * 0.5);
+    // ceiling light panels, far out of focus: two banks of bars either side of the oculus
+    float panels = 0.0;
+    for (int i = 0; i < 6; i++) {
+      float fi = float(i);
+      float y = 0.6 + fi * 0.065;
+      float hw = 0.13 + fi * 0.018;
+      float cx = 0.36 + fi * 0.035;
+      float w = 0.016 + 0.004 * fi;
+      panels += soft(box(q - vec2(-cx, y), vec2(hw, 0.003)), w) + soft(box(q - vec2(cx, y), vec2(hw, 0.003)), w);
+    }
+    col += uLight * panels * 0.055;
+    // the oculus: a faint ring
+    float rg = abs(length((q - vec2(0.0, 0.84)) * vec2(1.0, 2.2)) - 0.12);
+    col += uLight * exp(-rg * rg / 0.0006) * 0.1;
+    // the light shaft, oculus to plinth, breathing slowly with drifting density
+    float t = clamp((0.84 - q.y) / 1.44, 0.0, 1.0);
+    float hw = mix(0.03, 0.2, t);
+    float ax = q.x / hw;
+    float shaft = exp(-ax * ax * 1.5) * smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.82, 1.02, t));
+    float dens = 0.75 + 0.25 * vnoise(vec2(q.x * 7.0, q.y * 2.5 - uTime * 0.06)) ;
+    float breathe = 0.9 + 0.1 * sin(uTime * 0.25);
+    col += uLight * shaft * 0.2 * dens * breathe * (1.0 - 0.5 * t);
+    // where it lands: a soft pool on the honed floor
+    vec2 fp = (q - vec2(0.0, -0.62)) * vec2(1.0, 4.2);
+    col += uLight * exp(-dot(fp, fp) * 2.6) * 0.075;
+    // the plinth the light lands on: a thin, softly lit rim
+    float pr = abs(length((q - vec2(0.0, -0.6)) * vec2(1.0, 5.5)) - 0.2);
+    col += uLight * exp(-pr * pr / 0.00012) * 0.09 * (0.6 + 0.4 * smoothstep(-0.66, -0.56, q.y));
+    // the lab's strip lights (mezzanine edges and pillar strips), defocused into soft lines of the accent
+    float s1 = seg(q, vec2(-uAspect - 0.4, 0.36), vec2(-0.52, 0.0));
+    float s2 = seg(q, vec2(uAspect + 0.4, 0.36), vec2(0.52, 0.0));
+    float s3 = seg(q, vec2(-uAspect - 0.4, -0.2), vec2(-0.6, -0.3));
+    float s4 = seg(q, vec2(uAspect + 0.4, -0.2), vec2(0.6, -0.3));
+    float strips = soft(s1, 0.012) + soft(s2, 0.012) + 0.55 * (soft(s3, 0.016) + soft(s4, 0.016));
+    float halo = soft(s1, 0.07) + soft(s2, 0.07) + 0.5 * (soft(s3, 0.08) + soft(s4, 0.08));
+    for (int i = 0; i < 3; i++) {
+      float x = 0.78 + float(i) * 0.34;
+      strips += 0.7 * (soft(seg(q, vec2(-x, -0.52), vec2(-x, -0.36)), 0.01) + soft(seg(q, vec2(x, -0.52), vec2(x, -0.36)), 0.01));
+    }
+    col += uAcc * (strips * 0.1 + halo * 0.02);
+  } else {
+    // ---- blueprint grid ----
+    vec2 g = q;
+    vec2 dm = p - uMouse;
+    g -= dm * 0.1 * exp(-dot(dm, dm) / 0.08) * uHover;
+    float lw = uLinePx;
+    float sp = 0.09;
+    vec2 gc = abs(fract(g / sp + 0.5) - 0.5) * sp;
+    float minor = max(1.0 - smoothstep(0.0, lw * 1.4, gc.x), 1.0 - smoothstep(0.0, lw * 1.4, gc.y));
+    vec2 gm = abs(fract(g / (sp * 4.0) + 0.5) - 0.5) * sp * 4.0;
+    float major = max(1.0 - smoothstep(0.0, lw * 1.6, gm.x), 1.0 - smoothstep(0.0, lw * 1.6, gm.y));
+    float fade = exp(-dot(q * vec2(0.5, 0.9), q * vec2(0.5, 0.9)) * 0.9);
+    col += uLight * (minor * 0.022 + major * 0.04) * fade;
+    // slow oscilloscope traces in the lower third
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i);
+      float y0 = -0.42 - fi * 0.13;
+      float ph = g.x * (5.0 + fi * 2.0) - uTime * (0.35 + 0.12 * fi) + fi * 2.1;
+      float y = y0 + 0.028 * sin(ph) * (0.6 + 0.4 * sin(g.x * 1.3 + fi)) + 0.012 * smoothstep(0.92, 1.0, sin(ph * 0.5 + 1.0));
+      float d = abs(g.y - y);
+      float env = smoothstep(-uAspect, -uAspect + 0.6, g.x) * (1.0 - smoothstep(uAspect - 0.6, uAspect, g.x));
+      col += (fi < 0.5 ? uAcc : uLight * 0.7) * env * (exp(-d * d / (lw * lw * 2.5)) * 0.32 + exp(-d * d / 0.0008) * 0.035);
+    }
+    vec2 tp = (q - vec2(0.2, 1.0)) * vec2(0.8, 1.4);
+    col += uLight * exp(-dot(tp, tp) * 1.4) * 0.05;
   }
-  // shockwaves: everything inside the front is shoved out toward it, the front itself burns bright
+
+  // the cursor: a soft light falloff, no glow sprite
+  vec2 dc = p - uMouse;
+  col += uLight * 0.03 * exp(-dot(dc, dc) / 0.07) * uHover;
+  // clicks: a faint ripple
   for (int i = 0; i < 3; i++) {
     vec4 b = uBurst[i];
     float age = uTime - b.z;
-    if (age > 0.0 && age < 2.2) {
-      vec2 bd = p - b.xy;
-      float br = length(bd) + 1e-4;
-      float ring = 1.6 * (1.0 - exp(-age * 2.3));
-      float decay = exp(-age * 1.6) * b.w;
-      float inside = 1.0 - smoothstep(ring - 0.03, ring + 0.05, br);
-      float nr = mix(br, ring + 0.03 * (s - 0.5), inside * 0.8 * decay);
-      off += (bd / br) * (nr - br) * (k == 2.0 ? 0.3 : 1.0);
-      float fr = (br - ring) / 0.07;
-      glow += exp(-fr * fr) * decay * 4.0 + inside * decay * 0.6;
+    if (age > 0.0 && age < 2.6) {
+      float d = length(p - b.xy) - age * 0.5;
+      col += uLight * 0.028 * b.w * exp(-d * d / 0.0012) * exp(-age * 1.3) * smoothstep(0.0, 0.08, age);
     }
   }
-  vec2 q = p + off;
-  // press and hold: a vortex that drags light into a spinning disc at the cursor
-  float g = uPress * uHover * exp(-(r * r) / 0.32);
-  if (k != 2.0 && g > 0.001) {
-    float nr = mix(r, 0.02 + r * 0.1 + s * 0.05, g * 0.96);
-    vec2 v = rot(dir, g * (2.0 + 3.0 * s) + uTime * g * (2.2 + 1.5 * s)) * nr;
-    q = mix(q, uMouse + v, g);
-    glow += g * 2.4;
-  }
-  // hovering "Enter the lab": the field leans toward the card and orbits it
+  // hovering the lab card: a soft edge light around it
   if (uHint > 0.001) {
-    vec2 cd = q - uPortalPos;
-    vec2 e = cd / (uCard + 0.12);
-    float el = length(e);
-    float fall = exp(-el * el * 0.22);
-    cd = rot(cd, uSwirl * fall * (0.7 + 0.6 * s)) * (1.0 - uHint * 0.32 * fall);
-    q = uPortalPos + cd;
-    float rim = (el - 1.05) * 3.0;
-    glow += uHint * (exp(-rim * rim) * 1.8 + fall * 0.5);
+    float e = box(p - uPortalPos, uCard);
+    col += uAcc * uHint * (soft(e, 0.018) * 0.06 + soft(e, 0.12) * 0.025);
   }
-  // clicked: the whole city spirals into the button
+  // text stays quiet: dim behind the copy
+  vec2 ndc = vec2(uv.x * 2.0 - 1.0, uv.y * 2.0 - 1.0);
+  vec2 cIn = smoothstep(uCalm.xy - 0.1, uCalm.xy + 0.1, ndc) * (1.0 - smoothstep(uCalm.zw - 0.1, uCalm.zw + 0.1, ndc));
+  col = mix(col, uBg, 0.35 * cIn.x * cIn.y);
+  // the click into the lab: the room falls out of focus and the light gathers where the button is
   if (uPortal > 0.0) {
-    vec2 pd = q - uPortalPos;
-    float delay = clamp(length(pd) * 0.16 + s * 0.12, 0.0, 0.4);
-    float t = clamp((uPortal - delay) / 0.5, 0.0, 1.0);
-    t = t * t * (3.0 - 2.0 * t);
-    q = uPortalPos + rot(pd, t * t * (3.0 + 3.0 * s)) * pow(1.0 - t, 1.5);
-    glow += t * 2.5;
+    float a = smoothstep(0.0, 1.0, uPortal);
+    vec2 pd = p - uPortalPos;
+    col = mix(col, uBg * 0.7, a * 0.75);
+    col += mix(uLight, uAcc, 0.35) * exp(-dot(pd, pd) / (0.004 + 0.12 * a * a)) * smoothstep(0.1, 0.9, uPortal) * 0.55;
   }
-  return q;
+  // grade: intro, scroll, vignette, grain
+  col = mix(uBg, col, uIntro);
+  col = mix(col, uBg, smoothstep(0.15, 1.0, uScroll) * 0.55);
+  vec2 vv = (uv - 0.5) * vec2(1.0, 1.15);
+  col *= clamp(1.0 - dot(vv, vv) * 0.95, 0.0, 1.0);
+  float gr = hash(floor(gl_FragCoord.xy) + uGrainT * vec2(113.0, 71.0)) - 0.5;
+  col += gr * 0.026;
+  gl_FragColor = vec4(col, 1.0);
+}
+`
+
+const PT_VS = `
+precision highp float;
+attribute vec3 aPos;  // home x, y (scene units: y in [-1, 1], x in [-aspect, aspect]), depth z (0 far .. 1 near)
+attribute vec4 aData; // kind (0 dust, 1 instrument glow, 2 name), seed, tone (0 light .. 1 accent), size (px)
+attribute vec2 aTgt;  // name: glyph target (scene units)
+uniform float uTime, uAspect, uScroll, uPortal, uPress, uHover, uPx, uIntro, uAsm, uScatter, uHint, uMaxPt, uMode, uNameVis;
+uniform vec2 uMouse, uTilt, uPortalPos, uCard, uNameOff, uNameC;
+uniform vec4 uBurst[3];
+uniform vec4 uCalm;
+uniform vec3 uLight, uAcc;
+varying vec4 vCol;
+varying float vSoft;
+
+float shaftMask(vec2 q) {
+  float t = clamp((0.84 - q.y) / 1.44, 0.0, 1.0);
+  float hw = mix(0.03, 0.2, t) * 1.3;
+  float ax = q.x / hw;
+  return exp(-ax * ax) * smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.82, 1.02, t));
+}
+vec2 cam(vec2 p, float z) {
+  return p + uTilt * vec2(0.012 + 0.05 * z, 0.008 + 0.03 * z) + vec2(sin(uTime * 0.031), sin(uTime * 0.023 + 1.3) * 0.5) * 0.02 * z;
 }
 
 void main() {
@@ -110,220 +193,113 @@ void main() {
   float s = aData.y;
   float z = aPos.z;
   vec2 p = aPos.xy;
-  float glow = 0.0;
-  float alpha = 1.0;
   float size = aData.w;
-  float sharp = 3.0;
-  vec3 col = tint(aData.z);
+  vec3 col = mix(uLight, uAcc, aData.z);
+  float alpha = 1.0;
+  float coc = abs(z - 0.55) * 1.8;
   float calmable = 1.0;
-  float rise = (1.0 - uIntro) * (0.3 + 0.35 * z);
 
-  if (k == 3.0) {
-    // tower: parallax, a sink on scroll and the rise-in; only the portal moves it
+  if (k < 0.5) {
+    // dust: slow eased drift in a flow field, rising a little, wrapped
+    p.y = mod(p.y + 1.2 + uTime * (0.004 + 0.008 * s), 2.4) - 1.2;
+    p.x += sin(uTime * 0.06 * (0.5 + s) + p.y * 2.3 + s * 6.28) * 0.045 + sin(uTime * 0.035 + p.y * 5.0) * 0.012;
     p = cam(p, z);
-    p.y -= uScroll * (0.05 + 0.2 * z) + rise;
-    vec3 far = vec3(0.075, 0.12, 0.165);
-    vec3 near = vec3(0.022, 0.032, 0.046);
-    col = mix(far, near, pow(z, 0.7)) * mix(0.45, 1.2, aEnd);
-    if (uPortal > 0.0) {
-      vec2 pd = p - uPortalPos;
-      float t = clamp((uPortal - clamp(length(pd) * 0.16, 0.0, 0.4)) / 0.5, 0.0, 1.0);
-      t = t * t * (3.0 - 2.0 * t);
-      p = uPortalPos + rot(pd, t * t * 3.0) * pow(1.0 - t, 1.5);
-      col += vec3(0.1, 0.25, 0.3) * t;
-    }
-    vSharp = 0.0;
-    vCol = vec4(col, 1.0);
-    gl_Position = vec4(p.x / uAspect, p.y, 0.0, 1.0);
-    return;
-  }
-
-  if (k == 0.0) {
-    // window light
+    p.y -= uScroll * (0.2 + 0.4 * z);
+    float m = uMode < 0.5 ? shaftMask(p + vec2(0.0, uScroll * 0.3)) : 0.25 + 0.5 * exp(-p.y * p.y * 1.2);
+    float bright = 0.25 + 0.75 * fract(s * 13.7) * fract(s * 13.7);
+    alpha = (0.1 + 1.4 * m) * bright * (0.8 + 0.2 * sin(uTime * (0.3 + s) + s * 30.0));
+  } else if (k < 1.5) {
+    // distant instrument glows: fixed, breathing very slowly
     p = cam(p, z);
-    p.y -= uScroll * (0.05 + 0.2 * z) + rise;
-    float tw = s > 0.8 ? 0.45 + 0.55 * sin(uTime * (0.6 + s * 2.5) + s * 91.0) : 1.0;
-    alpha = (0.55 + 0.45 * z) * tw * smoothstep(0.0, 0.5, uIntro - s * 0.45);
-    sharp = 5.0;
-  } else if (k == 7.0) {
-    // star
-    p = cam(p, 0.02);
-    p.y -= uScroll * 0.03;
-    alpha = (0.25 + 0.5 * s) * (0.6 + 0.4 * sin(uTime * (0.7 + s * 3.0) + s * 50.0)) * uIntro;
-    sharp = 6.0;
-  } else if (k == 1.0) {
-    // drifting motes on a sine flow field, slowly rising, wrapped; z > 1 are big out-of-focus bokeh in front
-    float t = uTime * (0.012 + 0.025 * s);
-    p.y = mod(p.y + 1.2 + t, 2.4) - 1.2;
-    p.x += sin(uTime * 0.11 * (0.5 + s) + p.y * 3.1 + s * 6.28) * 0.06 + sin(uTime * 0.05 + p.y * 7.0) * 0.02;
-    p = cam(p, z);
-    p.y += uScroll * (0.3 + 0.9 * z);
-    alpha = (z > 1.0 ? 0.22 : 0.3 + 0.55 * z) * (0.6 + 0.4 * sin(uTime * (0.4 + s) + s * 30.0)) * uIntro;
-    sharp = z > 1.0 ? 1.6 : 3.5;
-  } else if (k == 2.0) {
-    // rain: falls and wraps; aEnd = 1 is the tail of the streak
-    float speed = 0.6 + 0.6 * z;
-    float y = 1.25 - fract(s + uTime * speed * 0.5) * 2.5;
-    float slant = 0.16;
-    p = vec2(p.x + y * slant, y);
-    p += vec2(slant, 1.0) * aEnd * (0.03 + 0.06 * z);
-    p = cam(p, z);
-    alpha = (0.08 + 0.2 * z) * uIntro * (1.0 - 0.7 * aEnd);
-    col = vec3(0.62, 0.8, 0.88);
-  } else if (k == 4.0) {
-    // name particle: lives in the city (home), streams up into its glyph target, scatters back on hover
-    vec2 home = cam(p + vec2(sin(uTime * 0.3 + s * 40.0), cos(uTime * 0.23 + s * 17.0)) * 0.015, z);
-    home.y -= uScroll * (0.05 + 0.2 * z) + rise;
+    p.y -= uScroll * 0.2;
+    coc = 0.55 + 0.45 * fract(s * 7.0);
+    alpha = 0.35 + 0.35 * (0.5 + 0.5 * sin(uTime * (0.12 + 0.3 * s) + s * 40.0));
+  } else {
+    // name: lifted out of the light shaft, eased into the glyphs, pulled into focus on arrival
+    vec2 home = cam(p, z);
+    home.y -= uScroll * (0.2 + 0.4 * z);
     vec2 tgt = aTgt + uNameOff;
-    float lt = clamp((uAsm - s * 0.4) / 0.6, 0.0, 1.0);
-    lt = 1.0 - pow(1.0 - lt, 3.0);
+    float lt = clamp((uAsm - s * 0.35) / 0.65, 0.0, 1.0);
+    lt = lt < 0.5 ? 4.0 * lt * lt * lt : 1.0 - pow(-2.0 * lt + 2.0, 3.0) * 0.5;
     float sc = smoothstep(s * 0.3, s * 0.3 + 0.7, uScatter);
     float u = lt * (1.0 - sc);
     vec2 dd = tgt - home;
-    vec2 ctrl = mix(home, tgt, 0.5) + vec2(-dd.y, dd.x) * (s - 0.5) * 1.1;
-    p = (1.0 - u) * (1.0 - u) * home + 2.0 * (1.0 - u) * u * ctrl + u * u * tgt;
-    // scatter blast outward from the middle of the name
-    vec2 out1 = tgt - uNameC;
-    p += out1 / (length(out1) + 0.05) * sin(3.1416 * sc) * (0.3 + 0.3 * s) * lt;
-    // settled: a faint shimmer in place
-    p += vec2(sin(uTime * 2.1 + s * 60.0), cos(uTime * 1.7 + s * 33.0)) * 0.0025 * u;
-    float flying = 4.0 * u * (1.0 - u);
-    glow += flying * 1.3;
-    alpha = mix(0.3 + 0.3 * z, 1.0, max(u, flying));
-    col = mix(col, HOT, u * 0.7);
-    size *= 1.0 + flying * 0.8;
-    sharp = 4.0;
+    p = mix(home, tgt, u) + vec2(-dd.y, dd.x) * (s - 0.5) * 0.35 * sin(3.1416 * u);
+    vec2 o = tgt - uNameC;
+    p += o / (length(o) + 0.08) * sin(3.1416 * sc) * (0.06 + 0.08 * s) * lt;
+    coc = (1.0 - u) * 0.9;
+    alpha = mix(0.22, 0.95, u) * uNameVis;
+    col = uLight;
     calmable = 0.0;
-  } else if (k == 5.0) {
-    // wake: particles strung along the cursor path, spreading and cooling from teal-white to amber as they age
-    float fi = s * 22.99;
-    int i = int(fi);
-    float fr = fract(fi);
-    vec3 a0 = uTrail[i];
-    vec3 a1 = uTrail[i + 1];
-    vec2 seg = a1.xy - a0.xy;
-    vec2 nrm = length(seg) > 1e-5 ? normalize(vec2(-seg.y, seg.x)) : vec2(0.0, 1.0);
-    float age = max(0.0, uTime - mix(a0.z, a1.z, fr));
-    p = mix(a0.xy, a1.xy, fr) + nrm * aTgt.x * (0.008 + age * 0.12) + vec2(aTgt.y * 0.4, 1.0) * age * age * 0.06;
-    alpha = exp(-age * 2.0) * step(age, 1.6) * (0.6 + 0.4 * fract(s * 7.0));
-    col = mix(HOT, mix(TEAL, AMBER, smoothstep(0.08, 0.6, age + fract(s * 13.0) * 0.2)), smoothstep(0.0, 0.12, age));
-    size *= 1.0 + 1.4 * exp(-age * 6.0);
-    sharp = 3.5;
-    calmable = 0.0;
-    vSharp = sharp;
-    vec2 nd = vec2(p.x / uAspect, p.y);
-    vCol = vec4(col * alpha, alpha);
-    gl_PointSize = min(size * uPx, uMaxPt);
-    gl_Position = vec4(nd, 0.0, 1.0);
-    return;
-  } else if (k == 6.0) {
-    // shockwave ring: a bright dotted front plus a slower amber echo
-    vec4 b = uBurst[int(aTgt.x + 0.5)];
-    float age = uTime - b.z;
-    // s < 0.6: crisp front; 0.6..0.8: a wide soft glow band on the front; above: a slower amber echo
-    float band = s < 0.6 ? 0.0 : s < 0.8 ? 1.0 : 2.0;
-    float ring = 1.6 * (1.0 - exp(-age * (band > 1.5 ? 1.5 : 2.3))) + (fract(s * 31.0) - 0.5) * (band > 0.5 ? 0.0 : 0.018);
-    float ang = aTgt.y * 6.2832;
-    vec2 pp = b.xy + vec2(cos(ang), sin(ang)) * ring;
-    float life = clamp(1.0 - age / 1.5, 0.0, 1.0);
-    alpha = (age > 0.0 ? life * life : 0.0) * b.w * (band > 1.5 ? 0.7 : band > 0.5 ? 0.22 : 1.0);
-    col = band > 1.5 ? AMBER : band > 0.5 ? TEAL : mix(HOT, TEAL, fract(s * 5.0) * 0.5);
-    size = band > 0.5 && band < 1.5 ? 46.0 : size;
-    vSharp = band > 0.5 && band < 1.5 ? 1.4 : 3.0;
-    vCol = vec4(col * alpha, alpha);
-    gl_PointSize = min(size * (0.8 + life) * uPx, uMaxPt);
-    gl_Position = vec4(pp.x / uAspect, pp.y, 0.0, 1.0);
-    return;
-  } else if (k == 9.0) {
-    // orbit: a ring of light circling the lab card (rounded-rect path) while "Enter the lab" is hovered
-    float ang = aTgt.x * 6.2832 + uSwirl * (0.45 + 0.5 * s) + uTime * 0.12;
-    vec2 cs = vec2(cos(ang), sin(ang));
-    vec2 sq = sign(cs) * pow(abs(cs), vec2(0.5));
-    float spread = 1.0 + (1.0 - uHint) * 1.4;
-    vec2 pp = uPortalPos + sq * (uCard + 0.02 + 0.07 * aTgt.y * aTgt.y) * spread;
-    alpha = uHint * uHint * (0.55 + 0.45 * sin(uTime * 3.0 + s * 40.0));
-    col = fract(s * 7.0) > 0.75 ? AMBER : mix(HOT, TEAL, fract(s * 3.0));
-    vSharp = 3.0;
-    vCol = vec4(col * alpha, alpha);
-    gl_PointSize = min((3.0 + 5.0 * fract(s * 11.0)) * uPx * (1.0 + aTgt.y), uMaxPt);
-    gl_Position = vec4(pp.x / uAspect, pp.y, 0.0, 1.0);
-    return;
-  } else {
-    // fx sprite (k == 8): large soft glows
-    float id = aTgt.x;
-    vec2 pp = uMouse;
-    if (id < 0.5) {
-      // cursor light
-      alpha = 0.28 * uHover * (1.0 - uPress * 0.5) * (1.0 - min(uPortal, 1.0));
-      size = 150.0;
-      col = mix(TEAL, HOT, 0.3);
-    } else if (id < 1.5) {
-      // vortex core
-      float g = uPress * uHover;
-      alpha = g * (0.85 + 0.15 * sin(uTime * 9.0));
-      size = 40.0 + 150.0 * g;
-      col = mix(AMBER, HOT, 0.55);
-    } else if (id < 4.5) {
-      vec4 b = uBurst[int(id - 1.5)];
-      float age = uTime - b.z;
-      pp = b.xy;
-      alpha = age > 0.0 ? exp(-age * 4.0) * b.w : 0.0;
-      size = 180.0 + 700.0 * min(age, 0.5);
-      col = HOT;
-    } else if (id < 5.5) {
-      // portal: a growing star where the city converges
-      pp = uPortalPos;
-      alpha = smoothstep(0.15, 0.9, uPortal) + uHint * 0.35;
-      size = 120.0 + 560.0 * smoothstep(0.3, 1.1, uPortal) + uHint * 140.0;
-      col = mix(TEAL, HOT, smoothstep(0.4, 1.0, uPortal));
-    } else {
-      // vortex halo
-      float g = uPress * uHover;
-      alpha = g * 0.45;
-      size = 320.0 * g;
-      col = TEAL;
-    }
-    vSharp = 2.2;
-    vCol = vec4(col * alpha, alpha);
-    gl_PointSize = min(size * uPx, uMaxPt);
-    gl_Position = vec4(pp.x / uAspect, pp.y, 0.0, 1.0);
-    return;
   }
 
-  p = field(p, z, s, k, glow);
+  // the cursor bends nearby motes away, with a soft light falloff
+  vec2 d = p - uMouse;
+  float r = length(d) + 1e-4;
+  vec2 dir = d / r;
+  float f = exp(-(r * r) / 0.03) * uHover * (1.0 - uPress);
+  p += dir * f * (0.02 + 0.03 * min(z, 1.0)) * (k > 1.5 ? 0.3 : 1.0);
+  alpha *= 1.0 + f * 0.7;
+  // holding the button: a gentle gravity well
+  float g = uPress * uHover * exp(-(r * r) / 0.2);
+  if (k < 1.5) p = mix(p, uMouse + d * 0.5, g * 0.55);
+  alpha *= 1.0 + g * 0.5;
+  // faint ripples from clicks
+  for (int i = 0; i < 3; i++) {
+    vec4 b = uBurst[i];
+    float age = uTime - b.z;
+    if (age > 0.0 && age < 2.6) {
+      vec2 bd = p - b.xy;
+      float br = length(bd) + 1e-4;
+      float w = exp(-(br - age * 0.5) * (br - age * 0.5) / 0.004) * exp(-age * 1.3) * b.w;
+      p += bd / br * w * 0.02;
+      alpha *= 1.0 + w * 0.8;
+    }
+  }
+  // hovering the lab card: motes near it brighten a little
+  if (uHint > 0.001) {
+    vec2 cd = (p - uPortalPos) / (uCard + 0.2);
+    alpha *= 1.0 + uHint * 0.6 * exp(-dot(cd, cd));
+  }
+  // the click into the lab: everything falls out of focus, then gathers into the button
+  if (uPortal > 0.0) {
+    coc = mix(coc, 1.0, smoothstep(0.0, 0.5, uPortal) * 0.85);
+    vec2 pd = p - uPortalPos;
+    float delay = clamp(length(pd) * 0.1 + s * 0.12, 0.0, 0.3);
+    float tt = clamp((uPortal - 0.35 - delay) / 0.6, 0.0, 1.0);
+    tt = tt * tt * (3.0 - 2.0 * tt);
+    p = uPortalPos + pd * (1.0 - tt);
+    alpha *= 1.0 + tt * 0.4;
+  }
 
-  // scroll fades the moving layers; lights and stars only dim
-  float fade = 1.0 - smoothstep(0.35, 1.0, uScroll);
-  alpha *= (k == 0.0 || k == 7.0) ? mix(0.45, 1.0, fade) : fade;
-  // calm zone behind the text
   vec2 ndc = vec2(p.x / uAspect, p.y);
   vec2 cIn = smoothstep(uCalm.xy - 0.08, uCalm.xy + 0.08, ndc) * (1.0 - smoothstep(uCalm.zw - 0.08, uCalm.zw + 0.08, ndc));
-  alpha *= 1.0 - 0.55 * cIn.x * cIn.y * calmable;
+  alpha *= 1.0 - 0.6 * cIn.x * cIn.y * calmable;
+  alpha *= k > 1.5 ? 1.0 : 1.0 - smoothstep(0.3, 1.0, uScroll) * 0.8;
 
-  glow = min(glow, 3.0);
-  col = mix(col, HOT, min(glow * 0.3, 0.7));
-  alpha = min(1.0, alpha * (1.0 + glow * 1.3));
-  vSharp = sharp;
-  vCol = vec4(col * alpha, alpha);
-  gl_PointSize = min(size * (0.7 + 1.1 * min(z, 1.4)) * uPx * (1.0 + glow * 0.6), uMaxPt);
+  // depth of field: out-of-focus motes grow into soft discs and spread their light
+  float grow = 1.0 + coc * coc * 8.0;
+  alpha = min(1.0, alpha / pow(grow, 1.15));
+  vSoft = coc;
+  vCol = vec4(col * alpha * uIntro, alpha * uIntro);
+  gl_PointSize = min(size * grow * uPx, uMaxPt);
   gl_Position = vec4(ndc, 0.0, 1.0);
 }
 `
 
-const FS = `
+const PT_FS = `
 precision mediump float;
-uniform float uMode; // 0 points, 1 lines / solids
 varying vec4 vCol;
-varying float vSharp;
+varying float vSoft;
 void main() {
-  if (uMode < 0.5) {
-    vec2 c = gl_PointCoord - 0.5;
-    float d2 = dot(c, c) * 4.0;
-    float a = max(0.0, 1.0 - d2) * exp(-d2 * vSharp);
-    gl_FragColor = vCol * a;
-  } else {
-    gl_FragColor = vCol;
-  }
+  vec2 c = gl_PointCoord * 2.0 - 1.0;
+  float r = length(c);
+  // in focus: a fine gaussian point; out of focus: a flat bokeh disc with a soft edge and a faint rim
+  float gauss = exp(-r * r * 5.0);
+  float edge = mix(0.4, 0.18, vSoft);
+  float disc = (1.0 - smoothstep(1.0 - edge, 1.0, r)) * (0.8 + 0.3 * smoothstep(0.5, 0.95, r));
+  float a = mix(gauss, disc * 0.6, smoothstep(0.15, 0.55, vSoft));
+  gl_FragColor = vCol * a;
 }
 `
 
@@ -335,165 +311,50 @@ function rng(seed: number) {
   }
 }
 
-const STRIDE = 10 // aPos(3) aData(4) aEnd(1) aTgt(2)
-const K = { light: 0, mote: 1, rain: 2, tower: 3, name: 4, wake: 5, ring: 6, star: 7, fx: 8, orbit: 9 } as const
-const FX_COUNT = 7
-
-interface Tower {
-  x0: number
-  x1: number
-  top: number
-  z: number
-}
-
-/** depth layers, far to near; far ones shorter and narrower */
-const LAYERS = [
-  { z: 0.05, wMin: 0.025, wMax: 0.07, hMin: 0.35, hMax: 1.15 },
-  { z: 0.24, wMin: 0.035, wMax: 0.09, hMin: 0.25, hMax: 0.95 },
-  { z: 0.45, wMin: 0.05, wMax: 0.12, hMin: 0.16, hMax: 0.7 },
-  { z: 0.68, wMin: 0.07, wMax: 0.16, hMin: 0.1, hMax: 0.55 },
-  { z: 0.92, wMin: 0.09, wMax: 0.22, hMin: 0.05, hMax: 0.38 },
-]
+const STRIDE = 9 // aPos(3) aData(4) aTgt(2)
+const K = { dust: 0, glow: 1, name: 2 } as const
 
 export interface Counts {
-  towers: number
-  lights: number
-  motes: number
-  rain: number
-  stars: number
+  dust: number
+  glows: number
   name: number
-  wake: number
-  rings: number
 }
 
-/** Build the static buffers for a given aspect (x spans ±halfW). Lights are grouped per tower layer (ranges). */
-function build(halfW: number, scale: number) {
+/** Dust and instrument glows for a given aspect (x spans ±halfW). */
+function build(halfW: number, scale: number, bg: BgId) {
   const r = rng(20261203)
-  const towersBy: Tower[][] = LAYERS.map(() => [])
-  LAYERS.forEach((L, li) => {
-    let x = -halfW - 0.1
-    while (x < halfW + 0.1) {
-      const w = L.wMin + r() * (L.wMax - L.wMin)
-      // taller towers toward the sides, so the middle stays a little clearer
-      const side = Math.min(1, Math.abs(x) / Math.max(0.6, halfW))
-      const h = L.hMin + Math.pow(r(), 1.4) * (L.hMax - L.hMin) * (0.55 + 0.45 * side)
-      towersBy[li].push({ x0: x, x1: x + w, top: -1 + h, z: L.z })
-      x += w + r() * 0.015 * (1 + L.z)
-    }
-  })
-  const towers = towersBy.flat()
-  const towerRanges = towersBy.map((t, i) => ({ start: towersBy.slice(0, i).reduce((a, b) => a + b.length, 0), n: t.length }))
-
-  const tw = new Float32Array(towers.length * 6 * STRIDE)
-  towers.forEach((t, i) => {
-    const v = (j: number, x: number, y: number, top: number) => tw.set([x, y, t.z, K.tower, 0, 0, 0, top, 0, 0], (i * 6 + j) * STRIDE)
-    v(0, t.x0, -1.4, 0)
-    v(1, t.x1, -1.4, 0)
-    v(2, t.x1, t.top, 1)
-    v(3, t.x0, -1.4, 0)
-    v(4, t.x1, t.top, 1)
-    v(5, t.x0, t.top, 1)
-  })
-
-  // window lights on a grid inside each tower (count per layer ∝ lit area), beacons on some roofs
-  const nLights = Math.round(7000 * scale)
-  const layerArea = towersBy.map((ts) => ts.reduce((a, t) => a + (t.x1 - t.x0) * (t.top + 1), 0))
-  const weights = layerArea.map((a, i) => a * (0.5 + LAYERS[i].z))
-  const wTotal = weights.reduce((a, b) => a + b, 0)
-  const perLayer = weights.map((w) => Math.round((w / wTotal) * nLights))
-  const lights = new Float32Array(perLayer.reduce((a, b) => a + b, 0) * STRIDE)
-  const lightRanges: Array<{ start: number; n: number }> = []
-  let li = 0
-  towersBy.forEach((ts, layer) => {
-    const start = li
-    const area = ts.map((t) => (t.x1 - t.x0) * (t.top + 1))
-    const total = area.reduce((a, b) => a + b, 0)
-    for (let i = 0; i < perLayer[layer]; i++, li++) {
-      let pick = r() * total
-      let t = ts[0]
-      for (let j = 0; j < ts.length; j++) {
-        pick -= area[j]
-        if (pick <= 0) {
-          t = ts[j]
-          break
-        }
-      }
-      const beacon = i % 41 === 0
-      const gx = 0.009 + 0.008 * t.z
-      const gy = 0.013 + 0.01 * t.z
-      const cols = Math.max(1, Math.floor((t.x1 - t.x0 - 0.008) / gx))
-      const x = beacon ? (t.x0 + t.x1) / 2 : t.x0 + 0.005 + (Math.floor(r() * cols) + 0.5) * gx
-      const rows = Math.max(1, Math.floor((t.top + 1 - 0.03) / gy))
-      const y = beacon ? t.top + 0.006 : t.top - 0.014 - Math.floor(Math.pow(r(), 1.15) * rows) * gy
-      const hot = !beacon && r() > 0.965
-      const warm = beacon ? 1 : hot ? 2 : r() > 0.45 ? 1 : 0
-      const size = beacon ? 6.5 : hot ? 5.5 : 3 + r() * 2.2
-      lights.set([x, y, t.z, K.light, beacon ? 0.95 : r() * 0.85, warm, size, 0, 0, 0], li * STRIDE)
-    }
-    lightRanges.push({ start, n: li - start })
-  })
-
-  const nStars = Math.round(520 * scale)
-  const stars = new Float32Array(nStars * STRIDE)
-  for (let i = 0; i < nStars; i++) {
-    stars.set([(r() * 2 - 1) * (halfW + 0.1), -0.1 + Math.pow(r(), 0.7) * 1.15, 0, K.star, r(), r() > 0.8 ? 1 : r() > 0.5 ? 2 : 0, 1.6 + r() * 2.2, 0, 0, 0], i * STRIDE)
+  const nDust = Math.round(340 * scale)
+  const dust = new Float32Array(nDust * STRIDE)
+  for (let i = 0; i < nDust; i++) {
+    // most motes live near the light shaft; the rest anywhere
+    const inShaft = bg === 'atrium' && r() < 0.62
+    const x = inShaft ? (r() - 0.5) * 0.5 * (0.4 + r()) : (r() * 2 - 1) * halfW
+    const z = Math.pow(r(), 0.9)
+    const size = 1.1 + r() * 1.6
+    dust.set([x, r() * 2.4 - 1.2, z, K.dust, r(), r() < 0.08 ? 0.6 : 0, size, 0, 0], i * STRIDE)
   }
-
-  const nMotes = Math.round(1500 * scale)
-  const motes = new Float32Array(nMotes * STRIDE)
-  for (let i = 0; i < nMotes; i++) {
-    const bokeh = i % 25 === 0
-    const z = bokeh ? 1.05 + r() * 0.35 : Math.pow(r(), 1.3)
-    const size = bokeh ? 18 + r() * 26 : 1.6 + r() * 2.8 * (0.4 + z)
-    motes.set([(r() * 2 - 1) * (halfW + 0.15), r() * 2.4 - 1.2, z, K.mote, r(), r() > 0.55 ? 1 : 0, size, 0, 0, 0], i * STRIDE)
+  const nGlow = Math.round(34 * Math.max(0.6, scale))
+  const glows = new Float32Array(nGlow * STRIDE)
+  for (let i = 0; i < nGlow; i++) {
+    // atrium: along the far wall and the floor line, a few on the mezzanines; grid: along the traces
+    const side = r() < 0.5 ? -1 : 1
+    const x = bg === 'atrium' ? side * (0.25 + r() * (halfW - 0.25)) : (r() * 2 - 1) * halfW
+    const y = bg === 'atrium' ? (r() < 0.6 ? -0.34 - r() * 0.24 : 0.02 + r() * 0.3) : -0.4 - r() * 0.4
+    glows.set([x, y, 0.08 + r() * 0.12, K.glow, r(), r() < 0.55 ? 1 : 0.15, 3 + r() * 4, 0, 0], i * STRIDE)
   }
-
-  const nRain = Math.round(900 * scale)
-  const rain = new Float32Array(nRain * 2 * STRIDE)
-  for (let i = 0; i < nRain; i++) {
-    const z = r()
-    const x = (r() * 2 - 1) * (halfW + 0.35) - 0.12
-    const s = r()
-    rain.set([x, 0, z, K.rain, s, 0, 1, 0, 0, 0], i * 2 * STRIDE)
-    rain.set([x, 0, z, K.rain, s, 0, 1, 1, 0, 0], (i * 2 + 1) * STRIDE)
-  }
-
-  const nWake = Math.round(Math.max(360, 900 * scale))
-  const wake = new Float32Array(nWake * STRIDE)
-  for (let i = 0; i < nWake; i++) {
-    // lateral offset: roughly gaussian (sum of uniforms)
-    const lat = (r() + r() + r() - 1.5) / 1.5
-    wake.set([0, 0, 1, K.wake, r(), 0, 4 + r() * 5, 0, lat, r() * 2 - 1], i * STRIDE)
-  }
-
-  const perRing = Math.round(Math.max(240, 560 * scale))
-  const rings = new Float32Array(perRing * 3 * STRIDE)
-  for (let slot = 0; slot < 3; slot++) {
-    for (let i = 0; i < perRing; i++) {
-      rings.set([0, 0, 1, K.ring, r(), 0, 5 + r() * 6, 0, slot, (i + r() * 0.5) / perRing], (slot * perRing + i) * STRIDE)
-    }
-  }
-
-  const nOrbit = Math.round(Math.max(220, 480 * scale))
-  const orbit = new Float32Array(nOrbit * STRIDE)
-  for (let i = 0; i < nOrbit; i++) orbit.set([0, 0, 1, K.orbit, r(), 0, 0, 0, i / nOrbit, r()], i * STRIDE)
-
-  const fx = new Float32Array(FX_COUNT * STRIDE)
-  for (let i = 0; i < FX_COUNT; i++) fx.set([0, 0, 1, K.fx, 0, 0, 0, 0, i, 0], i * STRIDE)
-
-  return { tw, towerRanges, nTowers: towers.length, lights, lightRanges, nLights: li, stars, nStars, motes, nMotes, rain, nRain, wake, nWake, rings, nRings: perRing * 3, orbit, nOrbit, fx }
+  return { dust, nDust, glows, nGlow }
 }
 
-/** Name particles: glyph targets (scene units) plus a random home in the city for each. */
-function buildName(targets: Float32Array, halfW: number) {
+/** Name particles: glyph targets (scene units) plus a home in the light shaft for each. */
+function buildName(targets: Float32Array) {
   const n = targets.length / 2
   const r = rng(316)
   const out = new Float32Array(n * STRIDE)
   for (let i = 0; i < n; i++) {
-    const z = 0.2 + r() * 0.8
-    const x = (r() * 2 - 1) * halfW
-    const y = -1 + Math.pow(r(), 1.6) * 0.75
-    out.set([x, y, z, K.name, r(), r() > 0.6 ? 1 : 0, 2.6 + r() * 2.2, 0, targets[i * 2], targets[i * 2 + 1]], i * STRIDE)
+    const y = -0.6 + r() * 1.3
+    const t = Math.min(1, Math.max(0, (0.84 - y) / 1.44))
+    const x = (r() - 0.5) * 2 * (0.03 + 0.17 * t) * 1.2
+    out.set([x, y, 0.3 + r() * 0.6, K.name, r(), 0, 1.1 + r() * 0.8, targets[i * 2], targets[i * 2 + 1]], i * STRIDE)
   }
   return out
 }
@@ -512,12 +373,12 @@ function isWeakGpu(gl: WebGLRenderingContext): boolean {
   return cores <= 2 || mem <= 2
 }
 
-/** Resolves once the program has linked, without blocking the main thread where KHR_parallel_shader_compile exists. */
-function linked(gl: WebGLRenderingContext, prog: WebGLProgram, raf: (cb: () => void) => unknown): Promise<void> {
+/** Resolves once the programs have linked, without blocking the main thread where KHR_parallel_shader_compile exists. */
+function linked(gl: WebGLRenderingContext, progs: WebGLProgram[], raf: (cb: () => void) => unknown): Promise<void> {
   const ext = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null
   if (!ext) return Promise.resolve()
   return new Promise((done) => {
-    const poll = () => (gl.isContextLost() || gl.getProgramParameter(prog, ext.COMPLETION_STATUS_KHR) ? done() : raf(poll))
+    const poll = () => (gl.isContextLost() || progs.every((p) => gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR)) ? done() : raf(poll))
     poll()
   })
 }
@@ -528,6 +389,10 @@ export interface RenderOpts {
   w: number
   h: number
   dpr: number
+  pal: ScenePalette
+  bg: BgId
+  /** freeze the film grain (QA image diffs) */
+  stillGrain?: boolean
 }
 
 export interface RenderStats {
@@ -584,28 +449,30 @@ const scheduler = () => {
   return { raf: (cb: (t: number) => void) => setTimeout(() => cb(performance.now()), 16) as unknown as number, caf: (id: number) => clearTimeout(id) }
 }
 
-/** seconds the name takes to assemble */
-const ASM_S = 1.45
-const TRAIL = 24
+/** seconds the name takes to assemble (slow and eased) */
+const ASM_S = 1.75
+/** seconds the click into the lab takes (focus pull, then the gather) */
+const PORTAL_S = 1.1
 
-interface Draw {
-  buf: WebGLBuffer
-  /** vertices per item (1 point, 2 line, 6 tower) */
-  per: number
-  start: number
-  items: number
-  mode: number
-  /** scales with adaptive quality */
-  scalable: boolean
+function program(gl: WebGLRenderingContext, vs: string, fs: string): WebGLProgram {
+  const prog = gl.createProgram()!
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
+    const s = gl.createShader(type)!
+    gl.shaderSource(s, src)
+    gl.compileShader(s)
+    gl.attachShader(prog, s)
+  }
+  gl.linkProgram(prog)
+  return prog
 }
 
 /**
- * Create the context, link the program (without blocking where KHR_parallel_shader_compile exists) and build the city.
- * Resolves null when WebGL is missing, software-only or the program fails.
+ * Create the context, link both programs (without blocking where KHR_parallel_shader_compile exists) and build the field.
+ * Resolves null when WebGL is missing, software-only or a program fails.
  */
 export async function createRenderer(canvas: AnyCanvas, opts: RenderOpts, onStats: (s: RenderStats, running: boolean) => void, onLost: () => void): Promise<Renderer | null> {
   const ctx = canvas.getContext('webgl', {
-    alpha: true,
+    alpha: false,
     premultipliedAlpha: true,
     antialias: false,
     depth: false,
@@ -618,98 +485,64 @@ export async function createRenderer(canvas: AnyCanvas, opts: RenderOpts, onStat
   if (!ctx) return null
   const gl: WebGLRenderingContext = ctx
   const { raf, caf } = scheduler()
-  const prog = gl.createProgram()!
-  for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]] as const) {
-    const s = gl.createShader(type)!
-    gl.shaderSource(s, src)
-    gl.compileShader(s)
-    gl.attachShader(prog, s)
-  }
-  gl.linkProgram(prog)
-  await linked(gl, prog, raf)
+  const bgProg = program(gl, BG_VS, BG_FS)
+  const ptProg = program(gl, PT_VS, PT_FS)
+  await linked(gl, [bgProg, ptProg], raf)
   if (gl.isContextLost()) return null
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    const logs = gl.getAttachedShaders(prog)?.map((s) => gl.getShaderInfoLog(s)).join(' ') ?? ''
-    console.warn('[hero] WebGL scene unavailable', gl.getProgramInfoLog(prog), logs)
-    return null
+  for (const prog of [bgProg, ptProg]) {
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      const logs = gl.getAttachedShaders(prog)?.map((s) => gl.getShaderInfoLog(s)).join(' ') ?? ''
+      console.warn('[hero] WebGL scene unavailable', gl.getProgramInfoLog(prog), logs)
+      return null
+    }
   }
 
-  gl.useProgram(prog)
-  const U = (n: string) => gl.getUniformLocation(prog, n)
-  const u = {
-    time: U('uTime'), aspect: U('uAspect'), scroll: U('uScroll'), portal: U('uPortal'), press: U('uPress'), hover: U('uHover'),
-    px: U('uPx'), intro: U('uIntro'), asm: U('uAsm'), scatter: U('uScatter'), hint: U('uHint'), swirl: U('uSwirl'), maxPt: U('uMaxPt'),
-    mouse: U('uMouse'), vel: U('uVel'), tilt: U('uTilt'), portalPos: U('uPortalPos'), card: U('uCard'), nameOff: U('uNameOff'),
-    nameC: U('uNameC'), burst: U('uBurst'), trail: U('uTrail'), calm: U('uCalm'), mode: U('uMode'),
-  }
-  const aPos = gl.getAttribLocation(prog, 'aPos')
-  const aData = gl.getAttribLocation(prog, 'aData')
-  const aEnd = gl.getAttribLocation(prog, 'aEnd')
-  const aTgt = gl.getAttribLocation(prog, 'aTgt')
-  for (const a of [aPos, aData, aEnd, aTgt]) gl.enableVertexAttribArray(a)
+  const uniforms = (prog: WebGLProgram, names: string[]) => Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(prog, n)])) as Record<string, WebGLUniformLocation | null>
+  const SHARED = ['uTime', 'uAspect', 'uScroll', 'uPortal', 'uHint', 'uHover', 'uMode', 'uMouse', 'uPortalPos', 'uCard', 'uTilt', 'uBurst', 'uCalm', 'uLight', 'uAcc']
+  const ub = uniforms(bgProg, [...SHARED, 'uRes', 'uIntro', 'uGrainT', 'uLinePx', 'uBg'])
+  const up = uniforms(ptProg, [...SHARED, 'uPress', 'uPx', 'uIntro', 'uAsm', 'uScatter', 'uMaxPt', 'uNameOff', 'uNameC', 'uNameVis'])
+  const aXY = gl.getAttribLocation(bgProg, 'aXY')
+  const aPos = gl.getAttribLocation(ptProg, 'aPos')
+  const aData = gl.getAttribLocation(ptProg, 'aData')
+  const aTgt = gl.getAttribLocation(ptProg, 'aTgt')
   gl.disable(gl.DEPTH_TEST)
-  gl.enable(gl.BLEND)
   const ptRange = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE) as Float32Array | null
-  gl.uniform1f(u.maxPt, ptRange ? ptRange[1] : 64)
+  const maxPt = ptRange ? ptRange[1] : 64
+  const mode = opts.bg === 'grid' ? 1 : 0
 
   const weak = isWeakGpu(gl)
-  const scale = (opts.lite ? 0.5 : 1) * (weak ? 0.55 : 1)
+  const scale = (opts.lite ? 0.5 : 1) * (weak ? 0.6 : 1)
   let quality = 1
-  let draws: Draw[] = []
-  let buffers: WebGLBuffer[] = []
-  let nameDraw: Draw | null = null
-  let builtFor = 0
-  const counts: Counts = { towers: 0, lights: 0, motes: 0, rain: 0, stars: 0, name: 0, wake: 0, rings: 0 }
+  const counts: Counts = { dust: 0, glows: 0, name: 0 }
   const mkBuf = (data: Float32Array) => {
     const buf = gl.createBuffer()!
     gl.bindBuffer(gl.ARRAY_BUFFER, buf)
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
     return buf
   }
+  const quad = mkBuf(new Float32Array([-1, -1, 3, -1, -1, 3]))
+  let dustBuf: WebGLBuffer | null = null
+  let glowBuf: WebGLBuffer | null = null
+  let nameBuf: WebGLBuffer | null = null
+  let builtFor = 0
   const upload = (aspect: number) => {
-    // wide enough for the strongest parallax and drift
-    const halfW = Math.max(1, aspect) * 1.12 + 0.2
+    const halfW = Math.max(1, aspect) * 1.1 + 0.15
     builtFor = halfW
-    for (const b of buffers) gl.deleteBuffer(b)
-    const b = build(halfW, scale)
-    const tw = mkBuf(b.tw)
-    const lt = mkBuf(b.lights)
-    const st = mkBuf(b.stars)
-    const mt = mkBuf(b.motes)
-    const rn = mkBuf(b.rain)
-    const wk = mkBuf(b.wake)
-    const rg = mkBuf(b.rings)
-    const fx = mkBuf(b.fx)
-    const ob = mkBuf(b.orbit)
-    buffers = [tw, lt, st, mt, rn, wk, rg, fx, ob]
-    const P = gl.POINTS
-    draws = [{ buf: st, per: 1, start: 0, items: b.nStars, mode: P, scalable: true }]
-    b.towerRanges.forEach((tr, i) => {
-      draws.push({ buf: tw, per: 6, start: tr.start, items: tr.n, mode: gl.TRIANGLES, scalable: false })
-      const lr = b.lightRanges[i]
-      draws.push({ buf: lt, per: 1, start: lr.start, items: lr.n, mode: P, scalable: true })
-    })
-    draws.push(
-      { buf: rn, per: 2, start: 0, items: b.nRain, mode: gl.LINES, scalable: true },
-      { buf: mt, per: 1, start: 0, items: b.nMotes, mode: P, scalable: true },
-    )
-    Object.assign(counts, { towers: b.nTowers, lights: b.nLights, motes: b.nMotes, rain: b.nRain, stars: b.nStars, wake: b.nWake, rings: b.nRings })
-    tail = [
-      { buf: wk, per: 1, start: 0, items: b.nWake, mode: P, scalable: false },
-      { buf: rg, per: 1, start: 0, items: b.nRings, mode: P, scalable: false },
-      { buf: ob, per: 1, start: 0, items: b.nOrbit, mode: P, scalable: false },
-      { buf: fx, per: 1, start: 0, items: FX_COUNT, mode: P, scalable: false },
-    ]
-    if (nameTargets) setName(nameTargets)
+    if (dustBuf) gl.deleteBuffer(dustBuf)
+    if (glowBuf) gl.deleteBuffer(glowBuf)
+    const b = build(halfW, scale, opts.bg)
+    dustBuf = mkBuf(b.dust)
+    glowBuf = mkBuf(b.glows)
+    counts.dust = b.nDust
+    counts.glows = b.nGlow
   }
-  let tail: Draw[] = []
 
   // ---- state ----
   let W = 1
   let H = 1
   let aspect = 1
   let dpr = 1
-  const mouse = { x: 0, y: -0.2, tx: 0, ty: -0.2, vx: 0, vy: 0, hx: 0, hy: -0.2 }
+  const mouse = { x: 0, y: -0.2, tx: 0, ty: -0.2 }
   let hover = 0
   let hoverT = 0
   let press = 0
@@ -722,13 +555,8 @@ export async function createRenderer(canvas: AnyCanvas, opts: RenderOpts, onStat
   const card = { x: 0.3, y: 0.3 }
   let hint = 0
   let hintT = 0
-  let swirl = 0
   const bursts = new Float32Array(12).fill(-100)
   let burstI = 0
-  const trail = new Float32Array(TRAIL * 3)
-  for (let i = 0; i < TRAIL; i++) trail[i * 3 + 2] = -100
-  let lastMove = -100
-  let lastShift = -100
   let calm = [9, 9, 9, 9]
   let active = false
   let rafId = 0
@@ -736,8 +564,8 @@ export async function createRenderer(canvas: AnyCanvas, opts: RenderOpts, onStat
   let last = t0
   let introStart = -1
   let slowFrames = 0
-  // name
   let nameTargets: Float32Array | null = null
+  let nameN = 0
   let nameAt0 = [0, 0]
   let nameAt = [0, 0]
   let nameC = { x: 0, y: 0 }
@@ -745,13 +573,14 @@ export async function createRenderer(canvas: AnyCanvas, opts: RenderOpts, onStat
   let asmDone = true
   let scatter = 0
   let scatterT = 0
+  let asmDoneAt = -100
   const stats: RenderStats = { frames: 0, cpuMs: 0, dtMs: 16.7, quality: 1, counts, asm: 1, asmMs: -1 }
 
   const toScene = (cx: number, cy: number) => ({ x: ((cx / W) * 2 - 1) * aspect, y: 1 - (cy / H) * 2 })
 
   function setName(pts: Float32Array) {
     nameTargets = pts
-    if (nameDraw) gl.deleteBuffer(nameDraw.buf)
+    if (nameBuf) gl.deleteBuffer(nameBuf)
     const n = Math.round((pts.length / 2) * (weak ? 0.6 : 1))
     const sc = new Float32Array(n * 2)
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
@@ -762,7 +591,8 @@ export async function createRenderer(canvas: AnyCanvas, opts: RenderOpts, onStat
       minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y)
     }
     nameC = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 }
-    nameDraw = { buf: mkBuf(buildName(sc, builtFor)), per: 1, start: 0, items: n, mode: gl.POINTS, scalable: false }
+    nameBuf = mkBuf(buildName(sc))
+    nameN = n
     counts.name = n
   }
 
@@ -770,75 +600,83 @@ export async function createRenderer(canvas: AnyCanvas, opts: RenderOpts, onStat
     W = Math.max(1, w)
     H = Math.max(1, h)
     aspect = W / H
-    dpr = Math.min(1.5, d || 1)
+    // the scene is soft by design: 1.25× is plenty on desktop, 1× on phones and weak GPUs
+    dpr = Math.min(opts.lite || weak ? 1 : 1.25, d || 1)
     canvas.width = Math.round(W * dpr)
     canvas.height = Math.round(H * dpr)
     gl.viewport(0, 0, canvas.width, canvas.height)
-    const need = Math.max(1, aspect) * 1.12 + 0.2
-    if (!draws.length || need > builtFor + 0.05 || need < builtFor - 0.4) upload(aspect)
+    const need = Math.max(1, aspect) * 1.1 + 0.15
+    if (!dustBuf || need > builtFor + 0.05 || need < builtFor - 0.4) upload(aspect)
+    if (nameTargets) setName(nameTargets)
     if (!active) frame(performance.now(), true)
   }
 
   const asmValue = (time: number) => (asmDone || asmStart < 0 ? 1 : Math.min(1, (time - asmStart) / ASM_S))
 
-  const drawOne = (L: Draw) => {
-    const n = L.scalable ? Math.max(1, Math.floor(L.items * quality)) : L.items
-    if (L.mode === gl.TRIANGLES) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-    else gl.blendFunc(gl.ONE, gl.ONE)
-    gl.uniform1f(u.mode, L.mode === gl.POINTS ? 0 : 1)
-    gl.bindBuffer(gl.ARRAY_BUFFER, L.buf)
+  const shared = (u: Record<string, WebGLUniformLocation | null>, time: number) => {
+    gl.uniform1f(u.uTime, time)
+    gl.uniform1f(u.uAspect, aspect)
+    gl.uniform1f(u.uScroll, scroll)
+    gl.uniform1f(u.uPortal, portal)
+    gl.uniform1f(u.uHint, hint)
+    gl.uniform1f(u.uHover, hover)
+    gl.uniform1f(u.uMode, mode)
+    gl.uniform2f(u.uMouse, mouse.x, mouse.y)
+    gl.uniform2f(u.uPortalPos, portalPos.x, portalPos.y)
+    gl.uniform2f(u.uCard, card.x, card.y)
+    gl.uniform2f(u.uTilt, tilt.x, tilt.y)
+    gl.uniform4fv(u.uBurst, bursts)
+    gl.uniform4f(u.uCalm, calm[0], calm[1], calm[2], calm[3])
+    gl.uniform3fv(u.uLight, opts.pal.light)
+    gl.uniform3fv(u.uAcc, opts.pal.acc)
+  }
+
+  const points = (buf: WebGLBuffer, n: number) => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf)
     gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, STRIDE * 4, 0)
     gl.vertexAttribPointer(aData, 4, gl.FLOAT, false, STRIDE * 4, 12)
-    gl.vertexAttribPointer(aEnd, 1, gl.FLOAT, false, STRIDE * 4, 28)
-    gl.vertexAttribPointer(aTgt, 2, gl.FLOAT, false, STRIDE * 4, 32)
-    gl.drawArrays(L.mode, L.start * L.per, n * L.per)
+    gl.vertexAttribPointer(aTgt, 2, gl.FLOAT, false, STRIDE * 4, 28)
+    gl.drawArrays(gl.POINTS, 0, n)
   }
 
   const draw = (time: number) => {
-    gl.clearColor(0, 0, 0, 0)
-    gl.clear(gl.COLOR_BUFFER_BIT)
-    gl.uniform1f(u.time, time)
-    gl.uniform1f(u.aspect, aspect)
-    gl.uniform1f(u.scroll, scroll)
-    gl.uniform1f(u.portal, portal)
-    gl.uniform1f(u.press, press)
-    gl.uniform1f(u.hover, hover)
-    gl.uniform1f(u.px, dpr * Math.min(1.25, Math.max(0.8, H / 900)))
-    gl.uniform1f(u.intro, introStart < 0 ? 0 : opts.reduced ? 1 : Math.min(1, (time - introStart) / 1.6))
-    gl.uniform1f(u.asm, opts.reduced ? 1 : asmValue(time))
-    gl.uniform1f(u.scatter, scatter)
-    gl.uniform1f(u.hint, hint)
-    gl.uniform1f(u.swirl, swirl)
-    gl.uniform2f(u.mouse, mouse.x, mouse.y)
-    gl.uniform2f(u.vel, mouse.vx, mouse.vy)
-    gl.uniform2f(u.tilt, tilt.x, tilt.y)
-    gl.uniform2f(u.portalPos, portalPos.x, portalPos.y)
-    gl.uniform2f(u.card, card.x, card.y)
-    gl.uniform2f(u.nameOff, ((nameAt[0] - nameAt0[0]) / W) * 2 * aspect, -((nameAt[1] - nameAt0[1]) / H) * 2)
-    gl.uniform2f(u.nameC, nameC.x, nameC.y)
-    gl.uniform4fv(u.burst, bursts)
-    gl.uniform3fv(u.trail, trail)
-    gl.uniform4f(u.calm, calm[0], calm[1], calm[2], calm[3])
-    for (const L of draws) drawOne(L)
-    if (nameDraw) drawOne(nameDraw)
-    for (const L of tail) drawOne(L)
-  }
-
-  /** the cursor path: the head follows the cursor closely; a new point every 28 ms while it moves */
-  const stepTrail = (time: number, dt: number) => {
-    const a = 1 - Math.exp(-dt * 22)
-    const ox = mouse.hx
-    const oy = mouse.hy
-    mouse.hx += (mouse.tx - mouse.hx) * a
-    mouse.hy += (mouse.ty - mouse.hy) * a
-    if (Math.hypot(mouse.hx - ox, mouse.hy - oy) > 2e-4 && hoverT > 0) lastMove = time
-    if (lastMove === time && time - lastShift > 0.028) {
-      trail.copyWithin(3, 0, (TRAIL - 1) * 3)
-      lastShift = time
-    }
-    trail[0] = mouse.hx
-    trail[1] = mouse.hy
-    trail[2] = lastMove
+    const intro = introStart < 0 ? 0 : opts.reduced ? 1 : Math.min(1, (time - introStart) / 1.8)
+    const introE = 1 - Math.pow(1 - intro, 3)
+    // background pass (opaque)
+    gl.disable(gl.BLEND)
+    gl.useProgram(bgProg)
+    shared(ub, time)
+    gl.uniform2f(ub.uRes, canvas.width, canvas.height)
+    gl.uniform1f(ub.uIntro, introE)
+    gl.uniform1f(ub.uGrainT, opts.stillGrain || opts.reduced ? 0 : Math.floor(time * 12) / 12)
+    gl.uniform1f(ub.uLinePx, (2 / H) * 0.6)
+    gl.uniform3fv(ub.uBg, opts.pal.bg)
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad)
+    gl.enableVertexAttribArray(aXY)
+    gl.vertexAttribPointer(aXY, 2, gl.FLOAT, false, 8, 0)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.disableVertexAttribArray(aXY)
+    // points (additive)
+    gl.enable(gl.BLEND)
+    gl.blendFunc(gl.ONE, gl.ONE)
+    gl.useProgram(ptProg)
+    for (const a of [aPos, aData, aTgt]) gl.enableVertexAttribArray(a)
+    shared(up, time)
+    gl.uniform1f(up.uPress, press)
+    gl.uniform1f(up.uPx, dpr * Math.min(1.25, Math.max(0.85, H / 900)))
+    gl.uniform1f(up.uIntro, introE)
+    gl.uniform1f(up.uAsm, opts.reduced ? 1 : asmValue(time))
+    gl.uniform1f(up.uScatter, scatter)
+    gl.uniform1f(up.uMaxPt, maxPt)
+    gl.uniform2f(up.uNameOff, ((nameAt[0] - nameAt0[0]) / W) * 2 * aspect, -((nameAt[1] - nameAt0[1]) / H) * 2)
+    gl.uniform2f(up.uNameC, nameC.x, nameC.y)
+    if (glowBuf) points(glowBuf, counts.glows)
+    if (dustBuf) points(dustBuf, Math.max(1, Math.floor(counts.dust * quality)))
+    // the name hands over to the real h1 once assembled: its particles fade with the outline
+    const vis = asmDone ? Math.max(scatter * 1.4, 1 - (time - asmDoneAt) / 0.7) : 1
+    gl.uniform1f(up.uNameVis, Math.min(1, Math.max(0, vis)))
+    if (nameBuf && nameN && vis > 0.002) points(nameBuf, nameN)
+    for (const a of [aPos, aData, aTgt]) gl.disableVertexAttribArray(a)
   }
 
   function frame(n: number, once = false) {
@@ -847,40 +685,35 @@ export async function createRenderer(canvas: AnyCanvas, opts: RenderOpts, onStat
     last = n
     if (introStart < 0) introStart = (n - t0) / 1000
     const time = (n - t0) / 1000
-    const a = 1 - Math.exp(-dt * 7)
-    const px = mouse.x
-    const py = mouse.y
+    // slow, eased response everywhere
+    const a = 1 - Math.exp(-dt * 4)
     mouse.x += (mouse.tx - mouse.x) * a
     mouse.y += (mouse.ty - mouse.y) * a
-    const b = 1 - Math.exp(-dt * 5)
-    mouse.vx += (Math.max(-3, Math.min(3, (mouse.x - px) / dt)) - mouse.vx) * b
-    mouse.vy += (Math.max(-3, Math.min(3, (mouse.y - py) / dt)) - mouse.vy) * b
-    stepTrail(time, dt)
-    hover += (hoverT - hover) * (1 - Math.exp(-dt * 5))
-    press += (pressT - press) * (1 - Math.exp(-dt * (pressT > press ? 3.5 : 5)))
-    tilt.x += (tilt.tx - tilt.x) * (1 - Math.exp(-dt * 2.5))
-    tilt.y += (tilt.ty - tilt.y) * (1 - Math.exp(-dt * 2.5))
-    hint += (hintT - hint) * (1 - Math.exp(-dt * (hintT > hint ? 4 : 3)))
-    swirl = hintT > 0 ? swirl + dt * 2.2 * hint : swirl * Math.exp(-dt * 3)
-    scatter += (scatterT - scatter) * (1 - Math.exp(-dt * (scatterT > scatter ? 1.2 : 2.4)))
-    if (portalFire) portal = Math.min(1.2, portal + dt / 0.8)
+    hover += (hoverT - hover) * (1 - Math.exp(-dt * 3))
+    press += (pressT - press) * (1 - Math.exp(-dt * (pressT > press ? 1.4 : 2.5)))
+    tilt.x += (tilt.tx - tilt.x) * (1 - Math.exp(-dt * 1.5))
+    tilt.y += (tilt.ty - tilt.y) * (1 - Math.exp(-dt * 1.5))
+    hint += (hintT - hint) * (1 - Math.exp(-dt * (hintT > hint ? 3 : 2)))
+    scatter += (scatterT - scatter) * (1 - Math.exp(-dt * (scatterT > scatter ? 1.1 : 1.8)))
+    if (portalFire) portal = Math.min(1.15, portal + dt / PORTAL_S)
     if (asmStart < 0 && !asmDone) asmStart = time
     if (!asmDone && asmValue(time) >= 1) {
       asmDone = true
+      asmDoneAt = time
       stats.asmMs = Math.round((time - asmStart) * 1000)
     }
     stats.asm = asmValue(time)
-    draw(opts.reduced ? 6 : time)
+    draw(opts.reduced ? 8 : time)
     stats.frames++
     if (once) return
     const cpu = performance.now() - c0
     stats.cpuMs += (cpu - stats.cpuMs) * 0.05
     stats.dtMs += (dt * 1000 - stats.dtMs) * 0.05
-    // adaptive quality: sustained long frames drop the particle count (never below 35%)
+    // adaptive quality: sustained long frames thin the dust (never below 40%)
     if (stats.frames > 90) {
       slowFrames = stats.dtMs > 24 ? slowFrames + 1 : Math.max(0, slowFrames - 1)
-      if (slowFrames > 60 && quality > 0.36) {
-        quality = Math.max(0.35, quality * 0.75)
+      if (slowFrames > 60 && quality > 0.41) {
+        quality = Math.max(0.4, quality * 0.75)
         stats.quality = quality
         slowFrames = 0
       }
@@ -936,10 +769,8 @@ export async function createRenderer(canvas: AnyCanvas, opts: RenderOpts, onStat
         }
         case 'jump': {
           const p = toScene(m.x, m.y)
-          mouse.tx = mouse.x = mouse.hx = p.x
-          mouse.ty = mouse.y = mouse.hy = p.y
-          // a fresh trail starts here (no streak from the last position)
-          for (let i = 0; i < TRAIL; i++) trail.set([p.x, p.y, -100], i * 3)
+          mouse.tx = mouse.x = p.x
+          mouse.ty = mouse.y = p.y
           hoverT = 1
           return
         }
@@ -948,8 +779,6 @@ export async function createRenderer(canvas: AnyCanvas, opts: RenderOpts, onStat
           if (!m.on) pressT = 0
           return
         case 'press':
-          // letting go after a real hold releases the vortex with a burst
-          if (!m.on && pressT > 0 && press > 0.5) burst(((mouse.tx / aspect + 1) / 2) * W, ((1 - mouse.ty) / 2) * H, 0.9)
           pressT = m.on ? 1 : 0
           return
         case 'tilt':
@@ -980,7 +809,7 @@ export async function createRenderer(canvas: AnyCanvas, opts: RenderOpts, onStat
           portalPos.x = p.x
           portalPos.y = p.y
           portalFire = true
-          burst(m.x, m.y, 0.8)
+          hintT = 0
           return
         }
         case 'burst':
@@ -1002,6 +831,7 @@ export async function createRenderer(canvas: AnyCanvas, opts: RenderOpts, onStat
           scatterT = m.on ? 1 : 0
           return
         case 'skip':
+          if (!asmDone) asmDoneAt = (performance.now() - t0) / 1000
           asmDone = true
           stats.asm = 1
           return
@@ -1010,9 +840,9 @@ export async function createRenderer(canvas: AnyCanvas, opts: RenderOpts, onStat
         case 'destroy':
           setActive(false)
           target.removeEventListener?.('webglcontextlost', lost)
-          for (const b of buffers) gl.deleteBuffer(b)
-          if (nameDraw) gl.deleteBuffer(nameDraw.buf)
-          gl.deleteProgram(prog)
+          for (const b of [quad, dustBuf, glowBuf, nameBuf]) if (b) gl.deleteBuffer(b)
+          gl.deleteProgram(bgProg)
+          gl.deleteProgram(ptProg)
           // give the GPU back before the 3D lab starts compiling its shaders
           gl.getExtension('WEBGL_lose_context')?.loseContext()
           return

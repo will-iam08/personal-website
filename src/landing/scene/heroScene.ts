@@ -1,26 +1,14 @@
 /**
- * Hero scene for the About page (v3): a full-screen night city made of light, in raw WebGL 1 (no three.js on the landing).
- *
- * Layers (back to front, one shader program): stars; five depth layers of towers, each followed by its window lights; rain;
- * drifting motes (the nearest are big bokeh); the name particles; the cursor wake; shockwave rings; a few glow sprites.
- * The camera drifts slowly and every layer moves with the mouse at its own rate (parallax).
- *
- * Signature moment: on load the name particles stream up out of the city and assemble into "William Li" over the real h1
- * (sampled from its rendered glyphs, see ../nameGlyphs.ts) in ~1.5 s; hovering the name scatters them back into the city and
- * they re-form when the cursor leaves. Scrolling or a key skips the assembly.
- * Interactions: the cursor leaves a glowing wake, a click sends a shockwave ring (particles shoved outward), press-and-hold
- * makes a vortex that gathers light, hovering "Enter the lab" makes the field lean toward and orbit the card, and clicking it
- * spirals the whole city into the button in ~0.8 s (the LabLoader iris then opens from the same point).
- *
- * Budget: DPR capped at 1.5; counts drop on phones and weak GPUs and adapt down if frames run long (the draw just uses a
- * shorter prefix of each shuffled buffer). The loop stops when the tab is hidden or the hero is off-screen (`setActive`).
- * Software-only WebGL gets no scene (the CSS backdrop stays).
+ * Hero scene for the About page (v4): a soft, out-of-focus view into the lab (or a blueprint grid, `?bg=grid`) in raw
+ * WebGL 1, no three.js on the landing. See ./renderer.ts for what it draws and how the interactions behave.
  *
  * This file is the main-thread controller: it listens to the page (pointer, touch, device tilt, resize) and sends
- * RenderMsg to the renderer (./renderer.ts). Where OffscreenCanvas + module workers exist the renderer runs in
- * ./heroWorker.ts, so WebGL context creation, linking and drawing never block scrolling or input; otherwise inline.
+ * RenderMsg to the renderer. Where OffscreenCanvas + module workers exist the renderer runs in ./heroWorker.ts, so WebGL
+ * context creation, linking and drawing never block scrolling or input; otherwise inline. `?grain=still` freezes the film
+ * grain (QA image diffs); `?theme=a|b|c` picks the palette (../theme.ts).
  */
 import type { RenderMsg, RenderOpts, RenderStats } from './renderer'
+import { THEMES, bgId, themeId } from '../theme'
 
 export interface HeroSceneOptions {
   lite: boolean
@@ -83,14 +71,24 @@ type Port = { send(m: RenderMsg): void; close(): void }
 export async function createHeroScene(canvas: HTMLCanvasElement, opts: HeroSceneOptions): Promise<HeroScene | null> {
   const stats: HeroStats = {
     frames: 0, cpuMs: 0, dtMs: 0, quality: 1, running: false,
-    counts: { towers: 0, lights: 0, motes: 0, rain: 0, stars: 0, name: 0, wake: 0, rings: 0 }, asm: 0, asmMs: -1, webgl: true, worker: false,
+    counts: { dust: 0, glows: 0, name: 0 }, asm: 0, asmMs: -1, webgl: true, worker: false,
   }
   const onStats = (s: RenderStats, running: boolean) => {
     Object.assign(stats, s, { counts: { ...s.counts } })
     stats.running = running
   }
   let onLost = () => {}
-  const init: RenderOpts = { ...opts, w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio || 1 }
+  const q = new URLSearchParams(window.location.search)
+  const init: RenderOpts = {
+    lite: opts.lite,
+    reduced: opts.reduced,
+    w: window.innerWidth,
+    h: window.innerHeight,
+    dpr: window.devicePixelRatio || 1,
+    pal: THEMES[themeId()].scene,
+    bg: bgId(),
+    stillGrain: q.get('grain') === 'still',
+  }
 
   let port: Port | null = null
   if (canUseWorker(canvas)) {

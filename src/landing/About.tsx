@@ -10,6 +10,8 @@ import { prefersReducedMotion } from './detect'
 import { useHoverFx } from './hoverFx'
 import { PORTAL_EVENT, PORTAL_HINT_EVENT } from './HeroCanvas'
 import { Outline, Showcase } from './Showcase'
+import { Model3D } from './Model3D'
+import { Skills } from './Skills'
 
 /**
  * The About page every visitor lands on (phones and desktops). Recruiter-first: who, what he's looking for, how to reach him,
@@ -266,12 +268,6 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
           {onVisitLab ? (
             <aside className="ab-lab ab-in" style={delay(4)} aria-labelledby="ab-lab-q" data-tilt="2.5">
               <div className="ab-lab__rim" aria-hidden />
-              <div className="ab-lab__scope" aria-hidden>
-                <span />
-                <span />
-                <span />
-                <i />
-              </div>
               <p className="ab-lab__k">{T.labKicker[l]}</p>
               <h2 id="ab-lab-q">{T.labAsk[l]}</h2>
               <p className="ab-lab__alt" lang={l === 'zh' ? 'en' : 'zh-CN'}>
@@ -332,11 +328,11 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
               <h2 id="ab-h-exp" className="ab-h" data-reveal>
                 {T.experience[l]}
               </h2>
-              <article className="ab-exp" data-reveal>
+              <article className="ab-exp" id="p-hardware-lab" data-reveal>
                 <div className="ab-exp__rail" aria-hidden />
                 {electrium.outline && (
-                  <div className="ab-art ab-art--exp" aria-hidden>
-                    <Outline id={electrium.outline} />
+                  <div className="ab-art ab-art--exp">
+                    <Model3D id={electrium.outline} l={l} label={`${T.model[l]} · ${electrium.shortTitle[l]}`} exLabel={T.explode[l]} />
                   </div>
                 )}
                 <header>
@@ -393,18 +389,7 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
             <h2 id="ab-h-skills" className="ab-h" data-reveal>
               {T.skills[l]}
             </h2>
-            <div className="ab-skills">
-              {profile.skills.map((g, i) => (
-                <div key={g.label.en} className="ab-skill" data-reveal style={delay(i)}>
-                  <h3>{g.label[l]}</h3>
-                  <ul className="ab-chips">
-                    {g.items.map((s) => (
-                      <li key={s}>{s}</li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
+            <Skills groups={profile.skills} l={l} projects={projects} githubUrl={profile.githubUrl} />
           </section>
 
           <section className="ab-sec" aria-labelledby="ab-h-awards">

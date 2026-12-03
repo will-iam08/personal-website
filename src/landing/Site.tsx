@@ -5,6 +5,9 @@ import { About } from './About'
 import { LabLoader } from './LabLoader'
 import { exitToAbout, isPhoneLike, labRequested, urlFor } from './detect'
 import './landing.css'
+import { applyTheme } from './theme'
+
+applyTheme()
 
 /**
  * Site root. Everyone lands on the About page; "Visit my lab" (desktop) runs the transit sequence while the 3D lab downloads:

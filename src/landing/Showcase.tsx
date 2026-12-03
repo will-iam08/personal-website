@@ -1,22 +1,26 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import type { Locale, OutlineId, Project } from '@/types/portfolio'
 import type { OutlineArt } from './outlines'
 import { prefersReducedMotion } from './detect'
+import { Model3D } from './Model3D'
 import { T } from './strings'
 
 /**
- * Projects as an interactive showcase. Each project is a slide: a stage with its line-art outline (./outlines.ts, lazy) over
- * a dimmed cover, and the facts beside it (content from src/content, repo facts read from GitHub).
- *   desktop: hovering or focusing a slide draws its outline in; ← / → (track focused), the arrow buttons or the dots move on
- *   phones:  swipe (scroll-snap); the slide in view draws its outline, a tap on the stage replays it
- * Reduced motion: outlines are shown fully drawn, no animation.
+ * Projects as an interactive showcase (v4). Each project is a slide: a stage with its pseudo-3D outline (./Model3D.tsx)
+ * and the facts beside it (content from src/content, repo facts read from GitHub).
+ *   navigation: ← / → / Home / End on the focused track, the arrow buttons, the progress rail, swipe (scroll-snap)
+ *   the model: tilt, drag to rotate, explode, hotspots; a click (or the Details button) opens ./ProjectDetail.tsx, a lazy
+ *   dialog with a timeline, animated key numbers, the stack and the repo link (Esc or a click outside closes it)
+ * Reduced motion: outlines are shown fully drawn, nothing animates.
  */
+
+const ProjectDetail = lazy(() => import('./ProjectDetail'))
 
 let artPromise: Promise<Record<OutlineId, OutlineArt>> | null = null
 const loadArt = () => (artPromise ??= import('./outlines').then((m) => m.OUTLINES))
 
-/** An outline drawn in with an animated stroke; its paths load when it comes within ~200 px of the viewport. */
-export function Outline({ id, replay = 0 }: { id: OutlineId; replay?: number }) {
+/** A flat outline drawn in with a thin animated stroke (bench card, awards); paths load near the viewport. */
+export function Outline({ id }: { id: OutlineId }) {
   const ref = useRef<SVGSVGElement>(null)
   const [art, setArt] = useState<OutlineArt | null>(null)
   useEffect(() => {
@@ -49,12 +53,12 @@ export function Outline({ id, replay = 0 }: { id: OutlineId; replay?: number }) 
               <path key={i} d={d} />
             ))}
           </g>
-          <g className="ab-ol__draw" key={replay}>
+          <g className="ab-ol__draw">
             {art.paths.map((d, i) => (
               <path key={i} d={d} pathLength={1} style={{ ['--i' as string]: i } as CSSProperties} />
             ))}
             {art.nodes.map(([x, y], i) => (
-              <circle key={i} cx={x} cy={y} r={3} style={{ ['--i' as string]: i } as CSSProperties} />
+              <circle key={i} cx={x} cy={y} r={2} style={{ ['--i' as string]: i } as CSSProperties} />
             ))}
           </g>
         </>
@@ -65,30 +69,24 @@ export function Outline({ id, replay = 0 }: { id: OutlineId; replay?: number }) 
 
 const strip = (s: string) => s.replace(/`/g, '')
 const linkHref = (href: string) => (href.startsWith('/') || href.startsWith('http') ? href : `https://${href}`)
-const month = (d: string, l: Locale) => {
+export const month = (d: string, l: Locale) => {
   const [y, m] = d.split('-').map(Number)
   return l === 'zh' ? `${y} 年 ${m} 月` : new Date(Date.UTC(y, m - 1, 1)).toLocaleString('en', { month: 'short', year: 'numeric', timeZone: 'UTC' })
 }
 
-function Slide({ p, l, i, n, active, replay, onStage }: { p: Project; l: Locale; i: number; n: number; active: boolean; replay: number; onStage: () => void }) {
-  const cover = p.media[p.coverIndex]
-  const img = cover?.kind === 'image' ? cover : p.media.find((m) => m.kind === 'image')
+const touchy = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(hover: none)').matches
+
+function Slide({ p, l, i, n, active, onOpen }: { p: Project; l: Locale; i: number; n: number; active: boolean; onOpen: () => void }) {
   return (
-    <article
-      className="ab-slide"
-      data-i={i}
-      data-active={active ? '' : undefined}
-      data-accent={i % 2 ? 'amber' : 'teal'}
-      aria-roledescription="slide"
-      aria-label={`${i + 1} / ${n} · ${p.title[l]}`}
-      data-testid="project-slide"
-    >
-      <div className="ab-slide__stage" onClick={onStage}>
-        {img && <img src={img.src} alt={img.alt[l]} loading="lazy" decoding="async" width={img.width} height={img.height} />}
-        {p.outline && <Outline id={p.outline} replay={replay} />}
+    <article className="ab-slide" id={`p-${p.id}`} data-i={i} data-active={active ? '' : undefined} aria-roledescription="slide" aria-label={`${i + 1} / ${n} · ${p.title[l]}`} data-testid="project-slide">
+      <div className="ab-slide__stage">
         <span className="ab-slide__no" aria-hidden>
           {p.chapter}
         </span>
+        {p.outline && <Model3D id={p.outline} l={l} onOpen={onOpen} label={`${T.model[l]} · ${p.shortTitle[l]}`} exLabel={T.explode[l]} />}
+        <p className="ab-slide__hint" aria-hidden>
+          {touchy() ? T.modelHintTouch[l] : T.modelHint[l]}
+        </p>
       </div>
       <div className="ab-card__body">
         <h3>{p.title[l]}</h3>
@@ -111,17 +109,9 @@ function Slide({ p, l, i, n, active, replay, onStage }: { p: Project; l: Locale;
             ))}
           </dl>
         )}
-        <ul className="ab-chips" aria-label="stack">
-          {p.stack.map((s) => (
-            <li key={s}>{s}</li>
-          ))}
-        </ul>
         {p.repo && (
           <p className="ab-repo">
-            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
-              <path d="M3 2h8l2 2v10H3zM6 6h4M6 9h4M6 12h2" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-            </svg>
-            <a href={p.repo.url} target="_blank" rel="noreferrer">
+            <a href={p.repo.url} target="_blank" rel="noreferrer" data-testid="repo-link">
               {p.repo.name}
             </a>
             <span>{p.repo.languages.join(' · ')}</span>
@@ -131,16 +121,17 @@ function Slide({ p, l, i, n, active, replay, onStage }: { p: Project; l: Locale;
             </span>
           </p>
         )}
-        {p.links.length > 0 && (
-          <p className="ab-links">
-            {p.links.map((k) => (
-              <a key={k.href} href={linkHref(k.href)} target="_blank" rel="noreferrer">
-                {k.label[l]}
-                <span aria-hidden> ↗</span>
-              </a>
-            ))}
-          </p>
-        )}
+        <p className="ab-slide__acts">
+          <button type="button" className="ab-btn ab-btn--sm" onClick={onOpen} data-testid="project-details">
+            {T.details[l]}
+          </button>
+          {p.links.slice(0, 2).map((k) => (
+            <a key={k.href} className="ab-tlink" href={linkHref(k.href)} target="_blank" rel="noreferrer">
+              {k.label[l]}
+              <span aria-hidden> ↗</span>
+            </a>
+          ))}
+        </p>
       </div>
     </article>
   )
@@ -149,7 +140,8 @@ function Slide({ p, l, i, n, active, replay, onStage }: { p: Project; l: Locale;
 export function Showcase({ items, l }: { items: Project[]; l: Locale }) {
   const track = useRef<HTMLDivElement>(null)
   const [idx, setIdx] = useState(0)
-  const [replay, setReplay] = useState<number[]>(() => items.map(() => 0))
+  const [open, setOpen] = useState<number | null>(null)
+  const opener = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     const t = track.current
@@ -169,76 +161,73 @@ export function Showcase({ items, l }: { items: Project[]; l: Locale }) {
     (i: number) => {
       const t = track.current
       const n = items.length
-      const k = ((i % n) + n) % n
+      const k = Math.max(0, Math.min(n - 1, i))
       const el = t?.children[k] as HTMLElement | undefined
       if (!t || !el) return
-      const pad = parseFloat(getComputedStyle(t).scrollPaddingLeft) || 0
-      t.scrollTo({ left: el.offsetLeft - t.offsetLeft - pad, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+      t.scrollTo({ left: el.offsetLeft - t.offsetLeft, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
       setIdx(k)
     },
     [items.length],
   )
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if ((e.target as Element).closest('button, a') && e.target !== e.currentTarget) return
     if (e.key === 'ArrowRight') go(idx + 1)
     else if (e.key === 'ArrowLeft') go(idx - 1)
+    else if (e.key === 'Home') go(0)
+    else if (e.key === 'End') go(items.length - 1)
     else return
     e.preventDefault()
   }
+
+  const openAt = (i: number) => {
+    opener.current = document.activeElement as HTMLElement | null
+    setOpen(i)
+  }
+  const close = () => {
+    setOpen(null)
+    opener.current?.focus?.()
+  }
+  const n = items.length
 
   return (
     <div className="ab-show" data-reveal>
       <div className="ab-show__bar">
         <p className="ab-show__count" aria-live="polite">
-          <b>{String(idx + 1).padStart(2, '0')}</b> / {String(items.length).padStart(2, '0')} · {items[idx]?.shortTitle[l]}
+          <b>{String(idx + 1).padStart(2, '0')}</b>
+          <span> / {String(n).padStart(2, '0')}</span>
+          <span className="ab-show__name">{items[idx]?.shortTitle[l]}</span>
         </p>
         <div className="ab-show__nav">
-          <button type="button" className="ab-show__btn" onClick={() => go(idx - 1)} aria-label={T.prev[l]} data-testid="show-prev">
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden>
-              <path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <button type="button" className="ab-show__btn" onClick={() => go(idx - 1)} disabled={idx === 0} aria-label={T.prev[l]} data-testid="show-prev">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+              <path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
-          <button type="button" className="ab-show__btn" onClick={() => go(idx + 1)} aria-label={T.next[l]} data-testid="show-next">
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden>
-              <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <button type="button" className="ab-show__btn" onClick={() => go(idx + 1)} disabled={idx === n - 1} aria-label={T.next[l]} data-testid="show-next">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+              <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
         </div>
       </div>
-      <div
-        className="ab-show__track"
-        ref={track}
-        tabIndex={0}
-        onKeyDown={onKey}
-        role="region"
-        aria-roledescription="carousel"
-        aria-label={T.projects[l]}
-        data-testid="show-track"
-      >
+      <div className="ab-show__track" ref={track} tabIndex={0} onKeyDown={onKey} role="region" aria-roledescription="carousel" aria-label={T.projects[l]} data-testid="show-track">
         {items.map((p, i) => (
-          <Slide
-            key={p.id}
-            p={p}
-            l={l}
-            i={i}
-            n={items.length}
-            active={i === idx}
-            replay={replay[i]}
-            onStage={() => setReplay((r) => r.map((v, k) => (k === i ? v + 1 : v)))}
-          />
+          <Slide key={p.id} p={p} l={l} i={i} n={n} active={i === idx} onOpen={() => openAt(i)} />
         ))}
       </div>
-      <div className="ab-show__dots">
+      <div className="ab-show__rail" data-testid="show-progress">
         {items.map((p, i) => (
-          <button
-            key={p.id}
-            type="button"
-            aria-label={`${i + 1} · ${p.shortTitle[l]}`}
-            aria-current={i === idx ? 'true' : undefined}
-            onClick={() => go(i)}
-          />
+          <button key={p.id} type="button" aria-label={`${i + 1} · ${p.shortTitle[l]}`} aria-current={i === idx ? 'true' : undefined} onClick={() => go(i)}>
+            <i style={{ ['--f' as string]: i < idx ? 1 : i === idx ? 1 : 0 } as CSSProperties} />
+          </button>
         ))}
       </div>
+      {open !== null && items[open] && (
+        <Suspense fallback={null}>
+          <ProjectDetail p={items[open]} l={l} onClose={close} />
+        </Suspense>
+      )}
     </div>
   )
 }

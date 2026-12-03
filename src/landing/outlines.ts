@@ -132,3 +132,58 @@ export const OUTLINES: Record<OutlineId, OutlineArt> = {
     nodes: [[165, 84], [260, 58], [300, 90], [122, 200], [268, 200]],
   },
 }
+
+/**
+ * Depth for the pseudo-3D view (./Model3D.tsx): each outline's paths are split into planes (z, roughly -1 back .. 1.5 front)
+ * that separate in the exploded view, and hotspots label real components. Labels use only facts already in src/content
+ * (stack, highlights, media captions); Electrium's come only from the Stealth-Bike-F26 repo (William's part: examples/OLEDHello).
+ */
+export interface Hotspot {
+  x: number
+  y: number
+  z: number
+  label: { en: string; zh: string }
+}
+export interface Depth {
+  /** z per path index (same order as OUTLINES[id].paths); nodes take the z of the nearest path's plane (0 if absent) */
+  z: number[]
+  hotspots: Hotspot[]
+}
+
+export const DEPTH: Partial<Record<OutlineId, Depth>> = {
+  wearable: {
+    z: [-1, -1, -1, -0.4, -0.4, 0, 0.8, 1.3, 0.6, 0.6, -0.6],
+    hotspots: [
+      { x: 199, y: 115, z: 1.3, label: { en: 'SSD1306 OLED · on-device rep counter', zh: 'SSD1306 OLED · 设备端计数' } },
+      { x: 158, y: 136, z: 0, label: { en: 'ESP32 firmware', zh: 'ESP32 固件' } },
+      { x: 120, y: 190, z: -1, label: { en: 'MPU6050 IMU on the forearm', zh: '前臂 MPU6050 IMU' } },
+      { x: 266, y: 102, z: 0.6, label: { en: 'BLE · keeps counting if it drops', zh: 'BLE · 断连仍可计数' } },
+    ],
+  },
+  notebook: {
+    z: [-0.6, -0.4, -0.4, -0.4, -0.4, -0.4, -0.4, -0.4, 0, 0, 0, 0.3, 0.3, 0.3, 1, 1, 1, 1.3, 1.3, 1.15, 1.15],
+    hotspots: [
+      { x: 120, y: 88, z: 0, label: { en: 'Offline-capable PWA', zh: '离线优先 PWA' } },
+      { x: 252, y: 66, z: 1, label: { en: '5-stage Kanban board', zh: '五阶段看板' } },
+      { x: 328, y: 108, z: 1.3, label: { en: 'Daily feed · up to 150 listings', zh: '每日最多 150 条岗位' } },
+      { x: 120, y: 164, z: 0.3, label: { en: 'Supabase sync · PostgreSQL RLS', zh: 'Supabase 同步 · PostgreSQL 行级安全' } },
+    ],
+  },
+  sidepanel: {
+    z: [-1, -1, -1, -1, -1, 0.4, -0.3, -0.3, 1, 1.2, 1.4, 1.4, 1.4, 1.4, 1.4],
+    hotspots: [
+      { x: 316, y: 80, z: 1.2, label: { en: 'Chrome MV3 side panel', zh: 'Chrome MV3 侧边栏' } },
+      { x: 134, y: 98, z: -0.3, label: { en: 'Highlight-to-Ask on any page', zh: '划词即问' } },
+      { x: 320, y: 160, z: 1.4, label: { en: 'Companion pet · 4 stages', zh: '四阶段宠物养成' } },
+      { x: 296, y: 104, z: 1.2, label: { en: 'FSRS-4.5 spaced repetition', zh: 'FSRS-4.5 间隔重复' } },
+    ],
+  },
+  ebike: {
+    z: [-1, -1, -1, -1, 0, 0, 0, 0.2, 0.2, 0.5, 0.3, 0.3, 0.8, 1.3, 1.5, 1.5],
+    hotspots: [
+      { x: 353, y: 40, z: 1.5, label: { en: 'SSD1309 OLED · examples/OLEDHello (my part)', zh: 'SSD1309 OLED · examples/OLEDHello（我的部分）' } },
+      { x: 234, y: 129, z: 0.5, label: { en: 'Flipsky VESC (team plan)', zh: 'Flipsky VESC（团队方案）' } },
+      { x: 202, y: 186, z: 0.3, label: { en: 'Pedal-assist sensor (team plan)', zh: '踏频助力传感器（团队方案）' } },
+    ],
+  },
+}

@@ -25,8 +25,8 @@ const AFTER_LCP_MS = 300
 const NO_LCP_MS = 900
 const START_CAP_MS = 3000
 /** h1 outline-only while the particles fly in, then the fill fades back over them */
-const ASM_LAND_MS = 1250
-const ASM_END_MS = 1800
+const ASM_LAND_MS = 1500
+const ASM_END_MS = 2300
 /** a tap on the name (phones) scatters it for this long */
 const TAP_SCATTER_MS = 1100
 
@@ -224,7 +224,7 @@ export function HeroCanvas() {
         const id = window.setTimeout(() => {
           leaving = true
           update()
-        }, 1300)
+        }, 1750)
         cleanups.push(() => window.clearTimeout(id))
       }
       window.addEventListener(PORTAL_HINT_EVENT, onHint)
