@@ -78,7 +78,7 @@ for (const [name, dev] of CONFIGS) {
   const tapAt = async (x, y) => { await touch('touchStart', x, y); await sleep(60); await touch('touchEnd') }
   const tapSel = async (sel) => { const b = await page.$(sel); if (!b) return false; const bb = await b.boundingBox(); if (!bb) return false; await tapAt(bb.x + bb.width / 2, bb.y + bb.height / 2); return true }
 
-  await page.goto(BASE)
+  await page.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}view=3d`) // phones get the About page; ?view=3d opens the 3D site directly
   await page.waitForSelector('.nn-title', { timeout: 30000 })
   await page.waitForFunction(() => window.__store?.getState().worldReady, null, { timeout: 60000 })
   await sleep(1500)

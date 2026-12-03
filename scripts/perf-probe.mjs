@@ -25,6 +25,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { enterLab } from '../tests/lib/enter-lab.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const PW = process.env.PW_CORE ?? 'C:/Users/willi/AppData/Local/Temp/pw/node_modules/playwright-core'
@@ -216,7 +217,7 @@ async function walk(ms, turn = 0.6) {
 }
 
 const tNav = Date.now()
-await page.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}qa${process.env.PARAMS ? `&${process.env.PARAMS}` : ''}`)
+await enterLab(page, `${BASE}${BASE.includes('?') ? '&' : '?'}qa${process.env.PARAMS ? `&${process.env.PARAMS}` : ''}`) // About → Visit my lab → 3D
 await page.waitForSelector('.nn-title', { timeout: 60000 })
 await waitFor(() => S('s.worldReady'), 90000, 'worldReady')
 const loadMs = Date.now() - tNav

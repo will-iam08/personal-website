@@ -10,6 +10,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { enterLab } from './lib/enter-lab.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const require = createRequire(process.env.PW_CORE ? path.join(process.env.PW_CORE, 'x.js') : import.meta.url)
@@ -49,7 +50,7 @@ for (let rep = 0; rep < REPS; rep++) for (const d03 of rep % 2 ? ['1', '0'] : ['
     const s = await req.sizes().catch(() => null)
     glbs.push({ url: u.replace(/^https?:\/\/[^/]+/, ''), method: req.method(), bytes: s ? s.responseBodySize : -1 })
   })
-  await page.goto(`${BASE}/?d03=${d03}${EXTRA ? '&' + EXTRA : ''}`)
+  await enterLab(page, `${BASE}/?d03=${d03}${EXTRA ? '&' + EXTRA : ''}`) // About → Visit my lab → 3D
   await page.waitForSelector('.nn-title', { timeout: 30000 })
   await page.waitForFunction(() => !!window.__opening && window.__store?.getState().worldReady, null, { timeout: 60000 })
   await sleep(3000) // let the lazy glb arrive

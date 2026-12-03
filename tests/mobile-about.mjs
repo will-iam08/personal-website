@@ -4,8 +4,9 @@
  * Usage: npm run build && npx vite preview --port 4173 ; node tests/mobile-about.mjs [baseUrl]  (default http://localhost:4173)
  * Env: PW_CORE = path to a playwright-core install (optional), CHROME = browser exe.
  * For iPhone 14 and Pixel 7, portrait and landscape, EN and 中文: no console errors, no horizontal overflow, no three.js / .glb
- * requests, required facts present (Winter 2027), forbidden ones absent (summer, the Chinese name). Prints the bytes downloaded.
- * Screenshots → .qa-shots/mobile-about/
+ * requests, no lab button (the "needs a computer" line instead), every scroll-reveal block ends visible, required facts present
+ * (Winter 2027), forbidden ones absent (summer, the Chinese name). Prints the bytes downloaded.
+ * Screenshots → .qa-shots/landing/ (phone-*)
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -15,7 +16,7 @@ const ROOT = path.resolve(import.meta.dirname, '..')
 const require = createRequire(process.env.PW_CORE ? path.join(process.env.PW_CORE, 'x.js') : import.meta.url)
 const { chromium } = require('playwright-core')
 const BASE = process.argv[2] ?? 'http://localhost:4173'
-const OUT = path.join(ROOT, '.qa-shots', 'mobile-about')
+const OUT = process.env.QA_OUT ? path.resolve(process.env.QA_OUT) : path.join(ROOT, '.qa-shots', 'landing')
 fs.mkdirSync(OUT, { recursive: true })
 const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 
@@ -50,7 +51,8 @@ for (const [name, dev] of Object.entries(DEVICES)) {
     cdp.on('Network.loadingFinished', (e) => { bytes += e.encodedDataLength })
     page.on('request', (r) => urls.push(r.url()))
     await page.goto(BASE, { waitUntil: 'networkidle' })
-    await page.waitForSelector('.m-page')
+    await page.waitForSelector('.ab')
+    if (await page.$('[data-testid="visit-lab"], [data-testid="visit-lab-nav"]')) fail(`${name}-${orient}: lab button shown on a phone`)
     const tag = `${name}-${orient}`
     console.log(`${tag}: ${(bytes / 1024).toFixed(1)} KB transferred, ${urls.length} requests`)
     const heavy = urls.filter((u) => /\.glb|world-|cinematics-|App-/.test(u))
@@ -58,22 +60,33 @@ for (const [name, dev] of Object.entries(DEVICES)) {
     for (const locale of ['en', 'zh']) {
       const cur = await page.evaluate(() => document.documentElement.lang)
       if ((locale === 'zh') !== cur.startsWith('zh')) await page.click('[data-testid="m-lang"]')
-      await page.waitForTimeout(150)
+      await page.waitForTimeout(450) // language cross-fade
+      // scroll through so every reveal fires (and the full-page shot shows them), then back to the top
+      await page.evaluate(() => { window.__fr = []; let last = performance.now(); const f = (t) => { if (!window.__fr) return; window.__fr.push(t - last); last = t; requestAnimationFrame(f) }; requestAnimationFrame(f) })
+      const h = await page.evaluate(() => document.documentElement.scrollHeight)
+      for (let y = 0; y < h; y += Math.round(vp.height * 0.6)) { await page.evaluate((yy) => window.scrollTo({ top: yy, behavior: 'instant' }), y); await page.waitForTimeout(120) }
+      await page.waitForTimeout(900)
+      const fr = await page.evaluate(() => { const a = window.__fr.slice(2).sort((x, y) => x - y); window.__fr = null; return { n: a.length, p95: a[Math.floor(a.length * 0.95)] ?? 0, long: a.filter((x) => x > 50).length } })
+      console.log(`  ${tag} ${locale}: scroll frames ${fr.n}, p95 ${fr.p95.toFixed(1)} ms, >50 ms: ${fr.long}`)
+      if (fr.long > 3) fail(`${tag} ${locale}: ${fr.long} long frames (>50 ms) while scrolling`)
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
       const r = await page.evaluate(() => {
-        const over = [...document.querySelectorAll('.m-page *')].filter((el) => {
+        const over = [...document.querySelectorAll('.ab *:not(.ab-bg *):not(.ab-bg)')].filter((el) => {
           const b = el.getBoundingClientRect()
           return b.width > 0 && (b.right > window.innerWidth + 0.5 || b.left < -0.5)
         }).map((el) => el.className || el.tagName).slice(0, 5)
-        return { sw: document.documentElement.scrollWidth, w: window.innerWidth, text: document.body.innerText, over }
+        const hidden = document.querySelectorAll('[data-reveal]:not([data-in])').length
+        return { sw: document.documentElement.scrollWidth, w: window.innerWidth, text: document.body.innerText, over, hidden }
       })
       if (r.sw > r.w) fail(`${tag} ${locale}: horizontal overflow ${r.sw} > ${r.w}`)
       if (r.over.length) fail(`${tag} ${locale}: elements outside the viewport: ${r.over.join(', ')}`)
       if (!/Winter 2027/.test(r.text)) fail(`${tag} ${locale}: "Winter 2027" missing`)
       if (/summer|夏季/i.test(r.text)) fail(`${tag} ${locale}: mentions summer`)
       if (r.text.includes('李南东')) fail(`${tag} ${locale}: Chinese name visible`)
-      const foot = locale === 'zh' ? '完整 3D 体验请用电脑打开' : 'For the full 3D experience'
-      if (!r.text.includes(foot)) fail(`${tag} ${locale}: desktop hint missing`)
-      await page.screenshot({ path: path.join(OUT, `${tag}-${locale}.png`), fullPage: orient === 'portrait' })
+      const foot = locale === 'zh' ? '3D 实验室参观需要用电脑打开' : 'The 3D lab tour needs a computer'
+      if (!r.text.includes(foot)) fail(`${tag} ${locale}: "needs a computer" line missing`)
+      if (r.hidden) fail(`${tag} ${locale}: ${r.hidden} reveal blocks never became visible`)
+      await page.screenshot({ path: path.join(OUT, `phone-${tag}-${locale}.png`), fullPage: orient === 'portrait' })
     }
     if (errors.length) fail(`${tag}: console errors: ${errors.join(' | ')}`)
     await ctx.close()

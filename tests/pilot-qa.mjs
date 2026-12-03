@@ -10,6 +10,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { enterLab } from './lib/enter-lab.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const require = createRequire(process.env.PW_CORE ? path.join(process.env.PW_CORE, 'x.js') : import.meta.url)
@@ -97,7 +98,7 @@ async function perf(label, ms = 5000) {
   return r
 }
 
-await page.goto(BASE)
+await enterLab(page, BASE) // About page → "Visit my lab" → transit → 3D title
 await page.waitForSelector('.nn-title', { timeout: 30000 })
 await page.waitForFunction(() => !!window.__opening && window.__store?.getState().worldReady, null, { timeout: 60000 })
 await sleep(2500)
