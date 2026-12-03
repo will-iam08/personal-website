@@ -9,7 +9,7 @@
  * Then pushes into the west, south and east rails and the north void edge of the deck for 3 s each; each must stop the visitor
  * on the deck (x in [-10.8,-1.2], z in [7.3,12]) and not keep moving. Walks back indoors at the end.
  * The west view is measured with the city on and off: draw calls per frame (counted on the GL context), GPU ms (timer query)
- * and frame interval. Fails on console errors, a route leg that stalls, or a push that leaves the deck.
+ * and frame interval. Checks the roof is open (Ceiling raft / light_inset_sand hidden). Fails on console errors, a visible roof node, a route leg that stalls, or a push that leaves the deck.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -130,6 +130,21 @@ async function push(yaw, label) {
 }
 const shot = (name) => page.screenshot({ path: path.join(OUT, `${name}-${TAG}.png`) })
 
+// 0. roof toggle: the ceiling raft and its warm strips are hidden so the sky shows overhead (ObservatoryL2 roof-open rule)
+{
+  const roof = await page.evaluate(() => {
+    const out = []
+    window.__scene.getObjectByName('pw-l2-deck').traverse((o) => { if (/^Ceiling[ _]+raft|^PressureShell[ _]+light_inset_sand/i.test(o.name)) out.push([o.name, o.visible]) })
+    return out
+  })
+  log('roof nodes', JSON.stringify(roof))
+  if (!roof.some(([n]) => /raft/i.test(n))) fails.push('roof: no Ceiling raft node')
+  if (!roof.some(([n]) => /inset_sand/i.test(n))) fails.push('roof: no light_inset_sand node')
+  if (roof.some(([, v]) => v)) fails.push('roof: a roof node is still visible')
+  await setHeading(0, 0.75)
+  await sleep(500)
+  await shot('terrace-00-roof-up')
+}
 // 1. indoor -> deck along the access route, capturing the way out
 await setHeading(Math.PI / 2 + 0.6, -0.05)
 await sleep(400)
