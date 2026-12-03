@@ -221,6 +221,8 @@ export const ElevatorCab: React.FC<{
   const doorR = useRef<THREE.Mesh>(null)
   const bands = useRef<THREE.Group>(null)
   const cabinLight = useRef<THREE.PointLight>(null)
+  const lightsRef = useRef<THREE.Group>(null)
+  const cabRef = useRef<THREE.Group>(null)
   const thresholdLight = useRef<THREE.PointLight>(null)
   const shaftLight = useRef<THREE.PointLight>(null)
   const portalLight = useRef<THREE.PointLight>(null)
@@ -394,10 +396,16 @@ export const ElevatorCab: React.FC<{
     [fallback],
   )
 
-  useFrame((_, rawDt) => {
+  useFrame((state, rawDt) => {
     const dt = Math.min(rawDt, 0.05)
     const r = rideRef.current
     const active = r !== null
+    // a light that is merely dark still costs every lit pixel on every floor; only count these while the camera is in the cab
+    // (same rule as the floors' light sets in StationOpening, so the shader prewarm covers it)
+    const inCab = state.camera.position.y < -300
+    if (lightsRef.current) lightsRef.current.visible = inCab
+    // the cab is its own little scene 400 m down; draw it only while the camera is in it
+    if (cabRef.current) cabRef.current.visible = inCab
 
     if (cabinLight.current) cabinLight.current.intensity = active ? 5 : 0
     if (thresholdLight.current) thresholdLight.current.intensity = active ? 1.6 : 0
@@ -515,12 +523,14 @@ export const ElevatorCab: React.FC<{
   const thresholdPos = glbRig?.thresholdLightPos ?? [0, 2.22, -1.05]
 
   return (
-    <group position={ELEVATOR_ORIGIN} name="elevator-cab">
+    <group ref={cabRef} position={ELEVATOR_ORIGIN} name="elevator-cab">
       {/* Cab PBR lights (only active during a ride) */}
+      <group ref={lightsRef} name="pw-elevator-lights" visible={false}>
       <pointLight ref={cabinLight} color={0xfff0dc} intensity={0} distance={9} decay={1.7} position={cabinPos} />
       <pointLight ref={thresholdLight} color={0xcfe6ff} intensity={0} distance={7} decay={1.7} position={thresholdPos} />
       <pointLight ref={shaftLight} color={0x38d8ff} intensity={0} distance={10} decay={1.5} position={[0, 2.15, 3.15]} />
       <pointLight ref={portalLight} color={0x28c8f5} intensity={0} distance={9} decay={1.6} position={[0, 1.8, -2.5]} />
+      </group>
 
       {/* Subtle destination vestibule backdrop beyond the doorway so open doors never show a black void */}
       <mesh position={[0, 1.4, -3.4]}>

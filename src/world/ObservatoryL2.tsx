@@ -357,6 +357,7 @@ function buildDeck(): Deck {
   const leafM = mat(new THREE.MeshStandardMaterial({ color: 0x6d7c8f, metalness: 0.7, roughness: 0.38, emissive: 0x1a2a3a, emissiveIntensity: 0.6 }))
 
   const root = new THREE.Group()
+  root.name = 'pw-l2-deck' // found by the shader prewarm (StationOpening)
   root.position.copy(O)
   const decor = new THREE.Group()
   root.add(decor)
@@ -761,7 +762,8 @@ export const ObservatoryL2: React.FC<{
     const dt = Math.min(rawDt, 0.05)
     const p = poseRef.current
     const here = isL2Pos(p.x)
-    const show = here || scopeState.active
+    // not while the camera rides in the elevator cab: the cab has its own light set (see the shader prewarm in StationOpening)
+    const show = (here && camera.position.y > -300) || scopeState.active
     const uiKey = (here ? 1 : 0) + (scopeState.active ? 2 : 0)
     if (st.current.uiKey !== uiKey) {
       st.current.uiKey = uiKey

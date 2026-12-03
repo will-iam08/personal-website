@@ -396,7 +396,9 @@ export const LabNpcs: React.FC<LabNpcsProps> = ({
     }
   }, [active])
 
-  useFrame((_, rawDt) => {
+  useFrame((state, rawDt) => {
+    // the NPCs live in the lab (80 m underground): outdoors they were still drawn whenever the lab fell inside the view frustum
+    if (holderRef.current) holderRef.current.visible = state.camera.position.y < 0
     if (!active) return
     const step = Math.min(rawDt, 0.05) * 60
     tickRef.current += reducedMotion ? 0 : step

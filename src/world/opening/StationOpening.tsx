@@ -1,3 +1,4 @@
+import { QA_HOOKS } from '@/state/qa'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -11,6 +12,10 @@ import type { ProjectShowcaseController } from '../textures'
 import { SkylineCity } from './SkylineCity'
 import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { PostFx, useNeonEnvironment } from './PostFx'
+import { isL2Pos } from '../l2'
+
+/** main lab floor and L2 share this camera height band (L2 is told apart by x) */
+const inMainBand = (y: number) => y >= -110
 import { pixTex } from './geo'
 import { warnMissingClip } from '../clips'
 import { CineSampler, loadCinematic, newCineSample, type CineEvent, type CineName } from './cinematics'
@@ -476,6 +481,7 @@ export const StationOpening: React.FC<Props> = ({
   const mainLights = useRef<THREE.Group>(null)
   const labLightsGroup = useRef<THREE.Group>(null)
   const baseLights = useRef<THREE.Group>(null)
+  const skyGroup = useRef<THREE.Group>(null)
   const tmp = useMemo(() => new THREE.Vector3(), [])
   const tmp2 = useMemo(() => new THREE.Vector3(), [])
   const tanV = useMemo(() => new THREE.Vector3(), [])
@@ -763,7 +769,7 @@ export const StationOpening: React.FC<Props> = ({
 
   // dev-only hook for headless screenshots: jump to a mode and freeze its progress
   useEffect(() => {
-    if (!import.meta.env.DEV) return
+    if (!QA_HOOKS) return
     ;(window as unknown as Record<string, unknown>).__opening = {
       jump: (mode: Mode, frac: number | null) => {
         m.sh.visible = mode !== 'title'
@@ -799,6 +805,143 @@ export const StationOpening: React.FC<Props> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // ----- shader prewarm -----
+  // Each floor turns a different set of lights on, and three.js builds a separate shader program per light count, so the first visit to a
+  // floor used to compile dozens of programs in one frame (0.1–1.9 s freezes on the shuttle landing, elevator and L2). Instead, whenever new
+  // objects appear in the scene (models finish loading, lab assets arrive), every material is compiled for every floor's light set with
+  // KHR_parallel_shader_compile (non-blocking where supported), long before the visitor gets there.
+  useEffect(() => {
+    let alive = true
+    let lastCount = -1
+    const warmed: WeakSet<THREE.Object3D>[] = []
+    let running = false
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }) // compile the variants the composer renders (linear, no tone map)
+    const vis = (o: THREE.Object3D | null | undefined, v: boolean) => {
+      if (o) o.visible = v
+    }
+    const run = async () => {
+      running = true
+      const l2 = scene.getObjectByName('pw-l2-deck')
+      const elev = scene.getObjectByName('pw-elevator-lights')
+      const tower = scene.getObjectByName('lab-tower-and-stations') // hidden on the title screen only; it holds one lamp
+      const cab = scene.getObjectByName('elevator-cab')
+      const npcs = scene.getObjectByName('lab-npcs')
+      const groups = [outdoor.current, outLights.current, mainLights.current, labLightsGroup.current, baseLights.current, l2, m.sh, rain, skyGroup.current, elev, tower, cab, npcs] as const
+      type Cfg = { out: boolean; main: boolean; base: boolean; l2: boolean; ship: boolean; elev: boolean; tower: boolean }
+      const no = { out: false, main: false, base: false, l2: false, ship: false, elev: false, tower: true }
+      // the same light sets the frame loop produces: outdoors (shuttle shown or not, title or not), main lab, L2, basement, elevator cab
+      const cfgs: Cfg[] = [
+        { ...no, out: true, tower: false },
+        { ...no, out: true, ship: true },
+        { ...no, out: true },
+        { ...no, out: true, ship: true, tower: false },
+        { ...no, main: true },
+        { ...no, l2: true },
+        { ...no, base: true },
+        { ...no, elev: true },
+      ]
+      const pending: Promise<unknown>[] = []
+      // pass 1 compiles (in parallel, off the main thread where the browser can); pass 2, once every program is ready, draws the whole
+      // scene once per light set into a 1-pixel target with frustum culling off, so geometry and textures are uploaded and the driver's
+      // draw-time shader variants (ANGLE/D3D, Metal pipeline states) exist before the visitor first looks at anything
+      for (const pass of [0, 1] as const) {
+      if (pass === 1) await Promise.all(pending).catch(() => {})
+      for (const [ci, c] of cfgs.entries()) {
+        if (!alive) break
+        const saved = groups.map((g) => g?.visible ?? false)
+        const savedFog = scene.fog
+        const savedRt = gl.getRenderTarget()
+        const culled: THREE.Object3D[] = []
+        const shown: THREE.Object3D[] = []
+        const layered: Array<[THREE.Object3D, number]> = []
+        try {
+          vis(outdoor.current, c.out)
+          vis(rain, c.out)
+          vis(outLights.current, c.out)
+          vis(mainLights.current, c.main && !labBaked)
+          vis(labLightsGroup.current, c.main)
+          vis(baseLights.current, c.base)
+          vis(l2, c.l2)
+          vis(m.sh, c.ship)
+          vis(skyGroup.current, c.out)
+          vis(elev, c.elev)
+          vis(tower, c.tower)
+          vis(cab, c.elev)
+          vis(npcs, c.main || c.l2 || c.base)
+          scene.fog = c.out ? outFog : inFog
+          gl.setRenderTarget(rt)
+          if (QA_HOOKS) (window as unknown as Record<string, unknown>).__prewarming = true
+          if (pass === 0) {
+            // the synchronous part creates the programs for this light set; the driver finishes them in the background
+            pending.push(gl.compileAsync(scene, camera))
+          } else {
+            // everything that can ever be drawn under this light set: objects that are hidden right now (thrust flames, wings, puffs,
+            // ride-only props) get their first draw here too, not in the middle of the flight
+            // (never a light, a light set's group or anything holding a light: that would change the light set being warmed)
+            // only objects not warmed yet under this light set (a later run, e.g. after the lab assets arrive, draws just the new ones)
+            const done = (warmed[ci] ??= new WeakSet())
+            scene.traverse((o) => {
+              const drawable = (o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite
+              if (drawable) {
+                if (done.has(o)) {
+                  layered.push([o, o.layers.mask])
+                  o.layers.mask = 0
+                } else done.add(o)
+              }
+              if (!o.visible && !/^COL_/.test(o.name) && !groups.includes(o as never) && !o.getObjectByProperty('isLight', true)) {
+                o.visible = true
+                shown.push(o)
+              }
+              if (o.frustumCulled && (o as THREE.Mesh).isMesh) {
+                o.frustumCulled = false
+                culled.push(o)
+              }
+            })
+            gl.render(scene, camera)
+          }
+        } catch {
+          /* a failed prewarm only means the old behaviour (compile on first use) */
+        } finally {
+          if (QA_HOOKS) (window as unknown as Record<string, unknown>).__prewarming = false
+          for (const o of culled) o.frustumCulled = true
+          for (const o of shown) o.visible = false
+          for (const [o, mask] of layered) o.layers.mask = mask
+          gl.setRenderTarget(savedRt)
+          groups.forEach((g, i) => vis(g, saved[i]))
+          scene.fog = savedFog
+        }
+        // one configuration per frame so the title screen keeps animating
+        await new Promise((r) => requestAnimationFrame(r))
+      }
+      }
+      running = false
+    }
+    const tick = () => {
+      if (!alive || running) return
+      let n = 0
+      scene.traverse(() => n++)
+      if (n < lastCount) lastCount = n
+      // only when models were added (a few sprites coming and going must not re-run it: the warm-up draw costs a frame)
+      if (n > lastCount + 8) {
+        lastCount = n
+        if (QA_HOOKS) {
+          const w = window as unknown as { __prewarmLog?: unknown[]; __perf?: { phase: string } }
+          ;(w.__prewarmLog ??= []).push({ t: Math.round(performance.now()), objects: n, phase: w.__perf?.phase })
+        }
+        void run()
+      }
+    }
+    const id = window.setInterval(tick, 1500)
+    const first = window.setTimeout(tick, 600)
+    return () => {
+      alive = false
+      window.clearInterval(id)
+      window.clearTimeout(first)
+      rt.dispose()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scene, camera, gl, labBaked])
+
   const fireAsk = () => {
     const s = st.current
     if (s.asked) return
@@ -825,8 +968,11 @@ export const StationOpening: React.FC<Props> = ({
     rain.visible = !indoors
     const inElevator = indoors && camera.position.y < -300
     const inBasement = indoors && camera.position.y < -110 && !inElevator
-    const inMain = indoors && camera.position.y >= -110
+    const onL2 = inMainBand(camera.position.y) && indoors && isL2Pos(camera.position.x)
+    const inMain = indoors && inMainBand(camera.position.y) && !onL2
     if (outLights.current) outLights.current.visible = !indoors
+    // the shuttle, researcher, clouds and stars are outdoor-only: indoors they were still drawn (and the shuttle's two cabin lights shaded every lab pixel)
+    if (skyGroup.current) skyGroup.current.visible = !indoors
     if (bloomRef.current) {
       // indoors the bright signage and plaques would wash out, so the glow is gentler
       const cab = st.current.inCabin
@@ -1280,14 +1426,16 @@ export const StationOpening: React.FC<Props> = ({
           </group>
           <primitive object={m.lp} />
         </group>
-        {skyFx.layers.map((l, i) => (
-          <primitive key={i} object={l} />
-        ))}
-        <primitive object={m.sh} />
-        <primitive object={m.rs} />
-        {puffs.map((p, i) => (
-          <primitive key={i} object={p.s} />
-        ))}
+        <group ref={skyGroup}>
+          {skyFx.layers.map((l, i) => (
+            <primitive key={i} object={l} />
+          ))}
+          <primitive object={m.sh} />
+          <primitive object={m.rs} />
+          {puffs.map((p, i) => (
+            <primitive key={i} object={p.s} />
+          ))}
+        </group>
       </group>
       <primitive object={rain} />
       <primitive object={skyFx.stars} />
