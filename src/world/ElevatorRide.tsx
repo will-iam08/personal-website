@@ -27,6 +27,9 @@ export const CAB_LOOK_DOOR = new THREE.Vector3(0, 1.78, -1.3)
 export const CAB_EYE_REAR = new THREE.Vector3(0, 1.65, -0.25)
 export const CAB_LOOK_REAR = new THREE.Vector3(0, 1.6, 1.335)
 
+/** Light_Landing_<floor> lamp strength (the portal light keeps its decay/distance, so no shader variant changes) */
+const HALL_LIGHT_INTENSITY = 6
+
 export type ElevFloor = 'basement' | 'main' | 'l2'
 export const ELEV_LEVEL: Record<ElevFloor, number> = { basement: 0, main: 1, l2: 2 }
 export const ELEV_CODE: Record<ElevFloor, string> = { basement: 'B1', main: 'L1', l2: 'L2' }
@@ -255,6 +258,76 @@ function createFloorScreenRig(): FloorScreenRig {
   }
 }
 
+/** Floor code shown behind the cab doors (landings.glb roots `Landing_<code>`). */
+type LandingCode = 'L2' | 'L1' | 'B1'
+
+interface LandingsRig {
+  /** landings.glb scene, mounted once inside the cab group (cab-local frame, CONNECTED_ENVIRONMENTS.md) */
+  scene: THREE.Group
+  roots: Partial<Record<LandingCode, THREE.Object3D>>
+  /** Light_Landing_<code> anchor (cab-local) + its colour; the cab's portal light moves there, so the light set never changes */
+  lights: Partial<Record<LandingCode, { pos: THREE.Vector3; color: THREE.Color }>>
+  dispose: () => void
+}
+
+/**
+ * Load public/models/landings.glb (astra, CONNECTED_ENVIRONMENTS.md): three overlapping cab-local halls, one per floor.
+ * Names are looked up inside this file's scene only (observatory.glb has its own `Landing_L2`). COL_* boxes are never drawn.
+ */
+async function loadLandings(): Promise<LandingsRig | null> {
+  const head = await fetch('/models/landings.glb', { method: 'HEAD' })
+  const ct = head.headers.get('content-type') || ''
+  if (!head.ok || ct.includes('text/html')) return null
+  const gltf = await new GLTFLoader().loadAsync('/models/landings.glb')
+  const scene = gltf.scene
+  scene.name = 'pw-landings'
+  const roots: LandingsRig['roots'] = {}
+  const lights: LandingsRig['lights'] = {}
+  const geos = new Set<THREE.BufferGeometry>()
+  const mats = new Set<THREE.Material>()
+  const textures = new Set<THREE.Texture>()
+  scene.traverse((o) => {
+    if (/^COL_/.test(o.name)) {
+      o.visible = false
+      return
+    }
+    const mesh = o as THREE.Mesh
+    if (!mesh.isMesh) return
+    geos.add(mesh.geometry)
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      mats.add(m)
+      const std = m as THREE.MeshStandardMaterial
+      if (std.isMeshStandardMaterial) {
+        std.envMapIntensity = 0.35
+        if (std.map) textures.add(std.map)
+      }
+    }
+  })
+  scene.updateMatrixWorld(true)
+  for (const code of ['L2', 'L1', 'B1'] as const) {
+    const root = scene.getObjectByName(`Landing_${code}`)
+    if (!root) continue
+    root.visible = false
+    roots[code] = root
+    const anchor = scene.getObjectByName(`Light_Landing_${code}`)
+    if (anchor) {
+      const c = (anchor.userData as { color?: string }).color
+      lights[code] = { pos: anchor.getWorldPosition(new THREE.Vector3()), color: new THREE.Color(c ?? '#ffd2a0') }
+    }
+  }
+  if (!roots.L2 && !roots.L1 && !roots.B1) return null
+  return {
+    scene,
+    roots,
+    lights,
+    dispose: () => {
+      geos.forEach((g) => g.dispose())
+      mats.forEach((m) => m.dispose())
+      textures.forEach((t) => t.dispose())
+    },
+  }
+}
+
 interface ElevatorGlbRig {
   scene: THREE.Group
   mixer: THREE.AnimationMixer
@@ -276,6 +349,9 @@ export const ElevatorCab: React.FC<{
   reducedMotion: boolean
 }> = ({ rideRef, reducedMotion }) => {
   const [glbRig, setGlbRig] = useState<ElevatorGlbRig | null>(null)
+  const [landings, setLandings] = useState<LandingsRig | null>(null)
+  const shownLandingRef = useRef<LandingCode | null>(null)
+  const backdropRef = useRef<THREE.Group>(null)
   const activeClipRef = useRef<'close' | 'open' | null>(null)
 
   const doorL = useRef<THREE.Mesh>(null)
@@ -423,6 +499,31 @@ export const ElevatorCab: React.FC<{
     }
   }, [screenRig])
 
+  // Load public/models/landings.glb: the real hall behind the doors on each floor (falls back to the plain backdrop)
+  useEffect(() => {
+    let alive = true
+    let created: LandingsRig | null = null
+    void (async () => {
+      await whenLabReached()
+      if (!alive) return
+      try {
+        created = await loadLandings()
+        if (!alive) {
+          created?.dispose()
+          created = null
+          return
+        }
+        if (created) setLandings(created)
+      } catch {
+        // keep the plain backdrop
+      }
+    })()
+    return () => {
+      alive = false
+      created?.dispose()
+    }
+  }, [])
+
   // Procedural fallback resources (only rendered if elevator.glb hasn't loaded yet or fails)
   const fallback = useMemo(() => {
     const mats = {
@@ -471,6 +572,27 @@ export const ElevatorCab: React.FC<{
     if (cabinLight.current) cabinLight.current.intensity = active ? 5 : 0
     if (thresholdLight.current) thresholdLight.current.intensity = active ? 1.6 : 0
     if (shaftLight.current) shaftLight.current.intensity = active ? 4 : 0
+
+    // Which hall is behind the doors: the origin floor while choosing and until the doors are shut, then the destination
+    // (switched while the doors are closed, CONNECTED_ENVIRONMENTS.md). Only one root is ever visible.
+    if (landings) {
+      let want: LandingCode | null = null
+      if (r) {
+        const doorsShut = r.phase === 'ride' && r.vt >= RIDE_T.closeEnd
+        want = (doorsShut ? r.toLabel : r.fromLabel) as LandingCode
+      }
+      if (want !== shownLandingRef.current) {
+        for (const [code, root] of Object.entries(landings.roots)) root.visible = code === want
+        shownLandingRef.current = want
+        const lt = want ? landings.lights[want] : undefined
+        if (lt && portalLight.current) {
+          portalLight.current.position.copy(lt.pos)
+          portalLight.current.color.copy(lt.color)
+        }
+      }
+      // the old reveal backdrop + floor plane would occlude the hall and its flush threshold
+      if (backdropRef.current) backdropRef.current.visible = !(want && landings.roots[want])
+    }
 
     if (!r) {
       if (portalLight.current) portalLight.current.intensity = 0
@@ -572,9 +694,15 @@ export const ElevatorCab: React.FC<{
 
     // 4. Destination vestibule illumination behind the opening front door
     const reveal = idle ? doorOpenAmt : t >= RIDE_T.openStart ? doorOpenAmt : 0
+    const hall = landings && shownLandingRef.current ? landings.lights[shownLandingRef.current] : undefined
     if (portalLight.current) {
-      portalLight.current.color.setHex(r.destFloor === 'basement' ? 0x28c8f5 : 0xffd2a0)
-      portalLight.current.intensity = reveal * 3.2
+      if (hall) {
+        // the hall's own lamp (Light_Landing_<floor>), on while the doors are open
+        portalLight.current.intensity = reveal * HALL_LIGHT_INTENSITY
+      } else {
+        portalLight.current.color.setHex(r.destFloor === 'basement' ? 0x28c8f5 : 0xffd2a0)
+        portalLight.current.intensity = reveal * 3.2
+      }
     }
     if (portalMatRef.current) {
       portalMatRef.current.color.setHex(r.destFloor === 'basement' ? 0x06151f : 0x121821)
@@ -595,15 +723,19 @@ export const ElevatorCab: React.FC<{
       <pointLight ref={portalLight} color={0x28c8f5} intensity={0} distance={9} decay={1.6} position={[0, 1.8, -2.5]} />
       </group>
 
-      {/* Subtle destination vestibule backdrop beyond the doorway so open doors never show a black void */}
-      <mesh position={[0, 1.4, -3.4]}>
-        <planeGeometry args={[5.2, 3.6]} />
-        <meshBasicMaterial ref={portalMatRef} color={0x0b2c40} transparent opacity={0} />
-      </mesh>
-      <mesh position={[0, 0.01, -2.4]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[3.6, 2.2]} />
-        <meshStandardMaterial color={0x141b24} roughness={0.35} metalness={0.35} />
-      </mesh>
+      {/* Fallback vestibule backdrop beyond the doorway (only while landings.glb is missing) so open doors never show a black void */}
+      <group ref={backdropRef} name="elevator-backdrop">
+        <mesh position={[0, 1.4, -3.4]}>
+          <planeGeometry args={[5.2, 3.6]} />
+          <meshBasicMaterial ref={portalMatRef} color={0x0b2c40} transparent opacity={0} />
+        </mesh>
+        <mesh position={[0, 0.01, -2.4]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[3.6, 2.2]} />
+          <meshStandardMaterial color={0x141b24} roughness={0.35} metalness={0.35} />
+        </mesh>
+      </group>
+      {/* the real hall on each floor (landings.glb, cab-local, exactly one root visible) */}
+      {landings && <primitive object={landings.scene} />}
 
       {glbRig ? (
         <primitive object={glbRig.scene} />
