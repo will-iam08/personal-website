@@ -6,7 +6,7 @@ import type { Geo } from './geo'
  * authored `public/models/district03-building.glb` (Codex). All values are in OPENING space: SkylineCity is mounted
  * inside the `OPEN_OFFSET` group, so the offset is applied exactly once by that parent and never here.
  *
- * Toggle: `?d03=1` replacement, `?d03=0` baseline procedural block. Both come from the same build.
+ * Toggle: on by default (since 2026-12-03); `?d03=0` keeps the baseline procedural block for comparison. Both come from the same build.
  */
 export const D03 = {
   /** grid cell in SkylineCity's loop (before jitter) */
@@ -28,8 +28,8 @@ export const D03_GLAZING_SEAT = 1.625
 /** The loaded glazing material (shared by its meshes, never cloned), set by District03Building while mounted; StationOpening writes one uniform per frame. */
 export const d03Glazing: { mat: THREE.MeshStandardMaterial | null } = { mat: null }
 
-/** Default when the URL has no `d03` parameter. */
-const D03_DEFAULT = false
+/** Default when the URL has no `d03` parameter: on since 2026-12-03 (approved by William); `?d03=0` is the opt-out for comparison. */
+const D03_DEFAULT = true
 
 export function d03Enabled(): boolean {
   if (typeof window === 'undefined') return D03_DEFAULT

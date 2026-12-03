@@ -5,7 +5,8 @@
  * Env: PW_CORE, CHROME as tests/v5-flow.mjs; QA_OUT (default .qa-shots/d03); DPR (default 2); T (default 8.0).
  * Per toggle: screenshot, warmed frame time (median / p95 of rAF intervals over ~4 s, vsync off), draw calls and triangles per frame
  * (all passes, renderer.info with autoReset off), scene texture memory estimate, glb bytes and request count, and the neighbour hashes.
- * Writes <OUT>/d03-<dpr>x-metrics.json and a side-by-side PNG. Exit 1 on console errors (offline /api/* excepted) or neighbour mismatch.
+ * Env ON: query for the "on" run (default d03=1; ON= measures the no-parameter default). PREFIX: output file prefix (default d03).
+ * Writes <OUT>/<PREFIX>-<dpr>x-metrics.json and a side-by-side PNG. Exit 1 on console errors (offline /api/* excepted) or neighbour mismatch.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -22,6 +23,10 @@ const DPR = Number(process.env.DPR ?? 2)
 const T = Number(process.env.T ?? 8.0)
 const REPS = Number(process.env.REPS ?? 3)
 const CINE = process.env.CINE ?? 'flight_in'
+// ON = the query string for the "on" run: default `d03=1`; ON= (empty) measures the build's default (no d03 parameter, on since 2026-12-03)
+const ON = process.env.ON ?? 'd03=1'
+// PREFIX for the output files (default d03; e.g. PREFIX=default writes default-*.png)
+const PREFIX = process.env.PREFIX ?? 'd03'
 fs.mkdirSync(OUT, { recursive: true })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const W = 1440, H = 900
@@ -50,7 +55,8 @@ for (let rep = 0; rep < REPS; rep++) for (const d03 of rep % 2 ? ['1', '0'] : ['
     const s = await req.sizes().catch(() => null)
     glbs.push({ url: u.replace(/^https?:\/\/[^/]+/, ''), method: req.method(), bytes: s ? s.responseBodySize : -1 })
   })
-  await enterLab(page, `${BASE}/?d03=${d03}${EXTRA ? '&' + EXTRA : ''}`) // About → Visit my lab → 3D
+  const q = [d03 === '1' ? ON : 'd03=0', EXTRA].filter(Boolean).join('&')
+  await enterLab(page, `${BASE}/${q ? '?' + q : ''}`) // About → Visit my lab → 3D
   await page.waitForSelector('.nn-title', { timeout: 30000 })
   await page.waitForFunction(() => !!window.__opening && window.__store?.getState().worldReady, null, { timeout: 60000 })
   await sleep(3000) // let the lazy glb arrive
@@ -151,7 +157,7 @@ for (let rep = 0; rep < REPS; rep++) for (const d03 of rep % 2 ? ['1', '0'] : ['
   runs[d03].push({ median: m.frameMedianMs, p95: m.frameP95Ms, frames: m.frames })
   delete m.dts
   delete m.gpu
-  const file = `d03-${CINE}-${T}s-${DPR}x-${d03 === '1' ? 'on' : 'off'}.png`
+  const file = `${PREFIX}-${CINE}-${T}s-${DPR}x-${d03 === '1' ? 'on' : 'off'}.png`
   if (rep > 0) { await ctx.close(); errorsTotal += errors.length; if (errors.length) console.log('errors', errors); continue }
   await page.screenshot({ path: path.join(OUT, file) })
   const gets = glbs.filter((g) => g.method === 'GET')
@@ -168,7 +174,7 @@ for (let rep = 0; rep < REPS; rep++) for (const d03 of rep % 2 ? ['1', '0'] : ['
   await page.setContent(`<body style="margin:0;background:#000;color:#ddd;font:14px sans-serif;display:flex">
     ${['0', '1'].map((k) => `<div style="flex:1"><div style="padding:6px 10px">d03=${k} ${k === '1' ? '(District 03 glb)' : '(baseline procedural)'} · ${CINE} t=${T}s · ${DPR}x</div>
     <img style="width:100%;display:block" src="data:image/png;base64,${b64(results[k].file)}"></div>`).join('')}</body>`)
-  await page.screenshot({ path: path.join(OUT, `d03-${CINE}-${T}s-${DPR}x-side-by-side.png`), fullPage: true })
+  await page.screenshot({ path: path.join(OUT, `${PREFIX}-${CINE}-${T}s-${DPR}x-side-by-side.png`), fullPage: true })
   // zoomed crop around the projected footprint box (clamped to the frame), 3x
   const [rx0, ry0, rx1, ry1] = results['1'].rect
   const pad = 40, cx0 = Math.max(0, rx0 - pad), cy0 = Math.max(0, ry0 - pad), cx1 = Math.min(W, rx1 + pad), cy1 = Math.min(H, ry1 + pad)
@@ -177,7 +183,7 @@ for (let rep = 0; rep < REPS; rep++) for (const d03 of rep % 2 ? ['1', '0'] : ['
   await page.setContent(`<body style="margin:0;background:#000;color:#ddd;font:13px sans-serif;display:flex;gap:20px">
     ${['0', '1'].map((k) => `<div><div style="padding:4px 6px">d03=${k} crop ×${Z.toFixed(1)}</div><div style="width:${cw * Z}px;height:${ch * Z}px;overflow:hidden;position:relative">
     <img style="position:absolute;left:${-cx0 * Z}px;top:${-cy0 * Z}px;width:${W * Z}px" src="data:image/png;base64,${b64(results[k].file)}"></div></div>`).join('')}</body>`)
-  await page.screenshot({ path: path.join(OUT, `d03-${CINE}-${T}s-${DPR}x-crop.png`), fullPage: true })
+  await page.screenshot({ path: path.join(OUT, `${PREFIX}-${CINE}-${T}s-${DPR}x-crop.png`), fullPage: true })
 }
 await browser.close()
 
@@ -187,6 +193,6 @@ console.log('pooled frame time off', results['0'].pooled, 'on', results['1'].poo
 const a = results['0'], b = results['1']
 const same = a.d03 && b.d03 && a.d03.neighbours.B === b.d03.neighbours.B && a.d03.neighbours.N === b.d03.neighbours.N
 console.log('neighbours identical', same, a.d03?.neighbours, b.d03?.neighbours, 'cell', a.d03?.cell)
-fs.writeFileSync(path.join(OUT, `d03-${CINE}-${T}s-${DPR}x-metrics.json`), JSON.stringify({ T, DPR, viewport: [W, H], extra: EXTRA, off: a, on: b, neighboursIdentical: same }, null, 2))
+fs.writeFileSync(path.join(OUT, `${PREFIX}-${CINE}-${T}s-${DPR}x-metrics.json`), JSON.stringify({ T, DPR, viewport: [W, H], extra: EXTRA, off: a, on: b, neighboursIdentical: same }, null, 2))
 console.log('console errors', errorsTotal)
 process.exit(errorsTotal || !same ? 1 : 0)

@@ -45,6 +45,7 @@ Rules between agents: the 3D asset ↔ code contract is `design/cinematics/CONTR
 - `src/App.tsx`, `src/state/store.ts`, `src/types/portfolio.ts` — screen flow (`title | entering | boarding | play | leaving`), captions, SFX events (`window` event `pw:sfx`).
 - `src/content/*.ts` — all text, EN + ZH. `src/ui/*` — HUD, book, modals.
 - `public/models/*.glb` — shuttle, pilot, researcher, station, labpad, lab, elevator, observatory, NPCs (ARIA, COURIER-7, PONG-BOT, BYTE); `sky_galaxy.jpg`, `telescope_view_*.jpg`.
+- `public/models/district03-building.glb` — the first authored city tower (District 03), replacing one procedural block in `opening/SkylineCity.tsx`. **On by default since 2026-12-03** (approved by the owner); `?d03=0` shows the old procedural block for comparison. It downloads with the other lab models (counted in the Visit-my-lab progress, warmed by the shader prewarm); phones never load it. Code: `opening/district03.ts`, `opening/District03Building.tsx`; measurements: `tests/d03-trial.mjs`.
 - `design/blender/*.py` + `*.blend` — editable sources (real-world metres, named collections). `design/cinematics/build_flights.py` regenerates the flight JSONs (it already keeps the seated→standing exit camera). `design/renders/` — Cycles stills. `design/art-direction/ART_DIRECTION.md` — art notes.
 
 ## 6. Where it stands

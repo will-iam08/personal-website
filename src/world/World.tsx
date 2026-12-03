@@ -30,6 +30,8 @@ import { useLabReached } from './lazyGate'
 import { dprFor, quality } from './quality'
 import { QualityGovernor } from './QualityGovernor'
 import { frameGpu } from './opening/PostFx'
+import { d03Enabled } from './opening/district03'
+import { d03Placed, loadD03 } from './opening/District03Building'
 
 /** GPU name for the first quality guess (Chrome gives the real name; Safari/Firefox give a generic one, which maps to a safe tier). */
 function rendererName(gl: THREE.WebGLRenderer): string {
@@ -296,6 +298,15 @@ export const World: React.FC<WorldProps> = ({
     readyFiredRef.current = true
     onReady?.()
   }, [onReady])
+  // the station models are in; with District 03 on, also wait until its tower is in the scene, so the transit loader counts its
+  // download and the first prewarm after ready compiles it (nothing loads or compiles mid-flight)
+  const onModelsReady = useCallback(() => {
+    void d03Placed().then(fireReadyOnce)
+  }, [fireReadyOnce])
+
+  useEffect(() => {
+    if (webglAvailable && d03Enabled()) void loadD03() // start with the other models, not when the city mounts
+  }, [webglAvailable])
 
   useEffect(() => {
     if (!webglAvailable) {
@@ -436,7 +447,7 @@ export const World: React.FC<WorldProps> = ({
                 labBaked={!!lab?.baked}
                 labPresent={!!lab}
                 labLights={lab?.lights}
-                onModelsReady={fireReadyOnce}
+                onModelsReady={onModelsReady}
                 onBoardingAsk={onBoardingAsk}
                 onCaption={onCaption}
                 onTransitionEnd={onTransitionEnd}
