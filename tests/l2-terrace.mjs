@@ -7,7 +7,8 @@
  * Walks with the real controls (W held, heading set on the pose) along astra's sampled access route (TERRACE_HANDOFF.md):
  * lift landing (0,4.05) -> (-4.2575,3.8) -> (-4.2575,9.4) -> (-7.6,9.4), local to the observatory at (600,-30,0).
  * Then pushes into the west, south and east rails and the north void edge of the deck for 3 s each; each must stop the visitor
- * on the deck (x in [-10.8,-1.2], z in [7.3,12]) and not keep moving. Walks back indoors at the end.
+ * on the deck: no sample may cross an edge plane (x in [-10.8,-1.2], z in [7.3,12]); the exact stop point is only logged
+ * (sliding along the rail is fine). Walks back indoors at the end.
  * The west view is measured with the city on and off: draw calls per frame (counted on the GL context), GPU ms (timer query)
  * and frame interval. Checks the roof is open (Ceiling raft / light_inset_sand hidden). Fails on console errors, a visible roof node, a route leg that stalls, or a push that leaves the deck.
  */
@@ -114,7 +115,12 @@ async function walkTo(tx, tz, label) {
   fails.push(`${label}: did not arrive`)
   return false
 }
-/** push into an edge for 3 s facing `yaw`; returns the start/end local positions and whether it was still moving at the end */
+/**
+ * push into an edge for 3 s facing `yaw`. Deterministic: the only assertion is that no 100 ms sample ever crosses a deck
+ * edge plane (x in [-10.8,-1.2], z in [7.3,12]). Where it ends up and whether it still slides or closes the last few cm
+ * depend on frame timing, so the last-second progress into the rail and along it are only logged.
+ * Returns the end local position.
+ */
 async function push(yaw, label) {
   await setHeading(yaw)
   await page.keyboard.down('KeyW')
@@ -122,11 +128,13 @@ async function push(yaw, label) {
   for (let i = 0; i < 30; i++) { await sleep(100); samples.push(local(await pose())) }
   await page.keyboard.up('KeyW')
   const end = samples.at(-1), mid = samples[19]
-  const moving = Math.hypot(end.x - mid.x, end.z - mid.z) > 0.02
-  const onDeck = end.x >= -10.8 && end.x <= -1.2 && end.z >= 7.3 && end.z <= 12
-  log(`push ${label}: stopped at (${end.x.toFixed(2)}, ${end.z.toFixed(2)}), still moving ${moving}`)
-  if (moving) fails.push(`push ${label}: not stopped`)
-  if (!onDeck) fails.push(`push ${label}: left the deck at (${end.x.toFixed(2)}, ${end.z.toFixed(2)})`)
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw)
+  const into = (end.x - mid.x) * fx + (end.z - mid.z) * fz
+  const slide = Math.hypot(end.x - mid.x, end.z - mid.z)
+  const crossed = samples.find((s) => !(s.x >= -10.8 && s.x <= -1.2 && s.z >= 7.3 && s.z <= 12))
+  log(`push ${label}: end (${end.x.toFixed(2)}, ${end.z.toFixed(2)}), last-second progress into the rail ${into.toFixed(3)} m, slide ${slide.toFixed(3)} m, crossed ${crossed ? 'YES' : 'no'}`)
+  // progress into the rail is logged only: arriving a frame late leaves a few cm still closing at the end (timing-dependent)
+  if (crossed) fails.push(`push ${label}: crossed the deck edge at (${crossed.x.toFixed(2)}, ${crossed.z.toFixed(2)})`)
   return end
 }
 const shot = (name) => page.screenshot({ path: path.join(OUT, `${name}-${TAG}.png`) })

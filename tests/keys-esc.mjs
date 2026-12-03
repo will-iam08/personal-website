@@ -6,7 +6,8 @@
  * Checks:
  *  1. boarding cinematic (fly-in), pointer locked: Esc releases the mouse only — no skip (skipNonce unchanged), no screen
  *     change, the cinematic keeps playing; a late synthetic Esc keydown (Firefox/Safari deliver it) changes nothing either;
- *  2. a short Space tap does not skip; holding Space 0.6 s does (ring on SKIP, screenshot mid-hold);
+ *  2. a short Space tap does not skip; holding Space 0.6 s does (ring on SKIP, screenshot mid-hold); Space still held
+ *     (auto-repeat) after the skip does not jump on landing; after one release Space jumps again;
  *  3. in the lab: "Click to look around" card first; arrow keys walk but never turn the view;
  *  4. locked → Esc: still in the lab, same position, "Click to resume" card;
  *  5. elevator panel: Esc does not step out, Q does;
@@ -98,11 +99,26 @@ await sleep(330)
 check((await page.evaluate(() => document.querySelector('[data-testid="skip-btn"]')?.dataset.hold)) === '1', 'holding Space fills the SKIP ring')
 await shot('01-skip-hold-ring.png')
 await sleep(450)
-await page.keyboard.up('Space')
 check((await S('s.skipNonce')) === n0 + 1, 'holding Space 0.6 s skips once')
+// keep holding through the landing: Chrome auto-repeats keydown while a key is held, Playwright does not, so pump repeats
+await page.evaluate(() => { window.__spacePump = setInterval(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', repeat: true, bubbles: true })), 50) })
 await waitFor(async () => (await S('s.screen')) === 'play', 60000, 'play')
 await waitFor(async () => (await S('s.floor')) === 'rooftop', 5000, 'rooftop')
-await sleep(2800)
+await sleep(1200)
+const ys = []
+for (let i = 0; i < 20; i++) { ys.push((await pose()).y); await sleep(80) }
+await page.evaluate(() => clearInterval(window.__spacePump))
+check((await S('s.skipNonce')) === n0 + 1, 'Space held after the skip never skips a second time')
+check(Math.max(...ys) - Math.min(...ys) < 0.05, `Space still held after the skip does not jump on landing (Δy ${(Math.max(...ys) - Math.min(...ys)).toFixed(3)} m)`)
+await page.keyboard.up('Space')
+await sleep(300)
+const yGround = (await pose()).y
+await page.keyboard.down('Space'); await sleep(120)
+let yTop = yGround
+for (let i = 0; i < 10; i++) { yTop = Math.max(yTop, (await pose()).y); await sleep(40) }
+await page.keyboard.up('Space')
+check(yTop - yGround > 0.1, `after releasing Space once, Space jumps again (+${(yTop - yGround).toFixed(2)} m)`)
+await sleep(1500)
 
 // ---------- 3. first hint, HUD, arrows ----------
 check((await hintKind()) === 'first', `"Click to look around" card before the first click (${await hintKind()})`)
