@@ -3,6 +3,7 @@ import { content } from '@/content'
 import { requestWorldTeleport, selectPaused, ui as uiText, useAppStore } from '@/state'
 import type { UIStringKey } from '@/types/portfolio'
 import { INFO_STATIONS } from './Info'
+import { QualityButton } from './QualityButton'
 import { play, useS, useX } from './hooks'
 import type { XKey } from './strings'
 
@@ -103,6 +104,7 @@ export function Hud({ leaving }: { leaving: boolean }) {
       <div className="nn-acts">
         <button className="nn-chip" onClick={() => { play('click'); useAppStore.getState().setScreen('leaving') }}>{x('backTitle')} <span>esc</span></button>
         <button className="nn-chip" onClick={() => { play('click'); useAppStore.getState().setScreen('entering') }}>{x('replay')}</button>
+        <QualityButton className="nn-chip" />
       </div>
       <Stats />
       <Pill />

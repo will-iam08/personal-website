@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { QualityButton } from './QualityButton'
 import { content } from '@/content'
 import { useAppStore } from '@/state'
 import { play, useS, useX } from './hooks'
@@ -61,6 +62,7 @@ export function TitleScreen({ phase }: { phase: 'idle' | 'out' | 'in' }) {
         <div className="nn-row">
           <button className="nn-btn" onClick={() => { play('click'); openModal('resume') }}>{s('hud.resume')}</button>
           <button className="nn-btn" onClick={() => { play('click'); toggleLocale() }}>{s('hud.language')}</button>
+          <QualityButton className="nn-btn" />
         </div>
       </nav>
       <div className="nn-corner nn-corner--l">v5 · <a href={content.profile.githubUrl} target="_blank" rel="noopener noreferrer">github.com/{content.profile.githubUser}</a></div>

@@ -1,3 +1,4 @@
+import { QA_HOOKS } from '@/state/qa'
 import React, { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type * as THREE from 'three'
 import { Canvas } from '@react-three/fiber'
@@ -24,6 +25,36 @@ import { ElevatorPanel } from './ElevatorPanel'
 import { ObservatoryL2, ObservatoryOverlay } from './ObservatoryL2'
 import { loadLabModel, type LabData } from './labModel'
 import { useLabReached } from './lazyGate'
+import { dprFor, quality } from './quality'
+import { QualityGovernor } from './QualityGovernor'
+import { frameGpu } from './opening/PostFx'
+
+/** GPU name for the first quality guess (Chrome gives the real name; Safari/Firefox give a generic one, which maps to a safe tier). */
+function rendererName(gl: THREE.WebGLRenderer): string {
+  try {
+    const ctx = gl.getContext()
+    const dbg = ctx.getExtension('WEBGL_debug_renderer_info')
+    return String(dbg ? ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : ctx.getParameter(ctx.RENDERER))
+  } catch {
+    return ''
+  }
+}
+
+/** canvas pixel ratio from the quality tier and the window size (re-evaluated on resize / tier change) */
+function useQualityDpr(): number {
+  const calc = () => dprFor(quality.spec, window.innerWidth, window.innerHeight, window.devicePixelRatio || 1)
+  const [dpr, setDpr] = useState(calc)
+  useEffect(() => {
+    const upd = () => setDpr(calc())
+    const off = quality.subscribe(upd)
+    window.addEventListener('resize', upd)
+    return () => {
+      off()
+      window.removeEventListener('resize', upd)
+    }
+  }, [])
+  return dpr
+}
 
 /** Imperative helper matching `src/state/world-events.ts` (`pw:world-teleport`). */
 export function requestWorldTeleport(target: StationId | ChapterId): void {
@@ -239,8 +270,9 @@ export const World: React.FC<WorldProps> = ({
     projectShowcase.setIndex(storeProjectIndex)
   }, [projectShowcase, storeProjectIndex])
 
+  const dpr = useQualityDpr()
   const playerPoseRef = useRef<PlayerPose>({ ...ROOFTOP_SPAWN })
-  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__pose = playerPoseRef
+  if (QA_HOOKS) (window as unknown as Record<string, unknown>).__pose = playerPoseRef
   const camZRef = useRef<number>(170)
   const rainStretchRef = useRef<number>(1)
   const mobileInputRef = useRef(createInitialMobileInput())
@@ -248,7 +280,7 @@ export const World: React.FC<WorldProps> = ({
   const focusedStationRef = useRef<StationId | null>(null)
   const nearStationRef = useRef<StationId | null>(null)
   const rideRef = useRef<RideState | null>(null)
-  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__ride = rideRef
+  if (QA_HOOKS) (window as unknown as Record<string, unknown>).__ride = rideRef
   const rideFadeRef = useRef<HTMLDivElement | null>(null)
   const readyFiredRef = useRef<boolean>(false)
   const flashTimerRef = useRef<number | null>(null)
@@ -372,17 +404,18 @@ export const World: React.FC<WorldProps> = ({
       {webglAvailable ? (
         <WorldErrorBoundary fallback={fallbackNode}>
           <Canvas
-            // Realistic pipeline: full resolution (device pixel ratio, capped at 2), MSAA in the composer, ACES + sRGB out (PostFx).
-            dpr={[1, 2]}
+            // Realistic pipeline, ACES + sRGB out (PostFx). Pixel ratio, MSAA and bloom size follow the quality tier (quality.ts).
+            dpr={dpr}
             camera={{ fov: 56, near: 0.25, far: 1500, position: [0, 8, 170] }}
             gl={{ antialias: false, powerPreference: 'high-performance' }}
             style={{ width: '100%', height: '100%' }}
-            onCreated={({ gl }) => {
+            onCreated={({ gl, scene }) => {
               gl.setClearColor('#05060d', 1)
               gl.outputColorSpace = 'srgb'
               setMaxAnisotropy(gl)
+              quality.init(rendererName(gl))
               // dev-only: lets tests/v5-flow.mjs read renderer.info (draw calls, textures)
-              if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__renderer = gl
+              if (QA_HOOKS) Object.assign(window as unknown as Record<string, unknown>, { __renderer: gl, __scene: scene, __quality: quality, __frameGpu: frameGpu })
             }}
           >
             <Suspense fallback={null}>
@@ -436,6 +469,7 @@ export const World: React.FC<WorldProps> = ({
             <ElevatorCab rideRef={rideRef} reducedMotion={reducedMotion} />
             <ObservatoryL2 poseRef={playerPoseRef} screen={screen} reducedMotion={reducedMotion} rideRef={rideRef} />
 
+            <QualityGovernor />
             <PlayerController
               layout={layout}
               screen={screen}
