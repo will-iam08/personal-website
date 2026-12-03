@@ -22,6 +22,7 @@ import { LabTowerAndStations } from './LabTowerAndStations'
 import { LabNpcs } from './LabNpcs'
 import { ElevatorCab, type RideState } from './ElevatorRide'
 import { ElevatorPanel } from './ElevatorPanel'
+import { LookOverlay } from './LookOverlay'
 import { ObservatoryL2, ObservatoryOverlay } from './ObservatoryL2'
 import { loadLabModel, type LabData } from './labModel'
 import { useLabReached } from './lazyGate'
@@ -506,6 +507,7 @@ export const World: React.FC<WorldProps> = ({
             }}
           />
 
+          <LookOverlay locale={locale} />
           <ElevatorPanel locale={locale} />
           <ObservatoryOverlay locale={locale} reducedMotion={reducedMotion} />
 

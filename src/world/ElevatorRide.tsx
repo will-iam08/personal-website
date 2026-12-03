@@ -9,12 +9,16 @@ import { whenLabReached } from './lazyGate'
 /**
  * Elevator ride scene (`public/models/elevator.glb`, CONTRACT.md §7) with procedural fallback while loading or on error.
  *
- * Storyboard (4.00 s):
- *   0.00–0.70 s: DoorsClose (1.20 s clip scrubbed linearly over 0.70 s), Screen_Floor shows origin (L1 ↓ / B1 ↑).
- *   0.70–3.30 s: Doors clamped closed; ShaftLoopNear & ShaftLoopFar scroll modulo 8 m with parallax (+Y on descent, -Y on ascent);
- *                Screen_Floor flips cleanly at t = 2.00 s to destination floor (B1 / L1); subtle cab micro-vibration.
- *   3.30–3.90 s: DoorsOpen (1.20 s clip scrubbed linearly over 0.60 s) revealing the illuminated destination vestibule.
- *   3.90–4.00 s: Smooth hand-off releasing the player into the destination hall.
+ * Storyboard (5.45 s, 2026-12-03 "real lift" pass):
+ *   0.00–1.20 s: DoorsClose at its authored speed (1.20 s clip), Screen_Floor shows the origin floor.
+ *   1.20–1.45 s: doors shut, a short pause before the car moves.
+ *   1.45–2.25 s: jerk-limited ease-in acceleration (velocity follows (1 - cos πu) / 2).
+ *   2.25–3.15 s: constant speed; ShaftLoopNear / ShaftLoopFar scroll with parallax, light vibration scaled by speed.
+ *   3.15–3.95 s: ease-out deceleration (mirror of the acceleration).
+ *   3.95–4.25 s: the car settles with a small damped bounce; Screen_Floor shows the arrival diamond.
+ *   4.25–5.45 s: DoorsOpen at its authored speed (1.20 s clip); the veil fades over the last 0.25 s and the visitor
+ *                steps out on the destination floor.
+ * The ride never turns the camera: the visitor keeps mouse look (pointer lock or drag) the whole time.
  */
 export const ELEVATOR_ORIGIN = new THREE.Vector3(0, -400, 0)
 /** Cab-local eye (CamElevator) and look targets (front doorway + Screen_Floor; rear smoked glass shaft view). */
@@ -45,6 +49,8 @@ export interface RideState {
   dir: 1 | -1
   fromLabel: string
   toLabel: string
+  /** floor codes from origin to destination; the indicator steps through them during the travel */
+  path?: string[]
   sfxCloseFired: boolean
   sfxFlipFired: boolean
   sfxOpenFired: boolean
@@ -52,12 +58,16 @@ export interface RideState {
 }
 
 export const RIDE_T = {
-  closeEnd: 0.7,
-  flip: 2.0,
-  settleStart: 2.9,
-  openStart: 3.3,
-  openEnd: 3.9,
-  end: 4.0,
+  closeEnd: 1.2,
+  departStart: 1.45,
+  accelEnd: 2.25,
+  decelStart: 3.15,
+  arrive: 3.95,
+  openStart: 4.25,
+  openEnd: 5.45,
+  /** the hand-off veil fades in from here to `end` */
+  fadeStart: 5.2,
+  end: 5.45,
 } as const
 
 /** Positive modulo: always returns [0, m). */
@@ -65,15 +75,66 @@ function posMod(v: number, m: number): number {
   return ((v % m) + m) % m
 }
 
-/** Smooth displacement integral f(u) = u - sin(2πu)/(2π) with zero velocity at u=0 and u=1. */
-export function rideTravelProgress(t: number): { travelFrac: number; speedNorm: number } {
-  const span = RIDE_T.openStart - RIDE_T.closeEnd
-  if (t <= RIDE_T.closeEnd) return { travelFrac: 0, speedNorm: 0 }
-  if (t >= RIDE_T.openStart) return { travelFrac: 1, speedNorm: 0 }
-  const u = (t - RIDE_T.closeEnd) / span
-  const travelFrac = u - Math.sin(Math.PI * 2 * u) / (Math.PI * 2)
-  const s = Math.sin(Math.PI * u)
-  return { travelFrac, speedNorm: s * s }
+const TA = RIDE_T.accelEnd - RIDE_T.departStart
+const TC = RIDE_T.decelStart - RIDE_T.accelEnd
+const TD = RIDE_T.arrive - RIDE_T.decelStart
+/** distance covered over the trip at unit top speed */
+const D_UNIT = TA / 2 + TC + TD / 2
+
+/**
+ * Car motion at ride time `t`: S-curve trapezoid (ease-in, constant speed, ease-out).
+ * travelFrac 0..1 of the trip, speedNorm 0..1 of top speed, accelNorm -1..1 (+ speeding up, - slowing down).
+ */
+export function rideTravelProgress(t: number): { travelFrac: number; speedNorm: number; accelNorm: number } {
+  if (t <= RIDE_T.departStart) return { travelFrac: 0, speedNorm: 0, accelNorm: 0 }
+  if (t >= RIDE_T.arrive) return { travelFrac: 1, speedNorm: 0, accelNorm: 0 }
+  if (t < RIDE_T.accelEnd) {
+    const u = (t - RIDE_T.departStart) / TA
+    const x = TA * (u / 2 - Math.sin(Math.PI * u) / (2 * Math.PI))
+    return { travelFrac: x / D_UNIT, speedNorm: (1 - Math.cos(Math.PI * u)) / 2, accelNorm: Math.sin(Math.PI * u) }
+  }
+  if (t < RIDE_T.decelStart) {
+    return { travelFrac: (TA / 2 + (t - RIDE_T.accelEnd)) / D_UNIT, speedNorm: 1, accelNorm: 0 }
+  }
+  const u = (t - RIDE_T.decelStart) / TD
+  const x = TA / 2 + TC + TD * (u / 2 + Math.sin(Math.PI * u) / (2 * Math.PI))
+  return { travelFrac: x / D_UNIT, speedNorm: (1 + Math.cos(Math.PI * u)) / 2, accelNorm: -Math.sin(Math.PI * u) }
+}
+
+/**
+ * Cab-relative eye offset in metres at ride time `t` for travel direction `dir` (+1 up): the body lags a little
+ * under acceleration, light vibration while moving, and a damped settle bounce on arrival. Max ~1.3 cm; never rotates.
+ */
+export function rideEyeOffset(t: number, dir: 1 | -1, out: { x: number; y: number }): { x: number; y: number } {
+  const { speedNorm, accelNorm } = rideTravelProgress(t)
+  let y = -dir * accelNorm * 0.011
+  let x = 0
+  if (speedNorm > 0.002) {
+    y += (Math.sin(t * 61) * 0.0011 + Math.sin(t * 97 + 0.8) * 0.0007) * speedNorm
+    x += (Math.sin(t * 53 + 0.3) * 0.0008 + Math.sin(t * 83) * 0.0005) * speedNorm
+  }
+  if (t > RIDE_T.arrive) {
+    const a = t - RIDE_T.arrive
+    // the car overshoots a touch in the travel direction, then settles (~2.8 Hz, 0.13 s decay)
+    y += dir * 0.012 * Math.exp(-a / 0.13) * Math.sin(2 * Math.PI * 2.8 * a)
+  }
+  out.x = x
+  out.y = y
+  return out
+}
+
+/** Floor codes from origin to destination, inclusive (L2 -> B1 passes L1). */
+export function ridePath(from: ElevFloor, to: ElevFloor): string[] {
+  const order: ElevFloor[] = ['basement', 'main', 'l2']
+  const a = ELEV_LEVEL[from]
+  const b = ELEV_LEVEL[to]
+  const step = b >= a ? 1 : -1
+  const out: string[] = []
+  for (let i = a; ; i += step) {
+    out.push(ELEV_CODE[order[i]])
+    if (i === b) break
+  }
+  return out
 }
 
 interface FloorScreenRig {
@@ -421,11 +482,13 @@ export const ElevatorCab: React.FC<{
     const t = r.vt
     const idle = r.phase !== 'ride'
 
-    // 1. Floor OLED indicator (Screen_Floor): origin -> flip at t = 2.0 s -> arrived settle at t >= 3.1 s
+    // 1. Floor OLED indicator (Screen_Floor): origin, each floor passed during the travel, arrival diamond on the settle
+    const { travelFrac, speedNorm } = rideTravelProgress(idle ? 0 : t)
     const phase: 'closing' | 'moving' | 'arrived' = idle
       ? 'arrived'
-      : t < RIDE_T.closeEnd ? 'closing' : t < RIDE_T.openStart - 0.15 ? 'moving' : 'arrived'
-    const label = t < RIDE_T.flip ? r.fromLabel : r.toLabel
+      : t < RIDE_T.departStart ? 'closing' : t < RIDE_T.arrive ? 'moving' : 'arrived'
+    const path = r.path && r.path.length > 1 ? r.path : [r.fromLabel, r.toLabel]
+    const label = idle ? r.fromLabel : path[Math.min(path.length - 1, Math.round(travelFrac * (path.length - 1)))]
     screenRig.draw(label, r.dir, phase)
 
     // 2. DoorsOpen / DoorsClose progress (0 = closed, 1 = open)
@@ -471,8 +534,8 @@ export const ElevatorCab: React.FC<{
     }
 
     // 3. Shaft scrolling (positive modulo 8 m; +Y on descent dir=-1, -Y on ascent dir=+1; held still on reducedMotion)
-    const { travelFrac, speedNorm } = rideTravelProgress(t)
-    const totalVerticalSpan = 24.0 // 3 full 8 m shaft cycles across the ride
+    // 10 m per floor travelled: ~5.9 m/s top speed for one floor, like a fast office lift
+    const totalVerticalSpan = 10.0 * Math.max(1, path.length - 1)
     const signedTravel = -r.dir * totalVerticalSpan * travelFrac
     if (glbRig) {
       if (glbRig.shaftNear) {

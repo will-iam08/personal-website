@@ -20,19 +20,20 @@ import {
 } from './layout'
 import {
   CAB_EYE,
-  CAB_EYE_REAR,
   CAB_LOOK_DOOR,
-  CAB_LOOK_REAR,
   ELEV_CODE,
   ELEV_LEVEL,
   type ElevFloor,
   ELEVATOR_ORIGIN,
   RIDE_T,
-  rideTravelProgress,
+  rideEyeOffset,
+  ridePath,
   type RideState,
 } from './ElevatorRide'
 import { isL2Pos, L2, scopeState } from './l2'
 import type { MobileInputState } from './MobileControls'
+import { LOOK, LOOK_UI_EVENT, type LookUiState, rayHitsShuttle, shuttleTarget } from './interact'
+import { QA_HOOKS } from '@/state/qa'
 
 export interface TeleportDetail {
   target: StationId | ChapterId
@@ -50,10 +51,9 @@ const FRONT_LOOK_PITCH = Math.atan2(
   CAB_LOOK_DOOR.y - CAB_EYE.y,
   Math.hypot(CAB_LOOK_DOOR.x - CAB_EYE.x, CAB_LOOK_DOOR.z - CAB_EYE.z),
 )
-const REAR_LOOK_PITCH = Math.atan2(
-  CAB_LOOK_REAR.y - CAB_EYE_REAR.y,
-  Math.hypot(CAB_LOOK_REAR.x - CAB_EYE_REAR.x, CAB_LOOK_REAR.z - CAB_EYE_REAR.z),
-)
+/** Esc that released pointer lock must not also fly the visitor back to the title (UIRoot listens for Esc too). */
+const LOCK_ESC_GRACE_MS = 350
+const CENTER_NDC = new THREE.Vector2(0, 0)
 
 function cubicEaseInOut(k: number): number {
   return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2
@@ -181,6 +181,24 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   const pointerNdcRef = useRef<THREE.Vector2>(new THREE.Vector2(0, 0))
   const lerpEyeRef = useRef<THREE.Vector3>(new THREE.Vector3())
   const lerpLookRef = useRef<THREE.Vector3>(new THREE.Vector3())
+
+  // Mouse look (2026-12-03): pointer lock after a click on the scene, drag-look as the fallback (touch, or before locking).
+  // Mouse deltas collect here and are applied with light smoothing in useFrame, to the walking pose or, in the cab, to rideLook.
+  const lookPendingRef = useRef({ yaw: 0, pitch: 0 })
+  /** cab-relative look while in the elevator (yaw 0 = facing the doors) */
+  const rideLookRef = useRef({ yaw: 0, pitch: FRONT_LOOK_PITCH })
+  const rideEyeOffRef = useRef({ x: 0, y: 0 })
+  /** the visitor had pointer lock when stepping into the cab: lock again on the floor pick (a user gesture) */
+  const relockOnPickRef = useRef(false)
+  const lockReleasedAtRef = useRef(-1e9)
+  const requestLockRef = useRef<() => void>(() => {})
+  /** last mouse position over the canvas (NDC) for hover; null when the pointer left or the last input was touch */
+  const hoverNdcRef = useRef<THREE.Vector2 | null>(null)
+  const hoverRef = useRef<'shuttle' | null>(null)
+  const lookUiKeyRef = useRef('')
+  const finePointerRef = useRef<boolean>(
+    typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)').matches,
+  )
 
   const frozen = paused || screen !== 'play'
   const frozenRef = useRef(frozen)
@@ -348,6 +366,11 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         sfxOpenFired: false,
         endFired: false,
       }
+      rideLookRef.current.yaw = 0
+      rideLookRef.current.pitch = FRONT_LOOK_PITCH
+      lookPendingRef.current.yaw = lookPendingRef.current.pitch = 0
+      // the floor panel needs the cursor; remember the lock so the pick (a click / key press) can take it back
+      relockOnPickRef.current = !!document.pointerLockElement
       if (document.pointerLockElement) document.exitPointerLock()
       if (nearStationRef.current !== null) {
         nearStationRef.current = null
@@ -376,6 +399,38 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       return
     }
     onInteractRef.current(id)
+  }
+
+  /** Return trip: board the parked shuttle (same as the HUD "back to station" chip and Esc). */
+  const boardShuttle = () => {
+    swingTimerRef.current = INTERACT_SWING_DURATION
+    window.dispatchEvent(new CustomEvent('pw:sfx', { detail: 'click' }))
+    useAppStore.getState().setScreen('leaving')
+  }
+
+  /**
+   * Raycast at `ndc` (pointer position, or the screen centre under pointer lock) for something to click:
+   * the parked shuttle (rooftop only), then station proxies (stopping at the first opaque blocker). Returns true if it acted.
+   */
+  const clickAt = (ndc: THREE.Vector2): boolean => {
+    const rc = raycasterRef.current
+    rc.far = 36
+    rc.setFromCamera(ndc, camera)
+    if (floorRef.current === 'rooftop' && rayHitsShuttle(rc.ray)) {
+      boardShuttle()
+      return true
+    }
+    if (!raycastWorldRef.current) return false
+    const hits = rc.intersectObjects(raycastWorldRef.current.children, true)
+    for (const hit of hits) {
+      const targetId = findStationId(hit.object)
+      if (targetId) {
+        execTriggerRef.current(targetId)
+        return true
+      }
+      if (isOpaqueBlocker(hit.object)) break
+    }
+    return false
   }
 
   const handlePrimaryInteractKeyOrTap = (): boolean => {
@@ -409,6 +464,8 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   applyTeleportRef.current = applyTeleport
   const primaryInteractRef = useRef(handlePrimaryInteractKeyOrTap)
   primaryInteractRef.current = handlePrimaryInteractKeyOrTap
+  const clickAtRef = useRef(clickAt)
+  clickAtRef.current = clickAt
 
   // Initialize / switch curves whenever `screen` changes
   useEffect(() => {
@@ -519,7 +576,12 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       r.dir = down ? -1 : 1
       r.fromLabel = ELEV_CODE[r.originFloor]
       r.toLabel = ELEV_CODE[choice]
+      r.path = ridePath(r.originFloor, choice)
       r.sfxCloseFired = r.sfxFlipFired = r.sfxOpenFired = false
+      if (relockOnPickRef.current) {
+        relockOnPickRef.current = false
+        requestLockRef.current()
+      }
     }
     window.addEventListener(WORLD_TELEPORT_EVENT, onTeleport)
     window.addEventListener('pw:world-primary-interact', onPrimaryInteractEvent)
@@ -540,6 +602,16 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
+        return
+      }
+
+      // Esc while the mouse is locked only releases the mouse (the browser does that); it must not also leave the lab
+      if (
+        e.key === 'Escape' &&
+        (document.pointerLockElement === dom || performance.now() - lockReleasedAtRef.current < LOCK_ESC_GRACE_MS)
+      ) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
         return
       }
 
@@ -577,14 +649,39 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     let lastClientY = 0
     let travelPx = 0
 
+    const requestLock = () => {
+      if (document.pointerLockElement === dom || !dom.requestPointerLock) return
+      try {
+        // Chrome returns a promise that rejects if the visitor released the lock a moment ago; never surface that
+        void Promise.resolve(dom.requestPointerLock()).catch(() => {})
+      } catch {
+        /* pointer lock unavailable: drag-look keeps working */
+      }
+    }
+    requestLockRef.current = requestLock
+
+    const onLockChange = () => {
+      if (document.pointerLockElement !== dom) {
+        lockReleasedAtRef.current = performance.now()
+        lookPendingRef.current.yaw = lookPendingRef.current.pitch = 0
+      } else {
+        hoverNdcRef.current = null
+      }
+    }
+
+    /** queue a look delta (applied with light smoothing in useFrame) */
+    const addLook = (dx: number, dy: number, sens: number) => {
+      lookPendingRef.current.yaw -= dx * sens
+      lookPendingRef.current.pitch -= dy * sens
+    }
+
     const onMouseMoveLocked = (e: MouseEvent) => {
-      if (frozenRef.current || activeFocusRef.current) return
       if (document.pointerLockElement !== dom) return
-      poseRef.current.yaw -= e.movementX * 0.0022
-      poseRef.current.pitch = Math.max(
-        -1.15,
-        Math.min(1.15, poseRef.current.pitch - e.movementY * 0.0022),
-      )
+      if (frozenRef.current || activeFocusRef.current) return
+      if (rideRef.current?.phase === 'select') return
+      // Chrome occasionally reports one huge jump when the lock engages or the window regains focus
+      if (Math.abs(e.movementX) > LOOK.spikePx || Math.abs(e.movementY) > LOOK.spikePx) return
+      addLook(e.movementX, e.movementY, LOOK.lockSens)
     }
 
     const onPointerDown = (e: PointerEvent) => {
@@ -592,7 +689,9 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       if (e.button !== 0 && e.pointerType === 'mouse') return
 
       if (document.pointerLockElement === dom) {
-        primaryInteractRef.current()
+        // locked: click whatever is under the centre reticle, else the usual "interact with what I'm near"
+        if (rideRef.current) return
+        if (!clickAtRef.current(CENTER_NDC)) primaryInteractRef.current()
         return
       }
 
@@ -607,7 +706,15 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       if (rect.width > 0 && rect.height > 0) {
         mouseTargetRef.current.mx = (e.clientX - rect.left) / rect.width - 0.5
         mouseTargetRef.current.my = (e.clientY - rect.top) / rect.height - 0.5
+        if (e.pointerType === 'mouse' && document.pointerLockElement !== dom && e.target === dom) {
+          const n = hoverNdcRef.current ?? new THREE.Vector2()
+          n.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1)
+          hoverNdcRef.current = n
+        } else {
+          hoverNdcRef.current = null
+        }
       }
+      if (e.pointerType === 'mouse') finePointerRef.current = true
 
       if (frozenRef.current || activeFocusRef.current) return
       if (dragPointerId !== e.pointerId) return
@@ -619,41 +726,35 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       lastClientY = e.clientY
       travelPx += Math.hypot(dx, dy)
 
-      const sensitivity = e.pointerType === 'touch' ? 0.0046 : 0.0042
-      poseRef.current.yaw -= dx * sensitivity
-      poseRef.current.pitch = Math.max(
-        -0.85,
-        Math.min(0.75, poseRef.current.pitch - dy * sensitivity),
-      )
+      addLook(dx, dy, e.pointerType === 'touch' ? LOOK.touchSens : LOOK.dragSens)
     }
 
     const onPointerUp = (e: PointerEvent) => {
       if (dragPointerId !== e.pointerId) return
       dragPointerId = null
       if (frozenRef.current) return
+      if (e.pointerType !== 'mouse') finePointerRef.current = false
 
       if (travelPx < 8 && document.pointerLockElement !== dom) {
+        const ride = rideRef.current
+        if (ride) {
+          // in the moving cab a click takes the mouse for looking around (the floor panel needs the cursor, so not while picking)
+          if (ride.phase === 'ride' && e.pointerType === 'mouse') requestLock()
+          return
+        }
         const rect = dom.getBoundingClientRect()
-        if (rect.width > 0 && rect.height > 0 && raycastWorldRef.current) {
+        if (rect.width > 0 && rect.height > 0) {
           pointerNdcRef.current.set(
             ((e.clientX - rect.left) / rect.width) * 2 - 1,
             -((e.clientY - rect.top) / rect.height) * 2 + 1,
           )
-          const rc = raycasterRef.current
-          rc.far = 36
-          rc.setFromCamera(pointerNdcRef.current, camera)
-          const hits = rc.intersectObjects(raycastWorldRef.current.children, true)
-          for (const hit of hits) {
-            const targetId = findStationId(hit.object)
-            if (targetId) {
-              execTriggerRef.current(targetId)
-              return
-            }
-            if (isOpaqueBlocker(hit.object)) break
-          }
+          if (clickAtRef.current(pointerNdcRef.current)) return
         }
         if (activeFocusRef.current) {
           unfocusRef.current()
+        } else if (e.pointerType === 'mouse' && !scopeState.active) {
+          // a plain click on the scene: mouse look (Esc gives the cursor back)
+          requestLock()
         } else {
           swingTimerRef.current = INTERACT_SWING_DURATION
         }
@@ -664,6 +765,10 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       dragPointerId = null
     }
 
+    const onPointerLeave = () => {
+      hoverNdcRef.current = null
+    }
+
     window.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('keyup', onKeyUp)
     window.addEventListener('blur', onWindowBlur)
@@ -672,8 +777,14 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
     window.addEventListener('pointercancel', onPointerCancel)
+    document.addEventListener('pointerlockchange', onLockChange)
+    dom.addEventListener('pointerleave', onPointerLeave)
 
     return () => {
+      document.removeEventListener('pointerlockchange', onLockChange)
+      dom.removeEventListener('pointerleave', onPointerLeave)
+      if (document.pointerLockElement === dom) document.exitPointerLock()
+      dom.style.cursor = ''
       window.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onWindowBlur)
@@ -685,6 +796,52 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     }
   }, [camera, gl, poseRef, raycastWorldRef])
 
+  const cursorRef = useRef('')
+  /**
+   * Per frame, cheap: one ray/box test against the parked shuttle while on the rooftop (pointer position, or the centre
+   * reticle under pointer lock), the cursor, the hover highlight target and the overlay state (event only on change).
+   */
+  const updateLookUi = () => {
+    const dom = gl.domElement
+    const locked = document.pointerLockElement === dom
+    const ride = rideRef.current
+    const inFree =
+      screen === 'play' && !paused && !activeFocusRef.current && !focusAnimRef.current && !scopeState.active && (!ride || ride.phase === 'ride')
+    let hover: 'shuttle' | null = null
+    if (inFree && !ride && floorRef.current === 'rooftop' && shuttleTarget.boardable) {
+      const ndc = locked ? CENTER_NDC : hoverNdcRef.current
+      if (ndc) {
+        const rc = raycasterRef.current
+        rc.setFromCamera(ndc, camera)
+        if (rayHitsShuttle(rc.ray)) hover = 'shuttle'
+      }
+    }
+    if (hover !== hoverRef.current) {
+      hoverRef.current = hover
+      shuttleTarget.highlight = hover ? 1 : 0
+    }
+    const cursor = hover && !locked ? 'pointer' : ''
+    if (cursor !== cursorRef.current) {
+      cursorRef.current = cursor
+      dom.style.cursor = cursor
+    }
+    const mode: LookUiState['mode'] = !inFree ? 'off' : locked ? 'locked' : finePointerRef.current ? 'free' : 'off'
+    const key = `${mode}|${hover ?? ''}`
+    if (key !== lookUiKeyRef.current) {
+      lookUiKeyRef.current = key
+      window.dispatchEvent(new CustomEvent<LookUiState>(LOOK_UI_EVENT, { detail: { mode, hover } }))
+    }
+  }
+  if (QA_HOOKS) {
+    ;(window as unknown as Record<string, unknown>).__look = {
+      rideLook: rideLookRef.current,
+      ui: () => lookUiKeyRef.current,
+      hover: () => hoverRef.current,
+      locked: () => document.pointerLockElement === gl.domElement,
+      shuttle: shuttleTarget,
+    }
+  }
+
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05)
     const pose = poseRef.current
@@ -692,6 +849,27 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     const mt = mouseTargetRef.current
     mt.tx += (mt.mx - mt.tx) * Math.min(1, dt * 3.5)
     mt.ty += (mt.my - mt.ty) * Math.min(1, dt * 3.5)
+
+    // ── mouse look: apply the queued deltas with light smoothing (to the cab look while riding, else the walking pose) ──
+    {
+      const pend = lookPendingRef.current
+      if (pend.yaw !== 0 || pend.pitch !== 0) {
+        const blocked = screen !== 'play' || paused || !!activeFocusRef.current || scopeState.active
+        if (blocked) {
+          pend.yaw = pend.pitch = 0
+        } else {
+          const k = reducedMotion ? 1 : 1 - Math.exp(-dt / LOOK.smoothTau)
+          const dy = Math.abs(pend.yaw) < 1e-5 ? pend.yaw : pend.yaw * k
+          const dp = Math.abs(pend.pitch) < 1e-5 ? pend.pitch : pend.pitch * k
+          pend.yaw -= dy
+          pend.pitch -= dp
+          const tgt = rideRef.current ? rideLookRef.current : pose
+          tgt.yaw += dy
+          tgt.pitch = Math.max(LOOK.pitchMin, Math.min(LOOK.pitchMax, tgt.pitch + dp))
+        }
+      }
+    }
+    updateLookUi()
 
     // ── v4: every non-play screen is driven by the station opening director (src/world/opening) ──
     if (screen !== 'play') {
@@ -731,7 +909,8 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         ride.vt = 0
         rt = 0
       } else if (ride.phase === 'reopen') {
-        const u = Math.min(1, ride.enterT / 1.3)
+        // doors close and reopen at the clips' own speed (1.2 s + 1.2 s)
+        const u = Math.min(1, ride.enterT / (RIDE_T.closeEnd + (RIDE_T.openEnd - RIDE_T.openStart)))
         ride.vt = u < 0.5 ? (u / 0.5) * RIDE_T.closeEnd : RIDE_T.openStart + ((u - 0.5) / 0.5) * (RIDE_T.openEnd - RIDE_T.openStart)
         rt = 0
         if (u >= 1) {
@@ -746,7 +925,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         ride.sfxCloseFired = true
         window.dispatchEvent(new CustomEvent('pw:sfx', { detail: 'ramp-close' }))
       }
-      if (ride.phase === 'ride' && !ride.sfxFlipFired && rt >= RIDE_T.flip) {
+      if (ride.phase === 'ride' && !ride.sfxFlipFired && rt >= RIDE_T.arrive) {
         ride.sfxFlipFired = true
         window.dispatchEvent(new CustomEvent('pw:sfx', { detail: 'dialog-blip' }))
       }
@@ -755,20 +934,9 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         window.dispatchEvent(new CustomEvent('pw:sfx', { detail: 'ramp-open' }))
       }
 
-      // 0.00–1.05s: face closing doors & Screen_Floor; 1.05–1.55s: pan to rear window;
-      // 1.55–2.35s: watch shaft struts rush past; 2.35–2.95s: pan back to Screen_Floor (flipped) + DoorsOpen
-      let rearMix = 0
-      if (!reducedMotion) {
-        if (rt > 1.05 && rt < 1.55) {
-          rearMix = cubicEaseInOut((rt - 1.05) / 0.5)
-        } else if (rt >= 1.55 && rt <= 2.35) {
-          rearMix = 1
-        } else if (rt > 2.35 && rt < 2.95) {
-          rearMix = 1 - cubicEaseInOut((rt - 2.35) / 0.6)
-        }
-      }
-
-      lerpEyeRef.current.lerpVectors(CAB_EYE, CAB_EYE_REAR, rearMix).add(ELEVATOR_ORIGIN)
+      // The ride never turns the camera: the visitor looks around (pointer lock / drag) from the cab eye; the car's motion
+      // only shows as a small body lag on acceleration, light vibration and a settle bounce (rideEyeOffset, max ~1.3 cm).
+      lerpEyeRef.current.copy(CAB_EYE).add(ELEVATOR_ORIGIN)
 
       // stepping in: the first 1.3 s walk through the doorway into the cab (eased, slight head bob)
       if (ride.phase === 'select' && ride.enterT < 1.3 && !reducedMotion) {
@@ -776,15 +944,15 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         lerpEyeRef.current.z -= (1 - k) * 3.0
         lerpEyeRef.current.y += Math.sin(ride.enterT * 11) * 0.012 * (1 - k)
       }
-      const { speedNorm } = rideTravelProgress(rt)
-      if (!reducedMotion && speedNorm > 0.002) {
-        const w = rt * 44
-        lerpEyeRef.current.x += Math.sin(w * 1.7) * 0.003 * speedNorm
-        lerpEyeRef.current.y += Math.sin(w * 2.3 + 0.8) * 0.005 * speedNorm
+      const rideYaw = rideLookRef.current.yaw
+      const ridePitch = rideLookRef.current.pitch
+      if (!reducedMotion && ride.phase === 'ride') {
+        const off = rideEyeOffset(rt, ride.dir, rideEyeOffRef.current)
+        // sideways vibration follows the view so it never reads as a turn
+        lerpEyeRef.current.x += Math.cos(rideYaw) * off.x
+        lerpEyeRef.current.z -= Math.sin(rideYaw) * off.x
+        lerpEyeRef.current.y += off.y
       }
-
-      const rideYaw = -Math.PI * rearMix - mt.tx * 0.22
-      const ridePitch = FRONT_LOOK_PITCH + (REAR_LOOK_PITCH - FRONT_LOOK_PITCH) * rearMix - mt.ty * 0.12
 
       camera.position.copy(lerpEyeRef.current)
       camera.rotation.order = 'YXZ'
@@ -801,13 +969,19 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
 
       if (rideFadeRef?.current) {
         const fadeIn = ride.enterT < 0.3 && ride.phase !== 'reopen' ? 1 - ride.enterT / 0.3 : 0
-        const fadeOut = ride.phase === 'ride' && rt > 3.82 ? Math.min(1, (rt - 3.82) / 0.18) : 0
+        const fadeOut =
+          ride.phase === 'ride' && rt > RIDE_T.fadeStart ? Math.min(1, (rt - RIDE_T.fadeStart) / (RIDE_T.end - RIDE_T.fadeStart)) : 0
         rideFadeRef.current.style.opacity = String(Math.max(fadeIn, fadeOut) * 0.88)
       }
 
       if (ride.phase === 'ride' && rt >= RIDE_T.end && !ride.endFired) {
         ride.endFired = true
-        const destPose = ride.dest
+        // step out looking where the visitor looked in the cab (cab yaw 0 = facing the doors = the landing pose's yaw)
+        const destPose: PlayerPose = {
+          ...ride.dest,
+          yaw: ride.dest.yaw + rideLookRef.current.yaw,
+          pitch: Math.max(-0.6, Math.min(0.6, rideLookRef.current.pitch)),
+        }
         rideRef.current = null
         applyTeleport(destPose)
         if (rideFadeRef?.current) {

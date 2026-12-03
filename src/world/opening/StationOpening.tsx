@@ -18,6 +18,7 @@ import { isL2Pos } from '../l2'
 const inMainBand = (y: number) => y >= -110
 import { pixTex } from './geo'
 import { warnMissingClip } from '../clips'
+import { refreshShuttleBoxes, shuttleTarget } from '../interact'
 import { CineSampler, loadCinematic, newCineSample, type CineEvent, type CineName } from './cinematics'
 import {
   ARRIVE,
@@ -180,6 +181,20 @@ export const StationOpening: React.FC<Props> = ({
     const sh = new THREE.Group()
     sh.add(shInner)
     sh.visible = false
+    // click / hover target for boarding the parked shuttle (src/world/interact.ts): hull box in sh-local space, taken here
+    // while sh is still an identity root, and the opaque hull materials that get the faint hover sheen (emissive is a
+    // uniform, so changing it never recompiles a shader)
+    shInner.updateMatrixWorld(true)
+    const shBox = new THREE.Box3().setFromObject(shInner)
+    const hlMats: THREE.MeshStandardMaterial[] = []
+    shInner.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh || !mesh.material) return
+      for (const mm of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        const sm = mm as THREE.MeshStandardMaterial
+        if (sm.isMeshStandardMaterial && !sm.emissiveMap && !sm.transparent && sm.emissive.getHex() === 0 && !hlMats.includes(sm)) hlMats.push(sm)
+      }
+    })
     const lp = labpadG.scene
     tune(lp)
     lp.position.copy(LPAD)
@@ -236,7 +251,7 @@ export const StationOpening: React.FC<Props> = ({
     const anchorNode = (n: string) => shInner.getObjectByName(n)
     const thrust = [anchorNode('ThrustL'), anchorNode('ThrustR')].filter(Boolean) as THREE.Object3D[]
     return {
-      st, sh, lp, rs, shMixer, rsMixer, rsActs, rampClip, gearClip, hover, cabinLight, cockpitLight, thrust, shInner, wings,
+      st, sh, lp, rs, shMixer, rsMixer, rsActs, rampClip, gearClip, hover, cabinLight, cockpitLight, thrust, shInner, wings, shBox, hlMats,
       ramp: shInner.getObjectByName('Ramp'),
       gear: shInner.getObjectByName('Gear'),
     }
@@ -245,6 +260,20 @@ export const StationOpening: React.FC<Props> = ({
   useEffect(() => {
     onModelsReady()
   }, [onModelsReady])
+
+  // publish the parked shuttle as a click target (PlayerController raycasts it on the rooftop)
+  const hlRef = useRef(0)
+  useEffect(() => {
+    shuttleTarget.obj = m.sh
+    shuttleTarget.boxLocal = m.shBox
+    return () => {
+      if (shuttleTarget.obj === m.sh) {
+        shuttleTarget.obj = null
+        shuttleTarget.boxLocal = null
+        shuttleTarget.boardable = false
+      }
+    }
+  }, [m])
 
   /** shuttle-local position of an anchor empty (CamSeat, CamRampTop ...), with a fallback for models that lack it */
   const anchor = (name: string): THREE.Vector3 | null => {
@@ -960,6 +989,23 @@ export const StationOpening: React.FC<Props> = ({
     s.ty += (s.my - s.ty) * 0.05
     const k = (d: number) => (s.hold !== null ? s.hold : s.fast || reduce ? 1 : Math.min(1, (performance.now() - s.t0) / d))
     const mode = s.mode
+
+    // boarding target: only the shuttle parked on the lab pad while playing; ease its hover sheen (writes only while it changes)
+    {
+      const boardable = mode === 'landed' && P.screen === 'play' && m.sh.visible
+      if (boardable && !shuttleTarget.boardable) refreshShuttleBoxes() // capture the landed pose once per landing
+      shuttleTarget.boardable = boardable
+    }
+    {
+      const target = shuttleTarget.boardable ? shuttleTarget.highlight : 0
+      const cur = hlRef.current
+      if (cur !== target) {
+        let next = cur + (target - cur) * Math.min(1, Math.min(dt, 0.05) * 10)
+        if (Math.abs(target - next) < 0.003) next = target
+        hlRef.current = next
+        for (const mat of m.hlMats) mat.emissive.setRGB(0.025 * next, 0.075 * next, 0.1 * next)
+      }
+    }
     const playing = P.screen === 'play'
     const indoors = playing && camera.position.y < 0
 
