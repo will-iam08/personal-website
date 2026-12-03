@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
-import type { Locale, Project } from '@/types/portfolio'
+import type { Locale } from '@/types/portfolio'
 import { profile } from '@/content/profile'
 import { projects } from '@/content/projects'
 import { hobbies } from '@/content/hobbies'
@@ -9,6 +9,7 @@ import { Backdrop } from './Backdrop'
 import { prefersReducedMotion } from './detect'
 import { useHoverFx } from './hoverFx'
 import { PORTAL_EVENT, PORTAL_HINT_EVENT } from './HeroCanvas'
+import { Outline, Showcase } from './Showcase'
 
 /**
  * The About page every visitor lands on (phones and desktops). Recruiter-first: who, what he's looking for, how to reach him,
@@ -77,58 +78,6 @@ function useActiveSection(ids: string[]) {
 }
 
 const delay = (i: number) => ({ ['--d' as string]: `${i * 70}ms` }) as CSSProperties
-
-function ProjectCard({ p, l, i }: { p: Project; l: Locale; i: number }) {
-  const cover = p.media[p.coverIndex]
-  const img = cover?.kind === 'image' ? cover : p.media.find((m) => m.kind === 'image')
-  return (
-    <article className="ab-card" data-tilt="3" data-reveal style={delay(i % 2)} data-accent={i % 2 ? 'amber' : 'teal'}>
-      {img && (
-        <div className="ab-card__media">
-          <img src={img.src} alt={img.alt[l]} loading="lazy" decoding="async" width={img.width} height={img.height} />
-        </div>
-      )}
-      <div className="ab-card__body">
-        <p className="ab-card__no">{p.chapter}</p>
-        <h3>{p.title[l]}</h3>
-        <p className="ab-meta">
-          {p.role[l]} · {p.period[l]}
-        </p>
-        <p className="ab-lead">{p.tagline[l]}</p>
-        <ul className="ab-bullets">
-          {p.highlights.slice(0, 3).map((h, k) => (
-            <li key={k}>{strip(h[l])}</li>
-          ))}
-        </ul>
-        {p.metrics.length > 0 && (
-          <dl className="ab-metrics">
-            {p.metrics.slice(0, 3).map((m, k) => (
-              <div key={k}>
-                <dt>{m.value}</dt>
-                <dd>{m.label[l]}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        <ul className="ab-chips" aria-label="stack">
-          {p.stack.map((s) => (
-            <li key={s}>{s}</li>
-          ))}
-        </ul>
-        {p.links.length > 0 && (
-          <p className="ab-links">
-            {p.links.map((k) => (
-              <a key={k.href} href={linkHref(k.href)} target="_blank" rel="noreferrer">
-                {k.label[l]}
-                <span aria-hidden> ↗</span>
-              </a>
-            ))}
-          </p>
-        )}
-      </div>
-    </article>
-  )
-}
 
 export interface AboutProps {
   locale: Locale
@@ -372,6 +321,11 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
               </h2>
               <article className="ab-exp" data-reveal>
                 <div className="ab-exp__rail" aria-hidden />
+                {electrium.outline && (
+                  <div className="ab-art ab-art--exp" aria-hidden>
+                    <Outline id={electrium.outline} />
+                  </div>
+                )}
                 <header>
                   <h3>{electrium.role[l]}</h3>
                   <p className="ab-meta">{electrium.period[l]}</p>
@@ -398,13 +352,12 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
             <h2 id="ab-h-proj" className="ab-h" data-reveal>
               {T.projects[l]}
             </h2>
-            <div className="ab-grid">
-              {mainProjects.map((p, i) => (
-                <ProjectCard key={p.id} p={p} l={l} i={i} />
-              ))}
-            </div>
+            <Showcase items={mainProjects} l={l} />
             {bench && bench.highlights.length > 0 && (
               <article className="ab-bench" data-reveal>
+                <div className="ab-art" aria-hidden>
+                  <Outline id="circuit" />
+                </div>
                 <h3>{T.bench[l]}</h3>
                 <ul className="ab-bullets">
                   {bench.highlights.map((h, i) => (
@@ -448,6 +401,11 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
             <ul className="ab-awards">
               {awards.map((a, i) => (
                 <li key={i} data-reveal style={delay(i)}>
+                  {/Raider/.test(a.en) && (
+                    <span className="ab-art ab-art--award" aria-hidden>
+                      <Outline id="robot" />
+                    </span>
+                  )}
                   {a[l]}
                 </li>
               ))}

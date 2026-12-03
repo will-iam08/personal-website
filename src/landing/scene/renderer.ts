@@ -540,6 +540,8 @@ export interface RenderStats {
   counts: Counts
   /** name assembly progress 0..1 (1 once done or skipped) */
   asm: number
+  /** how long the last assembly took from its first frame to done (ms); -1 before one ran */
+  asmMs: number
 }
 
 /** Every input the renderer takes (positions in CSS px of the viewport). */
@@ -743,7 +745,7 @@ export async function createRenderer(canvas: AnyCanvas, opts: RenderOpts, onStat
   let asmDone = true
   let scatter = 0
   let scatterT = 0
-  const stats: RenderStats = { frames: 0, cpuMs: 0, dtMs: 16.7, quality: 1, counts, asm: 1 }
+  const stats: RenderStats = { frames: 0, cpuMs: 0, dtMs: 16.7, quality: 1, counts, asm: 1, asmMs: -1 }
 
   const toScene = (cx: number, cy: number) => ({ x: ((cx / W) * 2 - 1) * aspect, y: 1 - (cy / H) * 2 })
 
@@ -863,7 +865,10 @@ export async function createRenderer(canvas: AnyCanvas, opts: RenderOpts, onStat
     scatter += (scatterT - scatter) * (1 - Math.exp(-dt * (scatterT > scatter ? 1.2 : 2.4)))
     if (portalFire) portal = Math.min(1.2, portal + dt / 0.8)
     if (asmStart < 0 && !asmDone) asmStart = time
-    if (!asmDone && asmValue(time) >= 1) asmDone = true
+    if (!asmDone && asmValue(time) >= 1) {
+      asmDone = true
+      stats.asmMs = Math.round((time - asmStart) * 1000)
+    }
     stats.asm = asmValue(time)
     draw(opts.reduced ? 6 : time)
     stats.frames++

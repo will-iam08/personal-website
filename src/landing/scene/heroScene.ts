@@ -59,6 +59,7 @@ export interface HeroStats {
   counts: RenderStats['counts']
   /** name assembly progress 0..1 */
   asm: number
+  asmMs: number
   webgl: boolean
   /** rendering in a worker (OffscreenCanvas) */
   worker: boolean
@@ -82,7 +83,7 @@ type Port = { send(m: RenderMsg): void; close(): void }
 export async function createHeroScene(canvas: HTMLCanvasElement, opts: HeroSceneOptions): Promise<HeroScene | null> {
   const stats: HeroStats = {
     frames: 0, cpuMs: 0, dtMs: 0, quality: 1, running: false,
-    counts: { towers: 0, lights: 0, motes: 0, rain: 0, stars: 0, name: 0, wake: 0, rings: 0 }, asm: 0, webgl: true, worker: false,
+    counts: { towers: 0, lights: 0, motes: 0, rain: 0, stars: 0, name: 0, wake: 0, rings: 0 }, asm: 0, asmMs: -1, webgl: true, worker: false,
   }
   const onStats = (s: RenderStats, running: boolean) => {
     Object.assign(stats, s, { counts: { ...s.counts } })

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Hero scene check (src/landing/scene/heroScene.ts, mounted by src/landing/HeroCanvas.tsx).
+ * Hero scene check (v3) (src/landing/scene/heroScene.ts, mounted by src/landing/HeroCanvas.tsx).
  * Usage: npm run build && npx vite preview --port 4173 ; node tests/landing-scene.mjs [baseUrl]  (default http://localhost:4173)
  * Env: PW_CORE = path to a playwright-core install (optional), CHROME = browser exe, QA_OUT (default .qa-shots/landing-v2).
  *
@@ -11,6 +11,8 @@
  *   - it pauses when the hero is scrolled away and when the tab is hidden, and resumes
  *   - "Visit my lab": hover hint, click → pull into the button → transit → 3D title; the scene is destroyed (WebGL context
  *     released) before the lab compiles; frame sequence + contact sheet of the handoff
+ * v3 single frames that must each read on their own: load-assemble (particles forming "William Li"), wake, burst, vortex,
+ * name-scatter, lab-button-hover, collapse; the assembly finishes in < 2.2 s and a scroll skips it; before/after vs v2.
  * Also: prefers-reduced-motion (no loop, one static frame), no WebGL (CSS fallback stays), phones (iPhone 14 / Pixel 7:
  * lite scene, touch burst, no .glb or three chunk). 0 console errors everywhere (offline /api/* excepted).
  */
@@ -22,7 +24,7 @@ const ROOT = path.resolve(import.meta.dirname, '..')
 const require = createRequire(process.env.PW_CORE ? path.join(process.env.PW_CORE, 'x.js') : import.meta.url)
 const { chromium } = require('playwright-core')
 const BASE = process.argv[2] ?? 'http://localhost:4173'
-const OUT = process.env.QA_OUT ? path.resolve(process.env.QA_OUT) : path.join(ROOT, '.qa-shots', 'landing-v2')
+const OUT = process.env.QA_OUT ? path.resolve(process.env.QA_OUT) : path.join(ROOT, '.qa-shots', 'landing-v3')
 fs.mkdirSync(OUT, { recursive: true })
 const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -95,9 +97,23 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
       await page.screenshot({ path: path.join(OUT, `${tag}-hero-before-css-only.png`) })
     }
     await page.goto(BASE, { waitUntil: 'networkidle' })
-    await page.waitForFunction(() => window.__hero?.running, null, { timeout: 15000 }).catch(() => fail(`${tag}: scene never started`))
+    await page.waitForFunction(() => window.__hero?.running && window.__hero.counts.name > 0, null, { timeout: 15000 }).catch(() => fail(`${tag}: scene never started`))
+    const tRun = Date.now()
+    if (full) {
+      // the signature moment: particles stream out of the city into the name
+      const asm = []
+      while (Date.now() - tRun < 2000) { asm.push(await shot(page, `+${Date.now() - tRun} ms`)); await sleep(60) }
+      await sheet('load-assemble-sheet.png', asm.length <= 8 ? asm : Array.from({ length: 8 }, (_, i) => asm[Math.round((i * (asm.length - 1)) / 7)]))
+      const mid = asm[Math.min(asm.length - 1, Math.round(asm.length * 0.3))]
+      fs.writeFileSync(path.join(OUT, 'load-assemble.jpg'), mid.buf)
+    }
+    await page.waitForFunction(() => window.__hero.asm >= 1, null, { timeout: 4000 }).catch(() => fail(`${tag}: name never finished assembling`))
+    const asmMs = (await heroStats(page)).asmMs
+    console.log(`${tag}: name assembled in ${asmMs} ms (scene frames)`)
+    if (!(asmMs > 0 && asmMs < 2000)) fail(`${tag}: assembly took ${asmMs} ms`)
+    if (await page.$('.ab-name[data-asm]')) { await sleep(700); if (await page.$('.ab-name[data-asm]')) fail(`${tag}: h1 stuck in outline mode`) }
     await page.mouse.move(W * 0.5, H * 0.75)
-    await sleep(2400) // intro (towers rise, lights fade in)
+    await sleep(900) // intro (towers rise, lights fade in)
     const heavy = urls.filter((u) => HEAVY.test(u))
     if (heavy.length) fail(`${tag}: 3D code before the click: ${heavy.slice(0, 3).join(', ')}`)
     await page.screenshot({ path: path.join(OUT, `${tag}-hero-after.png`) })
@@ -120,7 +136,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
     await sleep(500)
     const hovered = await page.screenshot({ clip })
     const dHover = await diff(page, calm, hovered)
-    if (dHover < 0.4) fail(`${tag}: scene barely reacts to the cursor (diff ${dHover.toFixed(2)})`)
+    if (dHover < 1) fail(`${tag}: scene barely reacts to the cursor (diff ${dHover.toFixed(2)})`)
 
     if (full) {
       // cursor sweep sequence
@@ -133,6 +149,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
         sweep.push(await shot(page, `cursor ${i + 1}/8`))
       }
       await sheet('cursor-sweep-sheet.png', sweep)
+      fs.writeFileSync(path.join(OUT, 'wake.jpg'), sweep[5].buf)
       sweep.forEach((f, i) => fs.writeFileSync(path.join(OUT, `cursor-${String(i).padStart(2, '0')}.jpg`), f.buf))
 
       // click burst
@@ -144,6 +161,10 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
       await page.mouse.up()
       for (let i = 1; i <= 7; i++) { await sleep(110); burst.push(await shot(page, `+${i * 110} ms`)) }
       await sheet('click-burst-sheet.png', burst)
+      fs.writeFileSync(path.join(OUT, 'burst.jpg'), burst[2].buf)
+      const dBurst = await diff(page, burst[0].buf, burst[2].buf)
+      console.log(`${tag}: burst diff ${dBurst.toFixed(2)}`)
+      if (dBurst < 2) fail(`${tag}: click burst barely visible (diff ${dBurst.toFixed(2)})`)
       burst.forEach((f, i) => fs.writeFileSync(path.join(OUT, `burst-${String(i).padStart(2, '0')}.jpg`), f.buf))
 
       // press and hold: gather
@@ -154,12 +175,35 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
       await page.mouse.down()
       for (let i = 1; i <= 6; i++) { await sleep(220); hold.push(await shot(page, `hold ${i * 220} ms`)) }
       const inHold = await page.screenshot({ clip: { x: W * 0.7 - 160, y: H * 0.78 - 120, width: 320, height: 240 } })
+      fs.writeFileSync(path.join(OUT, 'vortex.jpg'), (await shot(page, 'vortex')).buf)
       await page.mouse.up()
       for (let i = 1; i <= 2; i++) { await sleep(200); hold.push(await shot(page, `release +${i * 200} ms`)) }
       await sheet('press-hold-sheet.png', hold)
       const dHold = await diff(page, preHold, inHold)
-      if (dHold < 0.4) fail(`${tag}: press-and-hold barely changes the scene (diff ${dHold.toFixed(2)})`)
+      if (dHold < 3) fail(`${tag}: press-and-hold barely changes the scene (diff ${dHold.toFixed(2)})`)
       console.log(`${tag}: reaction diffs hover ${dHover.toFixed(2)}, hold ${dHold.toFixed(2)}`)
+
+      // hovering the name scatters it into the city; leaving re-forms it
+      const nb = await (await page.$('[data-testid="hero-name"]')).boundingBox()
+      await page.mouse.move(nb.x + nb.width * 0.5, nb.y + nb.height * 0.5, { steps: 6 })
+      await sleep(380)
+      fs.writeFileSync(path.join(OUT, 'name-scatter.jpg'), (await shot(page, 'scatter')).buf)
+      if (!(await page.$('.ab-name[data-scatter]'))) fail(`${tag}: name hover did not scatter`)
+      await page.mouse.move(W * 0.5, H * 0.95, { steps: 6 })
+      await sleep(1500)
+      if (await page.$('.ab-name[data-scatter]')) fail(`${tag}: name did not re-form`)
+
+      // skip: a fresh load, scrolled during the assembly, ends it at once
+      const p2 = await ctx.newPage()
+      await p2.goto(BASE, { waitUntil: 'networkidle' })
+      await p2.waitForFunction(() => window.__hero?.counts.name > 0, null, { timeout: 15000 }).catch(() => {})
+      await sleep(250)
+      await p2.mouse.move(W / 2, H / 2)
+      await p2.mouse.wheel(0, 300)
+      await sleep(250)
+      const sk = await p2.evaluate(() => ({ asm: window.__hero?.asm, outline: !!document.querySelector('.ab-name[data-asm]') }))
+      if (sk.asm < 1 || sk.outline) fail(`${tag}: scroll did not skip the assembly (${JSON.stringify(sk)})`)
+      await p2.close()
     } else console.log(`${tag}: reaction diff hover ${dHover.toFixed(2)}`)
 
     // pause off-screen and when hidden
@@ -186,6 +230,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
       await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2, { steps: 10 })
       await sleep(900)
       await page.screenshot({ path: path.join(OUT, `${tag}-lab-button-hover.png`) })
+      fs.writeFileSync(path.join(OUT, 'lab-button-hover.jpg'), (await shot(page, 'hover')).buf)
     }
     const hand = []
     const grab = (async () => {
@@ -203,6 +248,8 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
       const pick = hand.length <= 12 ? hand : Array.from({ length: 12 }, (_, i) => hand[Math.round((i * (hand.length - 1)) / 11)])
       await sheet('button-to-transit-sheet.png', pick)
       pick.forEach((f, i) => fs.writeFileSync(path.join(OUT, `handoff-${String(i).padStart(2, '0')}.jpg`), f.buf))
+      const col = hand.find((f) => parseInt(f.label) >= 380) ?? hand[Math.floor(hand.length / 3)]
+      if (col) fs.writeFileSync(path.join(OUT, 'collapse.jpg'), col.buf)
       await sleep(1500)
       await page.screenshot({ path: path.join(OUT, `${tag}-lab-title.png`) })
     }
@@ -212,6 +259,21 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
     await page.waitForFunction(() => window.__hero?.running, null, { timeout: 15000 }).catch(() => fail(`${tag}: scene did not restart after coming back`))
     if (errors.length) fail(`${tag}: console errors: ${errors.slice(0, 5).join(' | ')}`)
     await ctx.close()
+  }
+}
+
+// ------------------------------------------------------------------ before / after (v2 shots kept in .qa-shots/landing-v2)
+{
+  const V2 = path.join(ROOT, '.qa-shots', 'landing-v2')
+  const pairs = [['1440x900@1x-hero-after.png', '1440x900@1x-hero-after.png', 'hero'], ['burst-02.jpg', 'burst.jpg', 'click burst'], ['handoff-04.jpg', 'collapse.jpg', 'lab click']]
+    .filter(([a, b]) => fs.existsSync(path.join(V2, a)) && fs.existsSync(path.join(OUT, b)))
+  if (pairs.length) {
+    const img = (f) => `data:image/${f.endsWith('png') ? 'png' : 'jpeg'};base64,${fs.readFileSync(f).toString('base64')}`
+    const p = await browser.newPage({ viewport: { width: 1600, height: 900 } })
+    await p.setContent(`<body style="margin:0;background:#000;color:#fff;font:600 16px system-ui">${pairs.map(([a, b, l]) => `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:4px"><figure style="margin:0;position:relative"><img style="width:100%;display:block" src="${img(path.join(V2, a))}"><figcaption style="position:absolute;left:8px;top:6px;text-shadow:0 1px 3px #000">v2 · ${l}</figcaption></figure><figure style="margin:0;position:relative"><img style="width:100%;display:block" src="${img(path.join(OUT, b))}"><figcaption style="position:absolute;left:8px;top:6px;text-shadow:0 1px 3px #000">v3 · ${l}</figcaption></figure></div>`).join('')}</body>`)
+    await p.waitForTimeout(300)
+    await p.screenshot({ path: path.join(OUT, 'before-after-v2-v3.png'), fullPage: true })
+    await p.close()
   }
 }
 
@@ -280,8 +342,23 @@ for (const [name, dev] of Object.entries(PHONES)) {
     const frames = [await shot(page, 'before tap')]
     await page.touchscreen.tap(vp.width * 0.5, vp.height * 0.88)
     for (let i = 1; i <= 3; i++) { await sleep(140); frames.push(await shot(page, `+${i * 140} ms`)) }
-    if (orient === 'portrait') await sheet(`phone-${name}-tap-sheet.png`, frames, 4)
+    // a finger drag leaves the wake
+    await sleep(900)
+    const tp = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+    // right to left: a left-to-right drag from near the edge is a history-back swipe in Chrome
+    await tp('touchStart', vp.width * 0.85, vp.height * 0.2)
+    for (let i = 1; i <= 12; i++) { await tp('touchMove', vp.width * (0.85 - i * 0.06), vp.height * (0.2 + 0.06 * Math.sin(i / 3))); await sleep(16) }
+    frames.push(await shot(page, 'finger wake'))
+    await tp('touchEnd')
+    if (orient === 'portrait') await sheet(`phone-${name}-tap-sheet.png`, frames, 5)
+    await sleep(1200)
     await page.screenshot({ path: path.join(OUT, `phone-${tag}-hero.png`) })
+    await page.click('[data-testid="m-lang"]')
+    await sleep(900)
+    await page.screenshot({ path: path.join(OUT, `phone-${tag}-hero-zh.png`) })
+    const swz = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    if (swz > 0) fail(`${tag} zh: horizontal overflow ${swz}px`)
+    await page.click('[data-testid="m-lang"]')
     const sw = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     if (sw > 0) fail(`${tag}: horizontal overflow ${sw}px`)
     console.log(`${tag}: first load ${firstKB.toFixed(1)} KB, rAF p50 ${ft.p50.toFixed(1)} p95 ${ft.p95.toFixed(1)} ms, cpu ${s?.cpuMs.toFixed(2)} ms, counts ${JSON.stringify(s?.counts)}, dpr cap → canvas ${await page.evaluate(() => { const c = document.querySelector('.ab-bg__scene'); return `${c.width}x${c.height}` })}`)

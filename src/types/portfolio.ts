@@ -81,6 +81,25 @@ export interface Project {
   /** Media shown first (cover) on the book page and the bay display. Index into `media`. */
   coverIndex: number
   status: 'shipped' | 'in-progress' | 'under-excavation'
+  /** Facts read from the public GitHub repo (description, languages, last push); shown on the About page cards. */
+  repo?: RepoFacts
+  /** Line-art outline shown on the About page showcase (src/landing/outlines.ts). */
+  outline?: OutlineId
+}
+
+export type OutlineId = 'wearable' | 'notebook' | 'sidepanel' | 'ebike' | 'circuit' | 'robot'
+
+export interface RepoFacts {
+  /** owner/name */
+  name: string
+  url: string
+  /** top languages by bytes, from the GitHub languages API */
+  languages: string[]
+  /** last push, YYYY-MM-DD */
+  updated: string
+  topics?: string[]
+  /** latest release tag, if any */
+  release?: string
 }
 
 export interface SkillGroup {

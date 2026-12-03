@@ -40,7 +40,7 @@ export const projects: Project[] = [
       en: 'Oct 2026 – Nov 2026',
       zh: '2026 年 10 月 – 2026 年 11 月',
     },
-    stack: ['ESP32', 'MPU6050', 'SSD1306 OLED', 'BLE', 'React', 'Express', 'SQLite', 'C++'],
+    stack: ['ESP32', 'MPU6050', 'SSD1306 OLED', 'BLE', 'React', 'Express', 'SQLite', 'C++', 'SwiftUI', 'Turso'],
     highlights: [
       {
         en: 'Programmed ESP32 firmware and helped wire an MPU6050 forearm wearable counting curls, presses, and rows at 90–100% detection in testing.',
@@ -69,7 +69,7 @@ export const projects: Project[] = [
       {
         kind: 'github',
         label: { en: 'GitHub Repository', zh: '查看 GitHub 仓库' },
-        href: 'https://github.com/will-iam08/motiontrack-esp32',
+        href: 'https://github.com/will-iam08/motiontrack',
       },
     ],
     media: [
@@ -174,6 +174,13 @@ export const projects: Project[] = [
       },
     ],
     coverIndex: 0,
+    outline: 'wearable',
+    repo: {
+      name: 'will-iam08/motiontrack',
+      url: 'https://github.com/will-iam08/motiontrack',
+      languages: ['JavaScript', 'C++', 'Swift'],
+      updated: '2026-11-25',
+    },
     status: 'shipped',
   },
 
@@ -245,7 +252,7 @@ export const projects: Project[] = [
       {
         kind: 'github',
         label: { en: 'GitHub Repository', zh: '查看 GitHub 仓库' },
-        href: 'https://github.com/will-iam08/internship-notebook',
+        href: 'https://github.com/will-iam08/myinternshipnotebook',
       },
     ],
     media: [
@@ -280,6 +287,13 @@ export const projects: Project[] = [
       },
     ],
     coverIndex: 0,
+    outline: 'notebook',
+    repo: {
+      name: 'will-iam08/myinternshipnotebook',
+      url: 'https://github.com/will-iam08/myinternshipnotebook',
+      languages: ['JavaScript', 'CSS', 'Java'],
+      updated: '2026-12-03',
+    },
     status: 'shipped',
   },
 
@@ -375,6 +389,15 @@ export const projects: Project[] = [
       },
     ],
     coverIndex: 0,
+    outline: 'sidepanel',
+    repo: {
+      name: 'will-iam08/Pebble-Personal-Ai-Tutor',
+      url: 'https://github.com/will-iam08/Pebble-Personal-Ai-Tutor',
+      languages: ['TypeScript', 'JavaScript'],
+      updated: '2026-11-24',
+      topics: ['chrome-extension', 'gemini', 'react', 'side-panel', 'study-tool'],
+      release: 'v2.3.0',
+    },
     status: 'shipped',
   },
 
@@ -503,6 +526,14 @@ export const projects: Project[] = [
       },
     ],
     coverIndex: 0,
+    outline: 'ebike',
+    // team repo: only Electrium-Mobility/Stealth-Bike-F26 facts; William's part there is examples/OLEDHello
+    repo: {
+      name: 'Electrium-Mobility/Stealth-Bike-F26',
+      url: 'https://github.com/Electrium-Mobility/Stealth-Bike-F26',
+      languages: ['C++', 'C'],
+      updated: '2026-11-26',
+    },
     status: 'in-progress',
   },
 

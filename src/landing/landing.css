@@ -486,3 +486,89 @@ html:has(.ab) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 @media (max-width: 560px) {
   .ab-hero h1.ab-name { font-size: min(17vw, 76px); }
 }
+
+/* =================== project showcase (Showcase.tsx) and line-art outlines =================== */
+.ab-show { position: relative; }
+.ab-show__bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.ab-show__count { color: var(--mute); font-size: 14px; font-variant-numeric: tabular-nums; }
+.ab-show__count b { color: var(--ink); font-size: 18px; }
+.ab-show__nav { display: flex; gap: 8px; }
+.ab-show__btn { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; cursor: pointer; border: 1px solid var(--edge2);
+  background: #0f141bcc; color: var(--ink); transition: border-color 0.2s, background 0.2s, box-shadow 0.3s, transform 0.15s; }
+.ab-show__btn:hover { border-color: var(--teal); background: #6fb9c41a; box-shadow: 0 0 18px -4px #6fb9c488; }
+.ab-show__btn:active { transform: scale(0.94); }
+.ab-show__track { display: flex; gap: 18px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-left: 0;
+  scrollbar-width: none; padding-bottom: 4px; border-radius: 20px; }
+.ab-show__track::-webkit-scrollbar { display: none; }
+.ab-show__track:focus-visible { outline-offset: 4px; }
+.ab-slide { --acc: var(--teal); position: relative; flex: 0 0 100%; scroll-snap-align: start; display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 20px; border: 1px solid var(--edge); background: var(--card); transition: border-color 0.4s, box-shadow 0.5s, opacity 0.5s; }
+.ab-slide[data-accent="amber"] { --acc: var(--amber); }
+.ab-slide:not([data-active]) { opacity: 0.55; }
+.ab-slide:hover, .ab-slide:focus-within { border-color: #34414f; box-shadow: 0 30px 70px -36px #000, 0 0 50px -24px var(--acc); }
+.ab-slide__stage { position: relative; aspect-ratio: 400 / 260; overflow: hidden; cursor: pointer; border-bottom: 1px solid var(--edge);
+  background: radial-gradient(90% 80% at 50% 60%, #0f1c24, #080c11 80%); }
+.ab-slide__stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.34; filter: saturate(0.7);
+  transition: opacity 0.7s var(--ease), filter 0.7s var(--ease), transform 1.2s var(--ease); }
+.ab-slide__stage .ab-ol { position: absolute; inset: 6% 5%; width: 90%; height: 88%; }
+.ab-slide__no { position: absolute; left: 14px; top: 10px; color: var(--acc); font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-shadow: 0 1px 4px #000; }
+.ab-show__dots { display: flex; justify-content: center; gap: 4px; margin-top: 12px; }
+.ab-show__dots button { width: 32px; height: 32px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+.ab-show__dots button::before { content: ""; width: 8px; height: 8px; border-radius: 4px; background: var(--edge2); transition: width 0.35s var(--ease), background 0.35s; }
+.ab-show__dots button[aria-current]::before { width: 24px; background: var(--teal); box-shadow: 0 0 10px #6fb9c488; }
+.ab-repo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 14px !important; padding: 9px 12px; border-radius: 10px;
+  border: 1px solid var(--edge); background: #0b1016b3; color: var(--mute); font-size: 13px; }
+.ab-repo svg { color: var(--teal); flex: none; }
+.ab-repo a { font-weight: 600; }
+.ab-repo span + span::before, .ab-repo a + span::before { content: "·"; margin-right: 12px; color: var(--edge2); }
+
+/* outline art: a faint ghost, then the stroke draws in (pathLength = 1) and the junction dots light up */
+.ab-ol { display: block; overflow: visible; }
+.ab-ol path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.ab-ol__ghost path { stroke: #9fd6de; stroke-width: 1; opacity: 0.16; }
+.ab-ol__draw { filter: drop-shadow(0 0 5px var(--acc, #6fb9c4)); }
+.ab-ol__draw path { stroke: var(--acc, #6fb9c4); stroke-width: 2; stroke-dasharray: 1 1; stroke-dashoffset: 1;
+  transition: stroke-dashoffset 0.25s ease; }
+.ab-ol__draw circle { fill: #e9fbff; opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(0.2); transition: opacity 0.2s, transform 0.2s; }
+.ab-art { display: block; pointer-events: none; }
+.ab-art .ab-ol { width: 100%; height: auto; }
+.ab-art--exp { width: min(46%, 320px); float: right; margin: -6px -6px 6px 16px; }
+.ab-bench .ab-art { width: min(40%, 260px); float: right; margin: -4px -4px 6px 16px; }
+.ab-art--award { position: absolute; right: 6px; top: 50%; width: 92px; translate: 0 -50%; opacity: 0.9; }
+.ab-awards li:has(.ab-art--award) { padding-right: 104px; }
+/* drawn: hover / focus (mouse), the slide in view (touch), revealed blocks (touch) */
+@media (hover: hover) {
+  .ab-slide:hover .ab-ol__draw path, .ab-slide:focus-within .ab-ol__draw path,
+  .ab-exp:hover .ab-ol__draw path, .ab-bench:hover .ab-ol__draw path, .ab-awards li:hover .ab-ol__draw path { stroke-dashoffset: 0;
+    transition: stroke-dashoffset 1.1s var(--ease) calc(var(--i) * 60ms); }
+  .ab-slide:hover .ab-ol__draw circle, .ab-slide:focus-within .ab-ol__draw circle,
+  .ab-exp:hover .ab-ol__draw circle, .ab-bench:hover .ab-ol__draw circle, .ab-awards li:hover .ab-ol__draw circle { opacity: 1; transform: scale(1);
+    transition: opacity 0.3s calc(0.7s + var(--i) * 60ms), transform 0.4s var(--ease) calc(0.7s + var(--i) * 60ms); }
+  .ab-slide:hover .ab-slide__stage img, .ab-slide:focus-within .ab-slide__stage img { opacity: 0.16; filter: saturate(0.4) blur(2px); transform: scale(1.04); }
+}
+@media (hover: none) {
+  .ab-slide[data-active] .ab-ol__draw path, .ab-exp[data-in] .ab-ol__draw path, .ab-bench[data-in] .ab-ol__draw path, .ab-awards li[data-in] .ab-ol__draw path {
+    animation: ab-draw 1.2s var(--ease) calc(0.15s + var(--i) * 60ms) both; }
+  .ab-slide[data-active] .ab-ol__draw circle, .ab-exp[data-in] .ab-ol__draw circle, .ab-bench[data-in] .ab-ol__draw circle, .ab-awards li[data-in] .ab-ol__draw circle {
+    animation: ab-node 0.4s var(--ease) calc(0.9s + var(--i) * 60ms) both; }
+  .ab-slide[data-active] .ab-slide__stage img { opacity: 0.2; filter: saturate(0.4) blur(2px); }
+}
+@keyframes ab-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes ab-node { from { opacity: 0; transform: scale(0.2); } to { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .ab-ol__draw path { stroke-dashoffset: 0 !important; }
+  .ab-ol__draw circle { opacity: 1 !important; transform: none !important; }
+}
+@media (min-width: 860px) {
+  .ab-slide { flex-basis: 92%; flex-direction: row; }
+  .ab-slide__stage { flex: 0 0 46%; aspect-ratio: auto; min-height: 100%; border-bottom: 0; border-right: 1px solid var(--edge); }
+  .ab-slide__stage .ab-ol { inset: auto 5% auto 5%; top: 50%; height: auto; translate: 0 -50%; }
+  .ab-slide .ab-card__body { flex: 1; min-width: 0; padding: 24px 26px; }
+}
+@media (max-width: 559px) {
+  .ab-art--exp, .ab-bench .ab-art { float: none; width: 100%; max-width: 340px; margin: 0 0 10px; }
+  .ab-art--award { width: 64px; }
+  .ab-awards li:has(.ab-art--award) { padding-right: 76px; }
+}
+.ab-slide h3 { font-size: 21px; line-height: 1.3; color: #f3f6f8; letter-spacing: -0.01em; }
+.ab-slide .ab-meta { margin-top: 4px !important; }

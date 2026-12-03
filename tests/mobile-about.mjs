@@ -71,7 +71,10 @@ for (const [name, dev] of Object.entries(DEVICES)) {
       if (fr.long > 3) fail(`${tag} ${locale}: ${fr.long} long frames (>50 ms) while scrolling`)
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
       const r = await page.evaluate(() => {
+        // slides parked inside a horizontal scroller (the project showcase) are off-screen on purpose
+        const inScroller = (el) => !!el.closest('.ab-show__track')
         const over = [...document.querySelectorAll('.ab *:not(.ab-bg *):not(.ab-bg)')].filter((el) => {
+          if (inScroller(el)) return false
           const b = el.getBoundingClientRect()
           return b.width > 0 && (b.right > window.innerWidth + 0.5 || b.left < -0.5)
         }).map((el) => el.className || el.tagName).slice(0, 5)
