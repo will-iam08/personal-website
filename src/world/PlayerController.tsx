@@ -191,6 +191,8 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
   /** the visitor had pointer lock when stepping into the cab: lock again on the floor pick (a user gesture) */
   const relockOnPickRef = useRef(false)
   const lockReleasedAtRef = useRef(-1e9)
+  /** Space went down while the world was frozen (a flight / skip) and has not been released since */
+  const spaceHeldOverRef = useRef(false)
   const requestLockRef = useRef<() => void>(() => {})
   /** last mouse position over the canvas (NDC) for hover; null when the pointer left or the last input was touch */
   const hoverNdcRef = useRef<THREE.Vector2 | null>(null)
@@ -615,6 +617,11 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         return
       }
 
+      // a Space held through a flight (hold-to-skip) must not jump on landing: ignore it until it is released once
+      if (e.code === 'Space' && (frozenRef.current || spaceHeldOverRef.current)) {
+        spaceHeldOverRef.current = true
+        return
+      }
       if (frozenRef.current) return
 
       if (e.code === 'KeyE' || e.code === 'Enter') {
@@ -630,10 +637,12 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
     }
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') spaceHeldOverRef.current = false
       keysRef.current.delete(e.code)
     }
 
     const onWindowBlur = () => {
+      spaceHeldOverRef.current = false
       keysRef.current.clear()
     }
 
