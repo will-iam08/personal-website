@@ -45,7 +45,8 @@ for (const n of names) {
       { input: label(`uncompressed (public/models)`, hw), left: 0, top: 0 }, { input: label(`Draco + KTX2 (dist/models) — PSNR ${psnr.toFixed(1)} dB`, hw), left: hw + 8, top: 0 },
     ])
     .png().toFile(path.join(DIR, `sbs-${n}.png`))
-  const rects = CROPS[n] ?? [[Math.round(a.w / 2 - 240), Math.round(a.h / 2 - 150), 480, 300]]
+  const cw = Math.min(480, a.w), ch = Math.min(300, a.h)
+  const rects = CROPS[n] ?? [[Math.round((a.w - cw) / 2), Math.round((a.h - ch) / 2), cw, ch]]
   const tiles = []
   let y = 0, width = 0
   for (const [x, yy, w, h] of rects) {
