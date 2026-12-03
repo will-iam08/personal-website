@@ -1,0 +1,49 @@
+{
+  "tag": "repaired-1440x900@1",
+  "params": "q=ultra",
+  "approach": {
+    "label": "approach flight_in 22 s",
+    "draws_p50": 71,
+    "draws_max": 72,
+    "frame_ms_p50": 7.8,
+    "frame_ms_p95": 8.3,
+    "gpu_ms_p50": 3.07,
+    "gpu_ms_p95": 4.3,
+    "frames": 512,
+    "tier": 3,
+    "canvas": [
+      1440,
+      900
+    ]
+  },
+  "walkoff": {
+    "label": "walk-off flight_in 42 s (facing the tower)",
+    "draws_p50": 59,
+    "draws_max": 59,
+    "frame_ms_p50": 7.8,
+    "frame_ms_p95": 8.3,
+    "gpu_ms_p50": 3.42,
+    "gpu_ms_p95": 4.64,
+    "frames": 509,
+    "tier": 3,
+    "canvas": [
+      1440,
+      900
+    ]
+  },
+  "pad": {
+    "label": "pad, facing the entry",
+    "draws_p50": 51,
+    "draws_max": 51,
+    "frame_ms_p50": 7.6,
+    "frame_ms_p95": 8.4,
+    "gpu_ms_p50": 3.47,
+    "gpu_ms_p95": 4.61,
+    "frames": 516,
+    "tier": 3,
+    "canvas": [
+      1440,
+      900
+    ]
+  }
+}

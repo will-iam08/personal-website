@@ -17,10 +17,23 @@ import bl_common as bc
 from build_connected_environments import ROOT, HERE, OUT, REVIEW, box, marker, collider, text, palette, batch, export, light, render
 
 assert hashlib.sha256((OUT/'labpad.glb').read_bytes()).hexdigest() == '2679de2b8fc532bb7200e3734dd16f4b6382d542db30032328f80389394ccfd1', 'Accepted pad base changed; review approach before exporting'
-assert hashlib.sha256((ROOT/'design/cinematics/flight_in.json').read_bytes().replace(b'\r\n',b'\n')).hexdigest() == '62ea42c2155f46b20132f06a78ab6349a1942da9a7f9133b0a415e11b727e8bb', 'Flight camera base changed; review approach before exporting'
+assert hashlib.sha256((ROOT/'design/cinematics/flight_in.json').read_bytes().replace(b'\r\n',b'\n')).hexdigest() == 'e7ce9d9b7d1cf8669f336216ce08cea7b999e31f5b379dec97e45908b4b38610', 'Flight camera base changed; review approach before exporting'
 bc.reset()
 p = palette()
+p['ink'] = bc.mat('Exterior / solid ivory lettering', (.86,.89,.84), 0,.65, (.68,.76,.70), .7)
+p['lobby'] = bc.mat('Exterior / illuminated portal liner', (.24,.28,.29), .12,.72, (.17,.20,.21), .16)
 p['glass'] = bc.mat('Connected / solar control glazing', (.055,.12,.15), .56,.21)
+
+def lettering(name, body, pos, size):
+    # resolution_u=1 approximated every Bezier by a single chord: curved glyphs
+    # lost entire bowls/strokes even in close WebGL views. Solid closed faces,
+    # modest extrusion and 8 curve samples survive glTF triangulation and mips.
+    o = text(name, body, pos, size, p['ink'], root)
+    o.data.resolution_u = 8
+    o.data.offset = .0025
+    o.data.extrude = .001
+    o.data.space_character = 1.12
+    return o
 root = marker('LabExterior', (0,0,0), None, frame='rooftop-local', world_origin=[0,48.5,0])
 marker('Threshold_LabExterior', (0,-2.8,0), root, eye_height=1.65)
 marker('Spawn_LabExterior', (0,-10.2,0), root, eye_height=1.65)
@@ -84,11 +97,19 @@ box('Entry leaf central gasket', (0,-2.835,1.65), (.014,.008,1.62), p['dark'], r
 for x in (-1.75,1.75):
     box('Portal reveal', (x,-3.0,1.71), (.055,.12,1.72), p['metal'], root)
     box('Shielded interlock strip', (x,-3.127,1.71), (.009,.007,1.48), p['warm'], root)
+    box('Portal illuminated return', (x*1.065,-2.99,1.71), (.075,.12,1.72), p['lobby'], root)
+    box('Portal continuous practical', (x*1.065,-3.121,1.71), (.016,.009,1.60), p['warm'], root)
+box('Portal ceiling liner', (0,-3.02,3.48), (1.93,.48,.045), p['lobby'], root)
+box('Portal ceiling practical', (0,-3.51,3.43), (1.72,.018,.015), p['warm'], root)
+box('Door upper inset', (0,-2.838,2.82), (1.48,.008,.14), p['lobby'], root)
 box('Entry weather visor', (0,-3.6,4.0), (10.9,1.1,.14), p['dark'], root)
 box('Visor warm downlight', (0,-4.58,3.85), (3.8,.021,.018), p['warm'], root)
-text('Original lab identity', 'W. LI  /  RESEARCH LAB', (0,-3.105,4.78), .43, p['ink'], root)
-text('Entry wayfinding', '01   /   VISITOR ENTRY', (5.6,-3.15,2.62), .22, p['ink'], root)
-text('Service wayfinding', 'SERVICE  /  AUTHORIZED', (-5.6,-3.15,2.62), .17, p['ink'], root)
+# The weather visor projects 1.56m in front of the lintel. Its silhouette hid
+# the baseline (including the period and both L feet) at the 1.65m pad eye.
+# Raise the whole inscription within the lintel, with clear sight to its bottom.
+lettering('Original lab identity', 'W. LI  /  RESEARCH LAB', (0,-3.14,5.18), .43)
+lettering('Entry wayfinding', '01  /  VISITOR ENTRY', (5.6,-3.18,2.62), .22)
+lettering('Service wayfinding', 'SERVICE  /  AUTHORIZED', (-5.6,-3.18,2.62), .22)
 
 # Roof service zone: baffled ventilation, cable trunking and original antenna array.
 for sign in (-1,1):
@@ -119,6 +140,8 @@ for sign in (-1,1):
 
 batch(root)
 export('lab_exterior', [root])
+if '--asset-only' in sys.argv:
+    sys.exit(0)
 
 # Review the original, integrated pad in place; do not add its geometry to GLB.
 before = set(bpy.data.objects)
@@ -136,7 +159,7 @@ def convert(v):
     return Vector((v.x,-v.z,v.y))
 
 flight = json.loads((ROOT/'design/cinematics/flight_in.json').read_text())
-for t in (15.5,16,18.5,20,22):
+for t in (36,42,46):
     k = min(flight['keyframes'], key=lambda k:abs(k['t']-t))
     qx,qy,qz,qw = k['shuttle']['quat']
     quat = Quaternion((qw,qx,qy,qz))

@@ -1,0 +1,103 @@
+{
+  "variant": "after",
+  "dpr": 2,
+  "errors": [],
+  "frames": [
+    {
+      "file": "after-flight_in-36-1440x900@2.png",
+      "camera": [
+        4.539199999999994e-8,
+        50.85736652780147,
+        28.9326
+      ],
+      "quaternion": [
+        0,
+        -3.999999999999996e-8,
+        0,
+        0.9999999999999991
+      ],
+      "fov": 60,
+      "exposure": 0.7,
+      "canvas": [
+        2880,
+        1800
+      ],
+      "pixelRatio": 2,
+      "drawsOverTwoRAF": 272,
+      "trianglesOverTwoRAF": 114526,
+      "quality": 3
+    },
+    {
+      "file": "after-flight_in-42-1440x900@2.png",
+      "camera": [
+        6.319359999999992e-7,
+        50.47720664438681,
+        21.60080000000002
+      ],
+      "quaternion": [
+        0.0029697111560726,
+        -3.999982361592406e-8,
+        1.1878844624290397e-10,
+        0.9999955903981015
+      ],
+      "fov": 60,
+      "exposure": 0.7,
+      "canvas": [
+        2880,
+        1800
+      ],
+      "pixelRatio": 2,
+      "drawsOverTwoRAF": 112,
+      "trianglesOverTwoRAF": 92248,
+      "quality": 3
+    },
+    {
+      "file": "after-flight_in-46-1440x900@2.png",
+      "camera": [
+        9.787679999999987e-7,
+        50.16030337890716,
+        17.26540000000003
+      ],
+      "quaternion": [
+        0.009586661756019356,
+        -3.999816187609373e-8,
+        3.834664702407741e-10,
+        0.9999540469023435
+      ],
+      "fov": 60,
+      "exposure": 0.7,
+      "canvas": [
+        2880,
+        1800
+      ],
+      "pixelRatio": 2,
+      "drawsOverTwoRAF": 104,
+      "trianglesOverTwoRAF": 92008,
+      "quality": 3
+    },
+    {
+      "file": "after-pad-entry-1440x900@2.png",
+      "camera": [
+        0,
+        50.15,
+        10.2
+      ],
+      "quaternion": [
+        0.03998933418663416,
+        0,
+        0,
+        0.9992001066609779
+      ],
+      "fov": 63.9622684109742,
+      "exposure": 0.7,
+      "canvas": [
+        2880,
+        1800
+      ],
+      "pixelRatio": 2,
+      "drawsOverTwoRAF": 97,
+      "trianglesOverTwoRAF": 91470,
+      "quality": 3
+    }
+  ]
+}

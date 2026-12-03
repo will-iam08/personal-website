@@ -1,0 +1,424 @@
+{
+  "path": "public/models/lab_exterior.glb",
+  "bytes": 1075920,
+  "extensions": [
+    "KHR_materials_emissive_strength"
+  ],
+  "visibleDraws": 8,
+  "visibleTriangles": 16748,
+  "animations": [],
+  "nodes": [
+    {
+      "name": "LabExterior",
+      "group": "LabExterior",
+      "collision": false,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "draws": 0,
+      "triangles": 0
+    },
+    {
+      "name": "COL_ExteriorEntryShoulder_-1",
+      "group": "LabExterior",
+      "collision": true,
+      "position": [
+        -6.650000095367432,
+        2.799999952316284,
+        2.9000000953674316
+      ],
+      "draws": 1,
+      "triangles": 12,
+      "min": [
+        -10.900000095367432,
+        0,
+        2.6500000953674316
+      ],
+      "max": [
+        -2.4000000953674316,
+        5.599999904632568,
+        3.1500000953674316
+      ]
+    },
+    {
+      "name": "COL_ExteriorEntryShoulder_1",
+      "group": "LabExterior",
+      "collision": true,
+      "position": [
+        6.650000095367432,
+        2.799999952316284,
+        2.9000000953674316
+      ],
+      "draws": 1,
+      "triangles": 12,
+      "min": [
+        2.4000000953674316,
+        0,
+        2.6500000953674316
+      ],
+      "max": [
+        10.900000095367432,
+        5.599999904632568,
+        3.1500000953674316
+      ]
+    },
+    {
+      "name": "COL_ExteriorGateRail_-1",
+      "group": "LabExterior",
+      "collision": true,
+      "position": [
+        -7.199999809265137,
+        0.6000000238418579,
+        11.850000381469727
+      ],
+      "draws": 1,
+      "triangles": 12,
+      "min": [
+        -11.799999713897705,
+        -0.009999990463256836,
+        11.770000383257866
+      ],
+      "max": [
+        -2.5999999046325684,
+        1.2100000381469727,
+        11.930000379681587
+      ]
+    },
+    {
+      "name": "COL_ExteriorGateRail_1",
+      "group": "LabExterior",
+      "collision": true,
+      "position": [
+        7.199999809265137,
+        0.6000000238418579,
+        11.850000381469727
+      ],
+      "draws": 1,
+      "triangles": 12,
+      "min": [
+        2.5999999046325684,
+        -0.009999990463256836,
+        11.770000383257866
+      ],
+      "max": [
+        11.799999713897705,
+        1.2100000381469727,
+        11.930000379681587
+      ]
+    },
+    {
+      "name": "COL_ExteriorPavilionSide_-1",
+      "group": "LabExterior",
+      "collision": true,
+      "position": [
+        -10.699999809265137,
+        2.9000000953674316,
+        -5.599999904632568
+      ],
+      "draws": 1,
+      "triangles": 12,
+      "min": [
+        -10.899999812245369,
+        0,
+        -13.999999523162842
+      ],
+      "max": [
+        -10.499999806284904,
+        5.800000190734863,
+        2.799999713897705
+      ]
+    },
+    {
+      "name": "COL_ExteriorPavilionSide_1",
+      "group": "LabExterior",
+      "collision": true,
+      "position": [
+        10.699999809265137,
+        2.9000000953674316,
+        -5.599999904632568
+      ],
+      "draws": 1,
+      "triangles": 12,
+      "min": [
+        10.499999806284904,
+        0,
+        -13.999999523162842
+      ],
+      "max": [
+        10.899999812245369,
+        5.800000190734863,
+        2.799999713897705
+      ]
+    },
+    {
+      "name": "COL_ExteriorSideRail_-1",
+      "group": "LabExterior",
+      "collision": true,
+      "position": [
+        -11.850000381469727,
+        0.6000000238418579,
+        7.300000190734863
+      ],
+      "draws": 1,
+      "triangles": 12,
+      "min": [
+        -11.930000379681587,
+        -0.009999990463256836,
+        2.75
+      ],
+      "max": [
+        -11.770000383257866,
+        1.2100000381469727,
+        11.850000381469727
+      ]
+    },
+    {
+      "name": "COL_ExteriorSideRail_1",
+      "group": "LabExterior",
+      "collision": true,
+      "position": [
+        11.850000381469727,
+        0.6000000238418579,
+        7.300000190734863
+      ],
+      "draws": 1,
+      "triangles": 12,
+      "min": [
+        11.770000383257866,
+        -0.009999990463256836,
+        2.75
+      ],
+      "max": [
+        11.930000379681587,
+        1.2100000381469727,
+        11.850000381469727
+      ]
+    },
+    {
+      "name": "LabExterior__graphite service steel",
+      "group": "LabExterior",
+      "collision": false,
+      "position": [
+        0,
+        1.649999976158142,
+        2.8350000381469727
+      ],
+      "draws": 1,
+      "triangles": 300,
+      "min": [
+        -14.899999618530273,
+        -48.500001549720764,
+        -15.800000190734863
+      ],
+      "max": [
+        14.899999618530273,
+        7.149999976158142,
+        13.40000057220459
+      ]
+    },
+    {
+      "name": "LabExterior__illuminated portal liner",
+      "group": "LabExterior",
+      "collision": false,
+      "position": [
+        0,
+        2.819999933242798,
+        2.8380000591278076
+      ],
+      "draws": 1,
+      "triangles": 48,
+      "min": [
+        -1.9387500286102295,
+        -0.009999990463256836,
+        2.5399999916553497
+      ],
+      "max": [
+        1.9387500286102295,
+        3.525000035762787,
+        3.5
+      ]
+    },
+    {
+      "name": "LabExterior__mineral aggregate deck",
+      "group": "LabExterior",
+      "collision": false,
+      "position": [
+        0,
+        -0.04500000178813934,
+        -1.399999976158142
+      ],
+      "draws": 1,
+      "triangles": 12,
+      "min": [
+        -12.170000076293945,
+        -0.09000000357627869,
+        -14.87000024318695
+      ],
+      "max": [
+        12.170000076293945,
+        0,
+        12.070000290870667
+      ]
+    },
+    {
+      "name": "LabExterior__mineral ceramic",
+      "group": "LabExterior",
+      "collision": false,
+      "position": [
+        0,
+        8.300000190734863,
+        -11.899999618530273
+      ],
+      "draws": 1,
+      "triangles": 3468,
+      "min": [
+        -12.00999927520752,
+        -37.0699987411499,
+        -14.775000095367432
+      ],
+      "max": [
+        12.00999927520752,
+        8.52000018954277,
+        11.975000381469727
+      ]
+    },
+    {
+      "name": "LabExterior__recessed amber",
+      "group": "LabExterior",
+      "collision": false,
+      "position": [
+        -10.574999809265137,
+        -33.31999969482422,
+        12.005000114440918
+      ],
+      "draws": 1,
+      "triangles": 420,
+      "min": [
+        -11.024999797344208,
+        -33.33699969574809,
+        3.1120004653930664
+      ],
+      "max": [
+        11.02500057220459,
+        3.868000030517578,
+        12.0150001142174
+      ]
+    },
+    {
+      "name": "LabExterior__satin titanium",
+      "group": "LabExterior",
+      "collision": false,
+      "position": [
+        -8.069999694824219,
+        6.659999847412109,
+        -4.5
+      ],
+      "draws": 1,
+      "triangles": 3480,
+      "min": [
+        -13.099999904632568,
+        -40.310001373291016,
+        -15.059999465942383
+      ],
+      "max": [
+        13.100000381469727,
+        8.28000020980835,
+        13.570001602172852
+      ]
+    },
+    {
+      "name": "LabExterior__solar control glazing",
+      "group": "LabExterior",
+      "collision": false,
+      "position": [
+        -10.829999923706055,
+        3,
+        0.8999999761581421
+      ],
+      "draws": 1,
+      "triangles": 3480,
+      "min": [
+        -12.042999625205994,
+        -33.65999984741211,
+        -14.811999917030334
+      ],
+      "max": [
+        12.042999267578125,
+        4.450000047683716,
+        12.012000441551208
+      ]
+    },
+    {
+      "name": "LabExterior__solid ivory lettering",
+      "group": "LabExterior",
+      "collision": false,
+      "position": [
+        5.599999904632568,
+        2.619999885559082,
+        3.180000066757202
+      ],
+      "draws": 1,
+      "triangles": 5540,
+      "min": [
+        -6.975103855133057,
+        2.615496912231766,
+        3.138999862070574
+      ],
+      "max": [
+        6.7598137855529785,
+        5.479633721024648,
+        3.1810004511561383
+      ]
+    },
+    {
+      "name": "Light_ExteriorEntry",
+      "group": "LabExterior",
+      "collision": false,
+      "position": [
+        0,
+        3.5,
+        4.099999904632568
+      ],
+      "draws": 0,
+      "triangles": 0
+    },
+    {
+      "name": "PadBridge_LabExterior",
+      "group": "LabExterior",
+      "collision": false,
+      "position": [
+        0,
+        0,
+        11.800000190734863
+      ],
+      "draws": 0,
+      "triangles": 0
+    },
+    {
+      "name": "Spawn_LabExterior",
+      "group": "LabExterior",
+      "collision": false,
+      "position": [
+        0,
+        0,
+        10.199999809265137
+      ],
+      "draws": 0,
+      "triangles": 0
+    },
+    {
+      "name": "Threshold_LabExterior",
+      "group": "LabExterior",
+      "collision": false,
+      "position": [
+        0,
+        0,
+        2.799999952316284
+      ],
+      "draws": 0,
+      "triangles": 0
+    }
+  ]
+}

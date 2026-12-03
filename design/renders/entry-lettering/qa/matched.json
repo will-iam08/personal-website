@@ -1,0 +1,148 @@
+[
+  {
+    "dpr": 1,
+    "frames": [
+      {
+        "before": "before-flight_in-36-1440x900@1.png",
+        "after": "after-flight_in-36-1440x900@1.png",
+        "cameraIdentical": true,
+        "quaternionIdentical": true,
+        "exposure": 0.7,
+        "afterExposure": 0.7,
+        "fovDifference": 7.105427357601002e-15,
+        "beforeCanvas": [
+          1440,
+          900
+        ],
+        "afterCanvas": [
+          1440,
+          900
+        ]
+      },
+      {
+        "before": "before-flight_in-42-1440x900@1.png",
+        "after": "after-flight_in-42-1440x900@1.png",
+        "cameraIdentical": true,
+        "quaternionIdentical": true,
+        "exposure": 0.7,
+        "afterExposure": 0.7,
+        "fovDifference": 7.105427357601002e-15,
+        "beforeCanvas": [
+          1440,
+          900
+        ],
+        "afterCanvas": [
+          1440,
+          900
+        ]
+      },
+      {
+        "before": "before-flight_in-46-1440x900@1.png",
+        "after": "after-flight_in-46-1440x900@1.png",
+        "cameraIdentical": true,
+        "quaternionIdentical": true,
+        "exposure": 0.7,
+        "afterExposure": 0.7,
+        "fovDifference": 7.105427357601002e-15,
+        "beforeCanvas": [
+          1440,
+          900
+        ],
+        "afterCanvas": [
+          1440,
+          900
+        ]
+      },
+      {
+        "before": "before-pad-entry-1440x900@1.png",
+        "after": "after-pad-entry-1440x900@1.png",
+        "cameraIdentical": true,
+        "quaternionIdentical": true,
+        "exposure": 0.7,
+        "afterExposure": 0.7,
+        "fovDifference": 0.0024030715312903794,
+        "beforeCanvas": [
+          1440,
+          900
+        ],
+        "afterCanvas": [
+          1440,
+          900
+        ]
+      }
+    ]
+  },
+  {
+    "dpr": 2,
+    "frames": [
+      {
+        "before": "before-flight_in-36-1440x900@2.png",
+        "after": "after-flight_in-36-1440x900@2.png",
+        "cameraIdentical": true,
+        "quaternionIdentical": true,
+        "exposure": 0.7,
+        "afterExposure": 0.7,
+        "fovDifference": 0,
+        "beforeCanvas": [
+          2880,
+          1800
+        ],
+        "afterCanvas": [
+          2880,
+          1800
+        ]
+      },
+      {
+        "before": "before-flight_in-42-1440x900@2.png",
+        "after": "after-flight_in-42-1440x900@2.png",
+        "cameraIdentical": true,
+        "quaternionIdentical": true,
+        "exposure": 0.7,
+        "afterExposure": 0.7,
+        "fovDifference": 0,
+        "beforeCanvas": [
+          2880,
+          1800
+        ],
+        "afterCanvas": [
+          2880,
+          1800
+        ]
+      },
+      {
+        "before": "before-flight_in-46-1440x900@2.png",
+        "after": "after-flight_in-46-1440x900@2.png",
+        "cameraIdentical": true,
+        "quaternionIdentical": true,
+        "exposure": 0.7,
+        "afterExposure": 0.7,
+        "fovDifference": 0,
+        "beforeCanvas": [
+          2880,
+          1800
+        ],
+        "afterCanvas": [
+          2880,
+          1800
+        ]
+      },
+      {
+        "before": "before-pad-entry-1440x900@2.png",
+        "after": "after-pad-entry-1440x900@2.png",
+        "cameraIdentical": true,
+        "quaternionIdentical": true,
+        "exposure": 0.7,
+        "afterExposure": 0.7,
+        "fovDifference": 0.00022049050367911605,
+        "beforeCanvas": [
+          2880,
+          1800
+        ],
+        "afterCanvas": [
+          2880,
+          1800
+        ]
+      }
+    ]
+  }
+]
