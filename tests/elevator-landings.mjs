@@ -4,7 +4,9 @@
  * Usage: node tests/elevator-landings.mjs [baseUrl]   Env as tests/v5-flow.mjs (PW_CORE, CHROME, GL); QA_OUT (default .qa-shots/landings).
  * Rides L1 -> B1 -> L2 -> L1. For each stop: the origin hall while choosing a floor (select-<floor>.png), the car arrived with the
  * doors still shut (<floor>-before.png) and the doors open (<floor>-after.png); the ride clock is held at each moment so the
- * captures are exact. Fails on console errors, a HUD location label (.nn-loc) that does not name the floor whose doors are open, a wrong or extra visible Landing_<floor> root, a visible COL_* box, the old
+ * captures are exact. HUD location label (.nn-loc) checks are event-based: it must name the origin floor on the first frame the
+ * doors are fully shut and at the pw:elevator-arrive event, and the destination one frame after it (and after stepping out).
+ * Fails on console errors, a wrong HUD label at those events, a wrong or extra visible Landing_<floor> root, a visible COL_* box, the old
  * reveal backdrop showing while a hall is up, or the visitor not ending on the chosen floor.
  */
 import fs from 'node:fs'
@@ -80,6 +82,28 @@ function checkHall(st, want, label) {
 }
 
 const CODE = { main: 'L1', basement: 'B1', l2: 'L2' }
+// HUD label at defined ride events, recorded in the page (not at a sampled time, which a long frame can skip past):
+//  'closed' = first frame the doors are fully shut (ride.vt >= RIDE_T.closeEnd 1.2); 'arrive' = inside the pw:elevator-arrive
+//  listener, synchronously, so the label is still the one shown up to that event (the HUD re-renders after it);
+//  'arrived' = one frame after the arrive event (the HUD must have switched by then).
+await page.evaluate(() => {
+  const ev = (window.__elv = { log: [], ride: null, closed: false })
+  const txt = () => document.querySelector('.nn-loc')?.textContent ?? ''
+  const f = () => {
+    const r = window.__ride?.current
+    if (r !== ev.ride) { ev.ride = r; ev.closed = false }
+    if (r && r.phase === 'ride' && !ev.closed && r.vt >= 1.2) { ev.closed = true; ev.log.push({ ev: 'closed', txt: txt() }) }
+    requestAnimationFrame(f)
+  }
+  requestAnimationFrame(f)
+  window.addEventListener('pw:elevator-arrive', (e) => {
+    const floor = e.detail?.floor ?? null
+    if (floor == null) return
+    ev.log.push({ ev: 'arrive', floor, txt: txt() })
+    requestAnimationFrame(() => requestAnimationFrame(() => ev.log.push({ ev: 'arrived', floor, txt: txt() })))
+  })
+})
+const takeEvents = () => page.evaluate(() => window.__elv.log.splice(0))
 /** HUD location label (.nn-loc) for each floor: it must name the floor whose doors are open (and stay right after stepping out) */
 const LOC = { L1: /main.floor|主楼层/, B1: /basement.map|地下层/, L2: /observatory|观星台/ }
 async function checkLoc(code, label) {
@@ -102,7 +126,6 @@ async function ride(from, to) {
   await sleep(400)
   checkHall(await hallState(), CODE[to], `${CODE[from]}->${CODE[to]} doors shut`)
   await page.screenshot({ path: path.join(OUT, `${CODE[to]}-before.png`) })
-  await checkLoc(CODE[from], `${CODE[from]}->${CODE[to]} doors shut`)
   await page.evaluate(() => { window.__holdT = 5.15 }) // doors fully open (clip 4.25-5.45), before the hand-off veil
   await waitFor(async () => page.evaluate(() => (window.__ride?.current?.t ?? 0) >= 5.15), 10000, 'open')
   await sleep(400)
@@ -122,6 +145,20 @@ async function ride(from, to) {
   await page.mouse.up()
   await page.evaluate(() => { window.__holdT = null })
   await waitFor(async () => !(await page.evaluate(() => window.__ride?.current)), 10000, 'ride end')
+  // event-based HUD checks: origin label when the doors are fully shut and right up to the arrive event, destination after it
+  const evs = await takeEvents()
+  log(`HUD events ${CODE[from]}->${CODE[to]}: ${JSON.stringify(evs)}`)
+  const closed = evs.find((e) => e.ev === 'closed'), arrive = evs.find((e) => e.ev === 'arrive'), arrived = evs.find((e) => e.ev === 'arrived')
+  const tag = `${CODE[from]}->${CODE[to]}`
+  if (!closed) fails.push(`${tag}: no doors-closed frame recorded`)
+  else if (!LOC[CODE[from]].test(closed.txt)) fails.push(`${tag} doors closed: HUD says "${closed.txt}", want ${CODE[from]}`)
+  if (!arrive) fails.push(`${tag}: no pw:elevator-arrive event`)
+  else {
+    if (arrive.floor !== CODE[to]) fails.push(`${tag}: pw:elevator-arrive floor ${arrive.floor}, want ${CODE[to]}`)
+    if (!LOC[CODE[from]].test(arrive.txt)) fails.push(`${tag} up to the arrive event: HUD says "${arrive.txt}", want ${CODE[from]}`)
+  }
+  if (!arrived) fails.push(`${tag}: no frame recorded after pw:elevator-arrive`)
+  else if (!LOC[CODE[to]].test(arrived.txt)) fails.push(`${tag} after the arrive event: HUD says "${arrived.txt}", want ${CODE[to]}`)
   await sleep(1200)
   const floor = await S('s.floor')
   const pose = await page.evaluate(() => window.__pose?.current)
