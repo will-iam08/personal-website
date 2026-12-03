@@ -1,0 +1,23 @@
+[
+  {
+    "asset": "landings",
+    "bytes": 362672,
+    "sha256": "12d5d09dd878144c2ee61f033ba83e3863d565686e7517b60caf61e7d2c788ed",
+    "errors": 0,
+    "warnings": 0
+  },
+  {
+    "asset": "observatory",
+    "bytes": 1013100,
+    "sha256": "3277e25e6c6ebda536cf55852698ffba786bb0adfe828ecbcbd9c74e6ef62744",
+    "errors": 0,
+    "warnings": 0
+  },
+  {
+    "asset": "lab_exterior",
+    "bytes": 867488,
+    "sha256": "006a81d4fa0815aff8f3c173a01d6eb5888e15908bf8aa0aed37a57cb7337e64",
+    "errors": 0,
+    "warnings": 0
+  }
+]

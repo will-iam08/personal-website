@@ -27,7 +27,7 @@ and procedural floor plane at y=.01; both obscure the true hall and its flush th
 This delivery does not alter any cab node, door clip, shaft stencil or live panel.
 DoorsClose/DoorsOpen remain in the independently integrated elevator asset (1.2 seconds).
 
-Actual exported budget: 362,624 bytes total, 6 visible primitives/draws per selected floor.
+Actual exported budget: 362,672 bytes total, 6 visible primitives/draws per selected floor.
 L2 1,019 triangles; L1 995 triangles; B1 1,898 triangles. Hidden collision meshes are extra
 and must not be drawn. No Draco, KTX2 or meshopt. Review stills are under
 `design/renders/connected/Landing_*_cab_eye.png`, from exported-contract eye
