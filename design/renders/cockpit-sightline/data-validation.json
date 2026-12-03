@@ -1,0 +1,21 @@
+{
+  "base": "6900993",
+  "routes": {
+    "flight_in": {
+      "duration": 52,
+      "keys": 1249,
+      "changedLooks": 587,
+      "eyePathShipPathYawEventsFovAndEndpointsUnchanged": true
+    },
+    "flight_out": {
+      "duration": 54,
+      "keys": 1298,
+      "changedLooks": 534,
+      "eyePathShipPathYawEventsFovAndEndpointsUnchanged": true
+    }
+  },
+  "models": {
+    "shuttle": "Byte-identical to accepted main ride",
+    "pilot": "Byte-identical to accepted main ride"
+  }
+}

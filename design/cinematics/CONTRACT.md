@@ -38,7 +38,7 @@ All anchors below are **eye positions**, in shuttle-root metres after glTF expor
 
 | Exact node | Root-relative eye `[x,y,z]` | Travel role |
 | --- | --- | --- |
-| `CamCopilot` | `[0.62,1.92,-3.55]` | Seated beside pilot, 1.20 m above deck; look toward city through canopy, gaze pitch +0.12 rad |
+| `CamCopilot` | `[0.62,1.92,-3.55]` | Seated beside pilot, 1.20 m above deck; gaze pitch +0.22 rad and yaw +12° toward pilot through canopy |
 | `ExitSeatRise` | `[0.62,2.37,-3.55]` | Rise vertically in front of headrest before moving backward |
 | `ExitStand` | `[0.62,2.37,-2.65]` | Standing behind copilot backrest |
 | `ExitCockpitDoor` | `[0,2.37,-2.3]` | Central bulkhead opening; avoid the pedestal and side seats |
@@ -50,7 +50,7 @@ All anchors below are **eye positions**, in shuttle-root metres after glTF expor
 
 Travel order out is `CamCopilot → ExitSeatRise → ExitStand → ExitCockpitDoor → ExitAisle → ExitRearDoor → ExitRampHinge → ExitRampTip → ExitRampFoot → ground`. Boarding reverses this route; inbound already starts at the rear sill. Legacy `CamSeat` remains `[-1.1,1.92,1.46]`, and `CamCockpit`, `CamStand`, `CoPilotSeat` and all previous node names remain available. No passenger body or hands are included in this asset; the separately owned `pilot.glb` is unchanged.
 
-The accepted geometry is retained. `CamCopilot` is 0.17048 m forward of the headrest's front edge (minimum required 0.15 m). A horizontal central gaze intersects an opaque instrument hood; the authored +0.12-radian gaze clears it and all opaque geometry through the canopy. `measure_shuttle.py` regenerates [cockpit_measurements.json](cockpit_measurements.json): `PilotSeat` mount `[-0.62,1.18,-3.55]`, identity rotation and scale; seat pan centre `[-0.62,1.12,-3.57]`, top y=1.185; authored backrest local-X angle -0.12 rad (-6.87549°, top tilted toward nose); pilot eye target `[-0.62,1.92,-3.55]`; grip centres `[-0.82,1.625,-4.186]` and `[-0.42,1.625,-4.186]`, long axes +Y.
+The accepted geometry is retained. `CamCopilot` is 0.17048 m forward of the headrest's front edge (minimum required 0.15 m). A horizontal central gaze intersects an opaque instrument hood; the authored +0.22-radian gaze with 12° yaw toward the pilot clears it and all opaque geometry through the canopy. The steeper gaze enlarges the city/window area while preserving the eye, cowl and character fit; the adjacent pilot face remains outside the 60° vertical-FOV view at 12–15° turns. `measure_shuttle.py` regenerates [cockpit_measurements.json](cockpit_measurements.json): `PilotSeat` mount `[-0.62,1.18,-3.55]`, identity rotation and scale; seat pan centre `[-0.62,1.12,-3.57]`, top y=1.185; authored backrest local-X angle -0.12 rad (-6.87549°, top tilted toward nose); pilot eye target `[-0.62,1.92,-3.55]`; grip centres `[-0.82,1.625,-4.186]` and `[-0.42,1.625,-4.186]`, long axes +Y.
 
 `RampOpen` and `RampClose` now each last **1.30 s**, and remain complete one-shots with their hydraulic tracks. At 24 fps, Blender's native forced sampler exports whole frames; `optimize_acceptance.cjs` retimes both complete ramp takes to exactly 1.30 s. Runtime scrubs with linear elapsed progress and retains the authored easing; do not ease the progress a second time. Open angle is +104° about glTF local X, closed is 0°. The tip has a small physical step to the pad; `ExitRampTip → ExitRampFoot → ground` explicitly follows that step continuously. Close no longer swings beyond the closed hull plane. Gear remains 1.00 s.
 

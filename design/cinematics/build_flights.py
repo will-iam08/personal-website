@@ -128,8 +128,12 @@ def camera_keys(inbound):
     rows = [(t+2 if 29.25 <= t < 50 else t,off,yaw) for t,off,yaw in rows]
     result = []
     for t, off, yaw in rows:
+        seated = tuple(off) == SEAT
+        if seated:
+            yaw = 12
         direction = pose_quat((yaw,0,0)) @ Vector((0,0,-20))
-        direction.y = 20*math.tan(.08) if t == DURATION else 20*math.tan(.12) if t <= 31.25 else 0
+        pitch = .22 if seated else .12 if t <= 31.25 else 0
+        direction.y = 20*math.tan(.08) if t == DURATION else 20*math.tan(pitch)
         result.append((t,off,Vector(off)+direction,60))
     return result
 

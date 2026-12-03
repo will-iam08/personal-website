@@ -1,0 +1,186 @@
+[
+  {
+    "variant": "baseline",
+    "name": "flight_in",
+    "time": 20,
+    "file": "baseline-flight_in-20.png",
+    "ambientLights": [
+      {
+        "intensity": 1.0995574287564276,
+        "type": "HemisphereLight"
+      },
+      {
+        "intensity": 1.413716694115407,
+        "type": "DirectionalLight"
+      }
+    ],
+    "camera": [
+      -39.991986662895094,
+      162.74900117750465,
+      147.06350742518225
+    ],
+    "exteriorSamplePct": 58.55654761904762,
+    "fov": 60,
+    "pilotSamples": 0,
+    "rendererExposure": 0.82,
+    "rotation": [
+      0.24994662539491694,
+      -0.19581541464655242,
+      -0.024340537527136503,
+      "YXZ"
+    ],
+    "state": {
+      "cam": [
+        -39.991986662895094,
+        162.74900117750465,
+        147.06350742518225
+      ],
+      "ct": 20,
+      "mode": "cine",
+      "ship": [
+        62,
+        61.913,
+        -277.0557
+      ]
+    },
+    "top65ExteriorPct": 86.92129629629629
+  },
+  {
+    "variant": "baseline",
+    "name": "flight_in",
+    "time": 27.5,
+    "file": "baseline-flight_in-27_5.png",
+    "ambientLights": [
+      {
+        "intensity": 1.0995574287564276,
+        "type": "HemisphereLight"
+      },
+      {
+        "intensity": 1.413716694115407,
+        "type": "DirectionalLight"
+      }
+    ],
+    "camera": [
+      -0.586801532207413,
+      52.15626522157699,
+      27.389843832078096
+    ],
+    "exteriorSamplePct": 58.035714285714285,
+    "fov": 60,
+    "pilotSamples": 0,
+    "rendererExposure": 0.82,
+    "rotation": [
+      0.06797905021258267,
+      -3.1395237403458554,
+      0.014660620327077134,
+      "YXZ"
+    ],
+    "state": {
+      "cam": [
+        -0.586801532207413,
+        52.15626522157699,
+        27.389843832078096
+      ],
+      "ct": 27.5,
+      "mode": "cine",
+      "ship": [
+        62,
+        61.913,
+        -277.0557
+      ]
+    },
+    "top65ExteriorPct": 86.3425925925926
+  },
+  {
+    "variant": "baseline",
+    "name": "flight_out",
+    "time": 20,
+    "file": "baseline-flight_out-20.png",
+    "ambientLights": [
+      {
+        "intensity": 1.0995574287564276,
+        "type": "HemisphereLight"
+      },
+      {
+        "intensity": 1.413716694115407,
+        "type": "DirectionalLight"
+      }
+    ],
+    "camera": [
+      -34.16896352474408,
+      180.0307156323561,
+      106.81194959588886
+    ],
+    "exteriorSamplePct": 59.07738095238095,
+    "fov": 60,
+    "pilotSamples": 0,
+    "rendererExposure": 0.82,
+    "rotation": [
+      0.12293722013107415,
+      2.7763921439889283,
+      -0.1161703693495612,
+      "YXZ"
+    ],
+    "state": {
+      "cam": [
+        -34.16896352474408,
+        180.0307156323561,
+        106.81194959588886
+      ],
+      "ct": 20,
+      "mode": "cine",
+      "ship": [
+        62,
+        61.913,
+        -277.0557
+      ]
+    },
+    "top65ExteriorPct": 87.03703703703704
+  },
+  {
+    "variant": "baseline",
+    "name": "flight_out",
+    "time": 27.5,
+    "file": "baseline-flight_out-27_5.png",
+    "ambientLights": [
+      {
+        "intensity": 1.0995574287564276,
+        "type": "HemisphereLight"
+      },
+      {
+        "intensity": 1.413716694115407,
+        "type": "DirectionalLight"
+      }
+    ],
+    "camera": [
+      -61.34405296850621,
+      32.8977785141755,
+      273.98118443524373
+    ],
+    "exteriorSamplePct": 58.407738095238095,
+    "fov": 60,
+    "pilotSamples": 0,
+    "rendererExposure": 0.82,
+    "rotation": [
+      0.0563647609893303,
+      -0.0022517013165280603,
+      -0.01594305550112952,
+      "YXZ"
+    ],
+    "state": {
+      "cam": [
+        -61.34405296850621,
+        32.8977785141755,
+        273.98118443524373
+      ],
+      "ct": 27.5,
+      "mode": "cine",
+      "ship": [
+        62,
+        61.913,
+        -277.0557
+      ]
+    },
+    "top65ExteriorPct": 86.68981481481481
+  }
+]
