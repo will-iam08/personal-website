@@ -7,12 +7,18 @@ Never changes the original editable source or the telescope/elevator contract.
 import bpy
 import sys
 import math
+import hashlib
+import subprocess
+import os
 from pathlib import Path
 from collections import defaultdict
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bl_common as bc
 from build_connected_environments import HERE, OUT, REVIEW, box, marker, collider, text, palette, batch, light, render
 
+BASE = HERE / 'observatory_slim_base.glb'
+assert hashlib.sha256(BASE.read_bytes()).hexdigest() == 'de7a2cd0947446c4f2dc1448b9482475e9175c7feec34a4c3315f0581e1801af', 'Accepted 3aacccb GLB base changed'
+assert hashlib.sha256((HERE/'observatory.blend').read_bytes()).hexdigest() == 'a88a155305c75ac6cb6705e7891ca177058c7cb8f3af6f3879c16bf890152b55', 'Editable construction reference changed'
 bpy.ops.wm.open_mainfile(filepath=str(HERE / 'observatory.blend'))
 scene = bpy.context.scene
 if bpy.context.window:
@@ -20,6 +26,7 @@ if bpy.context.window:
 bc.MATS.clear()
 p = palette()
 root = bpy.data.objects['Observatory']
+original_names = set(bpy.data.objects.keys())
 bpy.context.view_layer.update()
 
 # Remove only one 1.63m rear-wall cassette. It becomes a real step-free passage,
@@ -139,11 +146,22 @@ for side in ('L','R'):
 scene.frame_set(1)
 bpy.ops.object.select_all(action='DESELECT')
 root.select_set(True)
+# Only the new terrace and replacement collision boxes go through Blender's
+# exporter. The accepted compact runtime graph is patched directly, never rebuilt
+# from this older editable construction reference.
 for o in root.children_recursive:
-    o.select_set(True)
-bpy.ops.export_scene.gltf(filepath=str(OUT/'observatory.glb'), export_format='GLB',
+    if o.name not in original_names or o.name == 'COL_Bounds':
+        # Original batched review meshes have new names too; select new geometry
+        # only when its ancestor is ObservatoryTerrace, or a new collision node.
+        if o == terrace or o in terrace.children_recursive or o.name.startswith('COL_'):
+            o.select_set(True)
+bpy.ops.export_scene.gltf(filepath=str(REVIEW/'terrace_delta.glb'), export_format='GLB',
     use_selection=True, export_yup=True, export_extras=True, export_animations=True,
     export_animation_mode='NLA_TRACKS', export_force_sampling=True, export_cameras=False, export_lights=False)
+environment = dict(os.environ)
+environment.setdefault('NODE_PATH', str(Path(os.environ['TEMP'])/'model-acceptance-tools/node_modules'))
+subprocess.run(['node', str(HERE/'compose_observatory_terrace.cjs'), str(BASE),
+    str(REVIEW/'terrace_delta.glb'), str(OUT/'observatory.glb')], check=True, env=environment)
 
 # Lit asset-only evidence: no invented city is exported. Runtime city remains Opus-owned.
 light((-7,-9,5),(-6,-9,0),950,(.65,.78,1),5)

@@ -1,0 +1,136 @@
+{
+  "acceptedSlim": {
+    "bytes": 671964,
+    "sha256": "de7a2cd0947446c4f2dc1448b9482475e9175c7feec34a4c3315f0581e1801af",
+    "nodes": 104,
+    "storedPrimitives": 79,
+    "meshPrimitives": 79,
+    "visiblePrimitives": 49,
+    "triangles": 20691,
+    "visibleTriangles": 20331,
+    "extensions": [
+      "KHR_materials_emissive_strength",
+      "KHR_mesh_quantization"
+    ],
+    "clips": [
+      {
+        "name": "DoorsClose",
+        "channels": 2,
+        "duration": 1.2000000476837158
+      },
+      {
+        "name": "DoorsOpen",
+        "channels": 2,
+        "duration": 1.2000000476837158
+      },
+      {
+        "name": "TelescopeSlew",
+        "channels": 2,
+        "duration": 12
+      }
+    ]
+  },
+  "oldAuthored": {
+    "bytes": 1109564,
+    "sha256": "1cc4ba1a2d990931af77ac2d344088ed8403a8df3e9615f010528e9c0eebe2f2",
+    "nodes": 131,
+    "storedPrimitives": 106,
+    "meshPrimitives": 106,
+    "visiblePrimitives": 76,
+    "triangles": 25757,
+    "visibleTriangles": 25397,
+    "extensions": [
+      "KHR_materials_emissive_strength"
+    ],
+    "clips": [
+      {
+        "name": "DoorsClose",
+        "channels": 2,
+        "duration": 1.2
+      },
+      {
+        "name": "DoorsOpen",
+        "channels": 2,
+        "duration": 1.2
+      },
+      {
+        "name": "TelescopeSlew",
+        "channels": 2,
+        "duration": 12
+      }
+    ]
+  },
+  "supersededTerrace": {
+    "bytes": 1366924,
+    "sha256": "fa4f1f08392814c2f8e0614a03ca457e257d7331269a818859c628518053f446",
+    "nodes": 155,
+    "storedPrimitives": 122,
+    "meshPrimitives": 122,
+    "visiblePrimitives": 80,
+    "triangles": 28321,
+    "visibleTriangles": 27817,
+    "extensions": [
+      "KHR_materials_emissive_strength"
+    ],
+    "clips": [
+      {
+        "name": "DoorsClose",
+        "channels": 2,
+        "duration": 1.2333333333333334
+      },
+      {
+        "name": "DoorsOpen",
+        "channels": 2,
+        "duration": 1.2333333333333334
+      },
+      {
+        "name": "TelescopeSlew",
+        "channels": 2,
+        "duration": 12.033333333333333
+      }
+    ]
+  },
+  "candidate": {
+    "bytes": 1013100,
+    "sha256": "3277e25e6c6ebda536cf55852698ffba786bb0adfe828ecbcbd9c74e6ef62744",
+    "nodes": 129,
+    "storedPrimitives": 99,
+    "meshPrimitives": 95,
+    "visiblePrimitives": 53,
+    "triangles": 24358,
+    "visibleTriangles": 23854,
+    "extensions": [
+      "KHR_materials_emissive_strength",
+      "KHR_mesh_quantization"
+    ],
+    "clips": [
+      {
+        "name": "DoorsClose",
+        "channels": 2,
+        "duration": 1.2000000476837158
+      },
+      {
+        "name": "DoorsOpen",
+        "channels": 2,
+        "duration": 1.2000000476837158
+      },
+      {
+        "name": "TelescopeSlew",
+        "channels": 2,
+        "duration": 12
+      }
+    ]
+  },
+  "missingOriginalNodes": [],
+  "changedOriginalWorldTransforms": [],
+  "roofGeometryByteEquivalent": {
+    "Ceiling raft": true,
+    "PressureShell light_inset_sand": true
+  },
+  "animationDataIdentical": true,
+  "validator": {
+    "errors": 0,
+    "warnings": 0,
+    "infos": 52
+  }
+}
