@@ -3,8 +3,8 @@
  * Phone check for the mobile About page (no 3D on phones).
  * Usage: npm run build && npx vite preview --port 4173 ; node tests/mobile-about.mjs [baseUrl]  (default http://localhost:4173)
  * Env: PW_CORE = path to a playwright-core install (optional), CHROME = browser exe.
- * For iPhone 14 and Pixel 7, portrait and landscape, EN and 中文: no console errors, no horizontal overflow, no three.js / .glb
- * requests, no lab button (the "needs a computer" line instead), every scroll-reveal block ends visible, required facts present
+ * For iPhone 14 and Pixel 7, portrait and landscape, EN and 中文: no console errors, no horizontal overflow, no three.js / .glb / .ktx2
+ * / Draco-Basis decoder requests, no lab button (the "needs a computer" line instead), every scroll-reveal block ends visible, required facts present
  * (Winter 2027), forbidden ones absent (summer, the Chinese name). Prints the bytes downloaded.
  * Screenshots → .qa-shots/landing/ (phone-*)
  */
@@ -55,7 +55,7 @@ for (const [name, dev] of Object.entries(DEVICES)) {
     if (await page.$('[data-testid="visit-lab"], [data-testid="visit-lab-nav"]')) fail(`${name}-${orient}: lab button shown on a phone`)
     const tag = `${name}-${orient}`
     console.log(`${tag}: ${(bytes / 1024).toFixed(1)} KB transferred, ${urls.length} requests`)
-    const heavy = urls.filter((u) => /\.glb|world-|cinematics-|App-/.test(u))
+    const heavy = urls.filter((u) => /\.glb|\.ktx2|\/decoders\/|world-|cinematics-|App-/.test(u)) // no models, no Draco/Basis decoders
     if (heavy.length) fail(`3D assets requested: ${heavy.join(', ')}`)
     for (const locale of ['en', 'zh']) {
       const cur = await page.evaluate(() => document.documentElement.lang)

@@ -2,6 +2,7 @@ import type * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js'
+import { QA_HOOKS } from '@/state/qa'
 
 /**
  * One place that configures every glTF load in the world (drei useGLTF, labModel, labExterior, landings, elevator, L2, D03, pilot).
@@ -95,6 +96,9 @@ export function setLoaderRenderer(gl: THREE.WebGLRenderer): void {
   dracoLoader().preload()
   void ktx2Loader().init()
 }
+
+// test hook (dev, or a build opened with ?qa): tests/compress-measure.mjs times decodes with the same loaders
+if (QA_HOOKS) (window as unknown as Record<string, unknown>).__gltf = { createGLTFLoader, MODELS_COMPRESSED }
 
 /** KTX2 texture outside a glb (the L2 galaxy sky). Resolves once the renderer exists. */
 export async function loadKTX2(url: string): Promise<THREE.CompressedTexture> {

@@ -559,7 +559,7 @@ export const ObservatoryL2: React.FC<{
     setL2Procedural()
     return buildDeck()
   }, [])
-  const { camera } = useThree()
+  const { camera, gl } = useThree()
   const st = useRef({ az: 0, alt: 62 * DEG, idx: 0, panel: false, screen, reduced: reducedMotion, hasTelescope: true, eyeNode: null as THREE.Object3D | null, stand: null as THREE.Object3D | null, focusEye: null as THREE.Object3D | null, focusLook: null as THREE.Object3D | null, mixer: null as THREE.AnimationMixer | null, slew: null as THREE.AnimationAction | null, uiKey: -1, enterT: 0, startEye: new THREE.Vector3(), startLook: new THREE.Vector3(), entering: false })
   st.current.screen = screen
   st.current.reduced = reducedMotion
@@ -611,6 +611,7 @@ export const ObservatoryL2: React.FC<{
           if (!alive) return void t.dispose()
           t.minFilter = THREE.LinearMipmapLinearFilter
           t.magFilter = THREE.LinearFilter
+          gl.initTexture(t) // upload now (8 MB of BC7/ETC, no mip generation), not on the first look at the L2 sky
           deck.skyMat.map = t
           deck.skyMat.needsUpdate = true
           skyDone = true

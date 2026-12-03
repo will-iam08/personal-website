@@ -8,6 +8,7 @@ import { LAB, laneAltitudeOver, laneInfo, SKY_LANES, ST } from './skyline'
 import { D03, d03Enabled, exposeD03Debug, isD03Cell } from './district03'
 import { District03Building } from './District03Building'
 import { cityShare } from './cityShare'
+import { QA_HOOKS } from '@/state/qa'
 
 interface Props {
   content: PortfolioContent
@@ -131,7 +132,7 @@ export const SkylineCity: React.FC<Props> = ({ content, projectShowcase, reduced
           d03Cell.n[1] = N.p.length
         }
       }
-    if (import.meta.env.DEV) exposeD03Debug(d03, d03Cell, cityB, cityN)
+    if (QA_HOOKS) exposeD03Debug(d03, d03Cell, cityB, cityN) // dev, or a build opened with ?qa (tests/d03-trial.mjs)
     const cityMeshes = [geoMesh(cityB, bMat), geoMesh(cityN, nMat)]
     cityMeshes.forEach((m) => disposables.push(m.geometry))
 
