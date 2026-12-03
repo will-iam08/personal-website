@@ -84,15 +84,16 @@ export function createGLTFLoader(): GLTFLoader {
   return l
 }
 
-/**
- * Called once from the Canvas `onCreated`. Gives KTX2 its renderer and, in a compressed build, starts both decoder downloads
- * right away so they load alongside the models (and count in the transit progress from the start) instead of after the first
- * glb arrives.
- */
+/** Called once from the Canvas `onCreated`: KTX2 learns the GPU's compressed formats; textures waiting for it transcode now. */
 export function setLoaderRenderer(gl: THREE.WebGLRenderer): void {
   ktx2Loader().setRenderer(gl)
   rendererReady(gl)
-  if (!MODELS_COMPRESSED) return
+}
+
+// Compressed build: start both decoder downloads (and the wasm compile) as soon as the 3D chunk runs, alongside the first glb
+// requests, so they count in the transit progress from the start and are ready before the first model is parsed. Neither needs
+// the renderer yet: KTX2 workers are created on the first transcode and read the detected formats then.
+if (MODELS_COMPRESSED) {
   dracoLoader().preload()
   void ktx2Loader().init()
 }
