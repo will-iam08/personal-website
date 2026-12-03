@@ -79,13 +79,16 @@ const HOME_BLEND_MS = 1800
 const SPAWN_EYE = new THREE.Vector3(ROOFTOP_SPAWN.x, ROOFTOP_SPAWN.y + PLAYER_EYE_HEIGHT, ROOFTOP_SPAWN.z).sub(OPEN_OFFSET)
 const SPAWN_LOOK = SPAWN_EYE.clone().add(new THREE.Vector3(0, Math.tan(ROOFTOP_SPAWN.pitch) * 20, -20))
 const OUT_FOG = 0x161b23
+/** PostFx's default tone-mapping exposure (the seated-view grade scales it) and the city's window emissive (SkylineCity) */
+const BASE_EXPOSURE = 0.7
+const CITY_WINDOW_EMISSIVE = 0.85
 const sfx = (name: string) => window.dispatchEvent(new CustomEvent('pw:sfx', { detail: name }))
 
 export const StationOpening: React.FC<Props> = ({
   content, projectShowcase, screen, skipNonce, boardingChoice, reducedMotion, poseRef,
   labBaked = false, labPresent = false, labLights, onModelsReady, onBoardingAsk, onCaption, onTransitionEnd,
 }) => {
-  const { scene, camera } = useThree()
+  const { scene, camera, gl } = useThree()
   const env = useNeonEnvironment()
   const station = useGLTF(MODELS[0], false)
   const shuttleG = useGLTF(MODELS[1], false)
@@ -431,6 +434,11 @@ export const StationOpening: React.FC<Props> = ({
     rainStretch: 1,
     hold: null as number | null,
     inCabin: false,
+    /** 0..1: the visitor sits in the co-pilot seat during a flight (eased); brightens the night view through the canopy */
+    seatView: 0,
+    seatTarget: 0,
+    /** pointer position (tx, ty) when the visitor sat down: the seated look is relative to it (null = not seated) */
+    seatNeutral: null as null | { x: number; y: number },
     /** after flight_out: ease the camera from the last cinematic pose (opening space) to the title view */
     home: null as null | { pos: THREE.Vector3; look: THREE.Vector3; fov: number; el: number; shipVel: THREE.Vector3 | null },
     cine: null as null | {
@@ -454,6 +462,10 @@ export const StationOpening: React.FC<Props> = ({
   })
   const cineSample = useMemo(() => newCineSample(), [])
   const walkSample = useMemo(() => newCineSample(), [])
+  const copilotEye = useRef<THREE.Vector3 | null>(null)
+  const cityWindows = useRef<THREE.MeshStandardMaterial | null>(null)
+  const fogBase = useMemo(() => new THREE.Color(OUT_FOG), [])
+  const fogSeat = useMemo(() => new THREE.Color(0x2c3442), [])
   /** flight_in's first authored look point (shuttle-local), the target gaze at the end of the boarding walk */
   const boardLook = useRef<THREE.Vector3 | null>(null)
   const camUp = useMemo(() => new THREE.Vector3(), [])
@@ -603,6 +615,7 @@ export const StationOpening: React.FC<Props> = ({
     setGear(1)
     boardMode.current = 'boarding'
     s.mode = 'cine'
+    s.seatNeutral = null
     s.fired.clear()
     if (from > 0) applyCineSilently(from)
   }
@@ -834,6 +847,7 @@ export const StationOpening: React.FC<Props> = ({
 
     // ----- camera + choreography (opening space) -----
     let stretch = 1
+    s.seatTarget = 0
     {
       if (mode === 'title') {
         const eye = tmp.set(STCAM.x + s.tx * 2, STCAM.y - s.ty * 0.8, STCAM.z)
@@ -1037,6 +1051,11 @@ export const StationOpening: React.FC<Props> = ({
           m.cockpitLight.intensity = 2 * (0.6 + 0.4 * c.cabin)
           // ---- shuttle + camera from the data ----
           c.sampler.sample(ct, cineSample)
+          // seated in the co-pilot seat (the authored eye rests on CamCopilot): drives the seated-view grade below
+          if (!copilotEye.current) copilotEye.current = anchor('CamCopilot') ?? new THREE.Vector3(0.62, 1.92, -3.55)
+          // (back to the normal grade from the ramp-open cue, so it has settled before the visitor stands and walks out)
+          const rampOpenT = c.events.find((e) => e.type === 'ramp' && e.value === 'open' && e.t > 10)?.t ?? Infinity
+          s.seatTarget = cineSample.space === 'ship' && ct < rampOpenT && cineSample.camPos.distanceTo(copilotEye.current) < 0.3 ? 1 : 0
           m.sh.visible = true
           m.sh.position.copy(cineSample.shipPos)
           m.sh.quaternion.copy(cineSample.shipQuat)
@@ -1070,8 +1089,17 @@ export const StationOpening: React.FC<Props> = ({
           // (faded in over the first 1.5 s, since the boarding walk has none, and out over the last 1.5 s of flight_in,
           // since the player controller takes over without it)
           const look = Math.min(1, ct / 1.5) * (c.name === 'flight_in' ? Math.min(1, Math.max(0, (dur - ct) / 1.5)) : 1)
-          camera.rotateY(-s.tx * 0.35 * look)
-          camera.rotateX(-s.ty * 0.2 * look)
+          // seated, the look-around widens to ~±85° yaw (the pilot sits 90° to the left) and ±20° pitch, with a soft centre
+          // (|2tx|^1.5) so small pointer moves stay small; standing / walking keeps the gentle ±10° parallax
+          // relative to where the pointer was when the visitor sat down (e.g. still on the YES button), so sitting never turns the view
+          const sv = s.seatView
+          if (s.seatTarget > 0 && !s.seatNeutral) s.seatNeutral = { x: s.tx, y: s.ty }
+          if (sv === 0) s.seatNeutral = null
+          const dx = s.tx - (s.seatNeutral?.x ?? 0), dy = s.ty - (s.seatNeutral?.y ?? 0)
+          const yaw = Math.sign(dx) * Math.pow(Math.min(1, Math.abs(2 * dx)), 1.5)
+          const pitch = Math.sign(dy) * Math.pow(Math.min(1, Math.abs(2 * dy)), 1.5)
+          camera.rotateY(-look * lerp(s.tx * 0.35, yaw * 1.48, sv))
+          camera.rotateX(-look * lerp(s.ty * 0.2, pitch * 0.35, sv))
           let shakeAmp = 0
           for (let i = c.shakes.length - 1; i >= 0; i--) {
             const sk = c.shakes[i]
@@ -1135,6 +1163,22 @@ export const StationOpening: React.FC<Props> = ({
         // waiting for the app to flip to 'play'; hold the spawn view (PlayerController owns the camera once playing)
         if (!playing) cam(SPAWN_EYE, SPAWN_LOOK)
       }
+    }
+
+    // ----- seated-view grade (flight only, eased in/out over ~1 s; the realistic night look elsewhere) -----
+    s.seatView += (s.seatTarget - s.seatView) * Math.min(1, Math.min(dt, 0.05) * 1.6)
+    if (s.seatTarget === 0 && s.seatView < 0.002) s.seatView = 0
+    {
+      const sv = s.seatView
+      gl.toneMappingExposure = BASE_EXPOSURE * (1 + 0.55 * sv)
+      outFog.density = 0.0052 * (1 - 0.4 * sv)
+      outFog.color.copy(fogBase).lerp(fogSeat, sv)
+      scene.backgroundIntensity = 1 + 1.6 * sv
+      if (!cityWindows.current && sv > 0 && t % 30 === 0) scene.traverse((o) => {
+        const mt = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+        if (!cityWindows.current && mt && mt.name === 'city_windows') cityWindows.current = mt
+      })
+      if (cityWindows.current) cityWindows.current.emissiveIntensity = CITY_WINDOW_EMISSIVE * (1 + 1.1 * sv)
     }
 
     // ----- shared ambient motion -----

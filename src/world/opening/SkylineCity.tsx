@@ -69,6 +69,8 @@ export const SkylineCity: React.FC<Props> = ({ content, projectShowcase, reduced
       emissiveIntensity: 0.85,
       envMapIntensity: 0.3,
     })
+    // StationOpening finds this material by name to lift the windows while the visitor watches from the co-pilot seat
+    bMat.name = 'city_windows'
     const nMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })
     disposables.push(winTex, bMat, nMat)
 
