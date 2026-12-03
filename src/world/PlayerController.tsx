@@ -877,6 +877,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       if (rideRef.current) {
         rideRef.current = null
         window.dispatchEvent(new CustomEvent('pw:elevator-panel', { detail: { open: false, current: 'main' } }))
+        window.dispatchEvent(new CustomEvent('pw:elevator-arrive', { detail: { floor: null } }))
         if (rideFadeRef?.current) rideFadeRef.current.style.opacity = '0'
       }
       rainStretchRef.current = 1
@@ -932,6 +933,8 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
       if (ride.phase === 'ride' && !ride.sfxOpenFired && rt >= RIDE_T.openStart) {
         ride.sfxOpenFired = true
         window.dispatchEvent(new CustomEvent('pw:sfx', { detail: 'ramp-open' }))
+        // the HUD location label switches as the doors open on the new floor (the pose only moves there at the end of the ride)
+        window.dispatchEvent(new CustomEvent('pw:elevator-arrive', { detail: { floor: ride.toLabel } }))
       }
 
       // The ride never turns the camera: the visitor looks around (pointer lock / drag) from the cab eye; the car's motion
@@ -984,6 +987,7 @@ export const PlayerController: React.FC<PlayerControllerProps> = ({
         }
         rideRef.current = null
         applyTeleport(destPose)
+        window.dispatchEvent(new CustomEvent('pw:elevator-arrive', { detail: { floor: null } }))
         if (rideFadeRef?.current) {
           rideFadeRef.current.style.opacity = '0'
         }

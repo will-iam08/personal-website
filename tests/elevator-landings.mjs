@@ -4,7 +4,7 @@
  * Usage: node tests/elevator-landings.mjs [baseUrl]   Env as tests/v5-flow.mjs (PW_CORE, CHROME, GL); QA_OUT (default .qa-shots/landings).
  * Rides L1 -> B1 -> L2 -> L1. For each stop: the origin hall while choosing a floor (select-<floor>.png), the car arrived with the
  * doors still shut (<floor>-before.png) and the doors open (<floor>-after.png); the ride clock is held at each moment so the
- * captures are exact. Fails on console errors, a wrong or extra visible Landing_<floor> root, a visible COL_* box, the old
+ * captures are exact. Fails on console errors, a HUD location label (.nn-loc) that does not name the floor whose doors are open, a wrong or extra visible Landing_<floor> root, a visible COL_* box, the old
  * reveal backdrop showing while a hall is up, or the visitor not ending on the chosen floor.
  */
 import fs from 'node:fs'
@@ -79,6 +79,13 @@ function checkHall(st, want, label) {
 }
 
 const CODE = { main: 'L1', basement: 'B1', l2: 'L2' }
+/** HUD location label (.nn-loc) for each floor: it must name the floor whose doors are open (and stay right after stepping out) */
+const LOC = { L1: /main.floor|主楼层/, B1: /basement.map|地下层/, L2: /observatory|观星台/ }
+async function checkLoc(code, label) {
+  const txt = await page.evaluate(() => document.querySelector('.nn-loc')?.textContent ?? '')
+  log(`HUD ${label}: "${txt}"`)
+  if (!LOC[code].test(txt)) fails.push(`${label}: HUD says "${txt}", want ${code}`)
+}
 const FLOOR_AFTER = { main: 'main', basement: 'basement', l2: 'main' } // L2 is part of the main floor's world space
 async function ride(from, to) {
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('pw:world-elevator-ride')))
@@ -94,11 +101,13 @@ async function ride(from, to) {
   await sleep(400)
   checkHall(await hallState(), CODE[to], `${CODE[from]}->${CODE[to]} doors shut`)
   await page.screenshot({ path: path.join(OUT, `${CODE[to]}-before.png`) })
+  await checkLoc(CODE[from], `${CODE[from]}->${CODE[to]} doors shut`)
   await page.evaluate(() => { window.__holdT = 5.15 }) // doors fully open (clip 4.25-5.45), before the hand-off veil
   await waitFor(async () => page.evaluate(() => (window.__ride?.current?.t ?? 0) >= 5.15), 10000, 'open')
   await sleep(400)
   checkHall(await hallState(), CODE[to], `${CODE[from]}->${CODE[to]} doors open`)
   await page.screenshot({ path: path.join(OUT, `${CODE[to]}-after.png`) })
+  await checkLoc(CODE[to], `${CODE[from]}->${CODE[to]} doors open`)
   // look down at the sill / landing floor seam (drag-look), then back up
   await page.mouse.move(640, 200)
   await page.mouse.down()
@@ -117,6 +126,7 @@ async function ride(from, to) {
   const pose = await page.evaluate(() => window.__pose?.current)
   log(`${CODE[from]} -> ${CODE[to]}: floor ${floor}, pose x=${pose?.x?.toFixed(1)} y=${pose?.y?.toFixed?.(1)} z=${pose?.z?.toFixed(1)}`)
   if (floor !== FLOOR_AFTER[to]) fails.push(`${CODE[from]}->${CODE[to]}: ended on floor ${floor}`)
+  await checkLoc(CODE[to], `${CODE[from]}->${CODE[to]} stepped out`)
   const after = await hallState()
   if (after.shown?.length) fails.push(`after ${CODE[to]}: halls still visible ${JSON.stringify(after.shown)}`)
 }

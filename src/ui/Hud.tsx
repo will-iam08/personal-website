@@ -97,7 +97,10 @@ export function Hud({ leaving }: { leaving: boolean }) {
   }, [paused, setSlot, use])
 
   const l2 = useL2State()
-  const locKey: XKey = l2.l2 ? 'locL2' : floor === 'basement' ? 'locBase' : floor === 'rooftop' ? 'locRoof' : 'locFloor'
+  const arriving = useElevatorArrival()
+  const locKey: XKey = arriving
+    ? (ARRIVE_LOC[arriving] ?? 'locFloor')
+    : l2.l2 ? 'locL2' : floor === 'basement' ? 'locBase' : floor === 'rooftop' ? 'locRoof' : 'locFloor'
 
   return (
     <div className="nn-hud" data-leave={leaving ? 1 : 0}>
@@ -151,6 +154,31 @@ const EXTRA_STATION: Record<string, { zh: string; en: string }> = {
   bench: { zh: '电子工作台', en: 'Electronics Bench' },
   awards: { zh: '奖项休息区', en: 'Awards Lounge' },
   exit: { zh: '出口 ▸ 屋顶', en: 'Exit ▸ Rooftop' },
+}
+
+const ARRIVE_LOC: Record<string, XKey> = { L2: 'locL2', L1: 'locFloor', B1: 'locBase' }
+
+/**
+ * Floor code the elevator is opening its doors on (`pw:elevator-arrive`, from the player controller), or null. The label follows it
+ * from the moment the doors open; after the ride ends (null) it is held a moment so the floor / L2 state can catch up without a flash.
+ */
+function useElevatorArrival() {
+  const [floor, setFloor] = useState<string | null>(null)
+  useEffect(() => {
+    let timer = 0
+    const on = (e: Event) => {
+      const f = (e as CustomEvent<{ floor: string | null }>).detail?.floor ?? null
+      window.clearTimeout(timer)
+      if (f) setFloor(f)
+      else timer = window.setTimeout(() => setFloor(null), 400)
+    }
+    window.addEventListener('pw:elevator-arrive', on)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pw:elevator-arrive', on)
+    }
+  }, [])
+  return floor
 }
 
 /** L2 observation deck state published by the world (`pw:l2-state`): drives the location label and hides the walk hint in the telescope view. */
