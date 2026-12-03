@@ -20,6 +20,7 @@ import {
   type RGB,
 } from './textures'
 import { LabAtrium } from './LabAtrium'
+import { loadLabExterior, type LabExteriorRig } from './labExterior'
 import type { LabData } from './labModel'
 import {
   BASEMENT_Y,
@@ -319,6 +320,26 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
 
   const highlighted = focusedStation ?? nearStation
 
+  // authored tower exterior + rooftop (lab_exterior.glb): part of the first load, it is on screen through the whole flight in
+  const [exterior, setExterior] = useState<LabExteriorRig | null>(null)
+  useEffect(() => {
+    let alive = true
+    let rig: LabExteriorRig | null = null
+    loadLabExterior()
+      .then((r) => {
+        rig = r
+        if (!alive) r?.dispose()
+        else if (r) setExterior(r)
+      })
+      .catch(() => {
+        /* keep the procedural exterior */
+      })
+    return () => {
+      alive = false
+      rig?.dispose()
+    }
+  }, [])
+
   const staticResources = useMemo(() => {
     let s = 91
     const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647)
@@ -354,6 +375,8 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
 
     const TB = createGeoBuffers()
     const TD = createGeoBuffers()
+    // exterior trim (tower facade, rooftop rails, pavilion): its own mesh so lab_exterior.glb can replace it without the basement trim in TD
+    const TX = createGeoBuffers()
     const LD = createGeoBuffers() // the lab interior (scaled by LAB_SCALE in the scene)
     const CY: RGB = hexToUnitRgb('#00e5ff')
     const MG: RGB = hexToUnitRgb('#ff2bd6')
@@ -370,31 +393,31 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
     /* ═══════════════ 1. EXTERIOR LAB TOWER & ROOFTOP (ROOF_Y = 48.5) ═══════════════ */
     pushBox(TB, 0, 0, -0.5, 30, 12, 28, [0.9, 0.92, 1], true, rnd)
     pushBox(TB, 0, 12, -1.4, 24, 36.2, 26.8, [1, 1, 1], true, rnd)
-    pushBox(TD, 0, 12, 13.55, 30, 0.25, 0.25, CY, false)
-    pushBox(TD, 0, 0.02, 15.0, 20, 0.02, 3, scaleRgb(AM, 0.25), false)
-    pushBox(TD, 0, 0, 13.6, 12, 3, 0.3, scaleRgb(AM, 0.9), false)
-    pushBox(TD, 0, 0, 13.7, 10, 2.6, 0.1, [0.05, 0.04, 0.03], false)
+    pushBox(TX, 0, 12, 13.55, 30, 0.25, 0.25, CY, false)
+    pushBox(TX, 0, 0.02, 15.0, 20, 0.02, 3, scaleRgb(AM, 0.25), false)
+    pushBox(TX, 0, 0, 13.6, 12, 3, 0.3, scaleRgb(AM, 0.9), false)
+    pushBox(TX, 0, 0, 13.7, 10, 2.6, 0.1, [0.05, 0.04, 0.03], false)
 
     for (let x = -9; x <= 9; x += 3) {
-      pushBox(TD, x, 12.3, 12.04, 0.14, 35.8, 0.1, scaleRgb(CY, 0.38), false)
+      pushBox(TX, x, 12.3, 12.04, 0.14, 35.8, 0.1, scaleRgb(CY, 0.38), false)
     }
     for (let y = 18; y < 48; y += 6) {
-      pushBox(TD, 0, y, 12.04, 24, 0.14, 0.1, scaleRgb(MG, 0.42), false)
+      pushBox(TX, 0, y, 12.04, 24, 0.14, 0.1, scaleRgb(MG, 0.42), false)
     }
-    pushBox(TD, -12.05, 12, 12.05, 0.3, 36.4, 0.3, CY, false)
-    pushBox(TD, 12.05, 12, 12.05, 0.3, 36.4, 0.3, CY, false)
+    pushBox(TX, -12.05, 12, 12.05, 0.3, 36.4, 0.3, CY, false)
+    pushBox(TX, 12.05, 12, 12.05, 0.3, 36.4, 0.3, CY, false)
 
     // Giant Exterior Project Screen Frame + Greebled Facade Rows
-    pushBox(TD, 0, 22.4, 12.06, 19.6, 11.6, 0.3, [0.05, 0.06, 0.09], false)
-    pushBox(TD, 0, 34.1, 12.14, 19.8, 0.25, 0.3, CY, false)
-    pushBox(TD, 0, 22.2, 12.14, 19.8, 0.25, 0.3, CY, false)
+    pushBox(TX, 0, 22.4, 12.06, 19.6, 11.6, 0.3, [0.05, 0.06, 0.09], false)
+    pushBox(TX, 0, 34.1, 12.14, 19.8, 0.25, 0.3, CY, false)
+    pushBox(TX, 0, 22.2, 12.14, 19.8, 0.25, 0.3, CY, false)
 
     for (let y = 13.5; y < 47; y += 1.5) {
       if (y > 21.6 && y < 34.6) continue
       for (let x = -11.0; x < 11.0; x += 0.9 + rnd() * 1.2) {
         if (rnd() < 0.55) {
           pushBox(
-            TD,
+            TX,
             x,
             y,
             12.08,
@@ -409,7 +432,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
     }
     for (let i = 0; i < 32; i++) {
       pushBox(
-        TD,
+        TX,
         -14.0 + rnd() * 28,
         3.5 + rnd() * 7.5,
         13.62,
@@ -422,47 +445,47 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
     }
 
     // Rooftop Deck, Railings & Grid
-    pushBox(TD, 0, 48.2, -1.4, 24.4, 0.3, 27.0, DK2, false)
+    pushBox(TX, 0, 48.2, -1.4, 24.4, 0.3, 27.0, DK2, false)
     // v4: the front rail has a gate opening (|x| < 2.6) where the landing-pad walkway arrives
-    pushBox(TD, 0, ROOF_Y + 0.55, 11.85, 5.0, 0.05, 0.05, scaleRgb(AM, 0.8), false)
-    pushBox(TD, 0, ROOF_Y + 0.95, 11.85, 5.0, 0.05, 0.05, scaleRgb(AM, 0.5), false)
+    pushBox(TX, 0, ROOF_Y + 0.55, 11.85, 5.0, 0.05, 0.05, scaleRgb(AM, 0.8), false)
+    pushBox(TX, 0, ROOF_Y + 0.95, 11.85, 5.0, 0.05, 0.05, scaleRgb(AM, 0.5), false)
     for (const sx of [-1, 1]) {
-      pushBox(TD, sx * 7.2, ROOF_Y, 11.85, 9.2, 0.12, 0.12, scaleRgb(MG, 0.8), false)
-      pushBox(TD, sx * 7.2, ROOF_Y + 1.0, 11.85, 9.2, 0.1, 0.1, scaleRgb(MG, 0.55), false)
-      pushBox(TD, sx * 2.6, ROOF_Y, 11.85, 0.16, 1.2, 0.16, scaleRgb(AM, 0.9), false)
+      pushBox(TX, sx * 7.2, ROOF_Y, 11.85, 9.2, 0.12, 0.12, scaleRgb(MG, 0.8), false)
+      pushBox(TX, sx * 7.2, ROOF_Y + 1.0, 11.85, 9.2, 0.1, 0.1, scaleRgb(MG, 0.55), false)
+      pushBox(TX, sx * 2.6, ROOF_Y, 11.85, 0.16, 1.2, 0.16, scaleRgb(AM, 0.9), false)
     }
-    pushBox(TD, -11.65, ROOF_Y + 1.0, 7.3, 0.1, 0.12, 9.2, scaleRgb(MG, 0.75), false)
-    pushBox(TD, 11.65, ROOF_Y + 1.0, 7.3, 0.1, 0.12, 9.2, scaleRgb(MG, 0.75), false)
+    pushBox(TX, -11.65, ROOF_Y + 1.0, 7.3, 0.1, 0.12, 9.2, scaleRgb(MG, 0.75), false)
+    pushBox(TX, 11.65, ROOF_Y + 1.0, 7.3, 0.1, 0.12, 9.2, scaleRgb(MG, 0.75), false)
     for (let x = -11.5; x <= 11.5; x += 2.3) {
       if (Math.abs(x) < 3) continue
-      pushBox(TD, x, ROOF_Y, 11.85, 0.12, 1.05, 0.12, DK, false)
+      pushBox(TX, x, ROOF_Y, 11.85, 0.12, 1.05, 0.12, DK, false)
     }
     for (let z = 3.4; z <= 11.4; z += 2.0) {
-      pushBox(TD, 0, ROOF_Y + 0.01, z, 22.8, 0.01, 0.05, scaleRgb(CY, 0.2), false)
+      pushBox(TX, 0, ROOF_Y + 0.01, z, 22.8, 0.01, 0.05, scaleRgb(CY, 0.2), false)
     }
     for (let x = -10; x <= 10; x += 2.5) {
-      pushBox(TD, x, ROOF_Y + 0.01, 7.3, 0.05, 0.01, 9.0, scaleRgb(CY, 0.2), false)
+      pushBox(TX, x, ROOF_Y + 0.01, 7.3, 0.05, 0.01, 9.0, scaleRgb(CY, 0.2), false)
     }
-    pushBox(TD, 0, ROOF_Y + 0.015, 6.2, 4.0, 0.01, 6.2, scaleRgb(AM, 0.22), false)
+    pushBox(TX, 0, ROOF_Y + 0.015, 6.2, 4.0, 0.01, 6.2, scaleRgb(AM, 0.22), false)
 
     // Exterior Pavilion Shell + Stepped Starship Fins on Roof
     const extMidZ = -5.6
     const extDepth = 16.8
-    pushBox(TD, 0, ROOF_Y, extMidZ, 21.0, 5.8, extDepth, PNL2, false)
-    pushBox(TD, -10.55, ROOF_Y, extMidZ, 0.5, 6.0, extDepth, GR, false)
-    pushBox(TD, 10.55, ROOF_Y, extMidZ, 0.5, 6.0, extDepth, GR, false)
-    pushBox(TD, 0, ROOF_Y + 6.0, extMidZ, 21.8, 0.45, extDepth + 0.4, GR, false)
-    pushBox(TD, 0, ROOF_Y + 6.46, 2.95, 21.8, 0.14, 0.14, CY, false)
-    pushBox(TD, 0, ROOF_Y + 6.46, -14.15, 21.8, 0.14, 0.14, CY, false)
-    pushBox(TD, 10.85, ROOF_Y + 6.46, extMidZ, 0.14, 0.14, extDepth + 0.4, CY, false)
-    pushBox(TD, -10.85, ROOF_Y + 6.46, extMidZ, 0.14, 0.14, extDepth + 0.4, CY, false)
-    pushBox(TD, -6.2, ROOF_Y + 1.2, LAB_DOOR_Z + 0.19, 6.8, 0.1, 0.06, scaleRgb(CY, 0.7), false)
-    pushBox(TD, 6.2, ROOF_Y + 1.2, LAB_DOOR_Z + 0.19, 6.8, 0.1, 0.06, scaleRgb(CY, 0.7), false)
+    pushBox(TX, 0, ROOF_Y, extMidZ, 21.0, 5.8, extDepth, PNL2, false)
+    pushBox(TX, -10.55, ROOF_Y, extMidZ, 0.5, 6.0, extDepth, GR, false)
+    pushBox(TX, 10.55, ROOF_Y, extMidZ, 0.5, 6.0, extDepth, GR, false)
+    pushBox(TX, 0, ROOF_Y + 6.0, extMidZ, 21.8, 0.45, extDepth + 0.4, GR, false)
+    pushBox(TX, 0, ROOF_Y + 6.46, 2.95, 21.8, 0.14, 0.14, CY, false)
+    pushBox(TX, 0, ROOF_Y + 6.46, -14.15, 21.8, 0.14, 0.14, CY, false)
+    pushBox(TX, 10.85, ROOF_Y + 6.46, extMidZ, 0.14, 0.14, extDepth + 0.4, CY, false)
+    pushBox(TX, -10.85, ROOF_Y + 6.46, extMidZ, 0.14, 0.14, extDepth + 0.4, CY, false)
+    pushBox(TX, -6.2, ROOF_Y + 1.2, LAB_DOOR_Z + 0.19, 6.8, 0.1, 0.06, scaleRgb(CY, 0.7), false)
+    pushBox(TX, 6.2, ROOF_Y + 1.2, LAB_DOOR_Z + 0.19, 6.8, 0.1, 0.06, scaleRgb(CY, 0.7), false)
 
     for (const sx of [-1, 1] as const) {
       for (let k = 0; k < 3; k++) {
         pushBox(
-          TD,
+          TX,
           sx * (5.2 + k * 1.45),
           ROOF_Y,
           LAB_DOOR_Z + 0.55 - k * 0.12,
@@ -473,7 +496,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
           false,
         )
         pushBox(
-          TD,
+          TX,
           sx * (5.2 + k * 1.45),
           ROOF_Y + 4.2 - k * 0.85,
           LAB_DOOR_Z + 0.55 - k * 0.12,
@@ -484,7 +507,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
           false,
         )
         pushBox(
-          TD,
+          TX,
           sx * (10.95 + k * 0.32),
           ROOF_Y,
           1.2 - k * 3.4,
@@ -497,12 +520,12 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
       }
     }
 
-    pushBox(TD, -9.6, ROOF_Y, 7.6, 2.2, 1.5, 2.2, [0.09, 0.1, 0.15], false)
-    pushBox(TD, -9.6, ROOF_Y + 1.52, 7.6, 1.8, 0.08, 1.6, scaleRgb(CY, 0.45), false)
-    pushBox(TD, 9.6, ROOF_Y, 7.6, 2.1, 1.25, 2.1, [0.09, 0.1, 0.15], false)
-    pushBox(TD, 10.2, ROOF_Y, -12.0, 0.35, 14.0, 0.35, [0.12, 0.13, 0.2], false)
-    pushBox(TD, 12.3, 40.6, 10.5, 2.2, 0.18, 0.18, DK, false)
-    pushBox(TD, 12.3, 31.4, 10.5, 2.2, 0.18, 0.18, DK, false)
+    pushBox(TX, -9.6, ROOF_Y, 7.6, 2.2, 1.5, 2.2, [0.09, 0.1, 0.15], false)
+    pushBox(TX, -9.6, ROOF_Y + 1.52, 7.6, 1.8, 0.08, 1.6, scaleRgb(CY, 0.45), false)
+    pushBox(TX, 9.6, ROOF_Y, 7.6, 2.1, 1.25, 2.1, [0.09, 0.1, 0.15], false)
+    pushBox(TX, 10.2, ROOF_Y, -12.0, 0.35, 14.0, 0.35, [0.12, 0.13, 0.2], false)
+    pushBox(TX, 12.3, 40.6, 10.5, 2.2, 0.18, 0.18, DK, false)
+    pushBox(TX, 12.3, 31.4, 10.5, 2.2, 0.18, 0.18, DK, false)
 
     /* ═══════════════ 2. GRAND TWO-HALL STARSHIP LAB (LAB_Y = -80.0, 34x42x11.6) ═══════════════ */
     const Y = LAB_Y
@@ -776,8 +799,9 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
     }
     const tbGeo = buildMergedBufferGeometry(TB)
     const tdGeo = buildMergedBufferGeometry(TD)
+    const txGeo = buildMergedBufferGeometry(TX)
     const ldGeo = buildMergedBufferGeometry(LD)
-    disposables.push(winTex, bMat, dMat, tbGeo, tdGeo, ldGeo)
+    disposables.push(winTex, bMat, dMat, tbGeo, tdGeo, txGeo, ldGeo)
 
     /* ═══════════════ 4. PIXEL POSTERS, SIGNS, LIVE SCOPE & SKILL SPRITES ═══════════════ */
     const statusC = mkCanvasTex(48, 24, (g) => {
@@ -1068,6 +1092,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
     return {
       tbGeo,
       tdGeo,
+      txGeo,
       ldGeo,
       bMat,
       dMat,
@@ -1191,11 +1216,24 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
 
   return (
     <group visible={screen !== 'title'} name="lab-tower-and-stations">
-      {/* Merged Exterior Tower, Rooftop, Two-Hall Starship Lab & Server-Room Basement */}
-      <mesh geometry={staticResources.tbGeo} material={staticResources.bMat} />
+      {/* Merged trim of the procedural lab and server-room basement */}
       <mesh geometry={staticResources.tdGeo} material={staticResources.dMat} />
 
-      {/* ═══════════════ 1. EXTERIOR TOWER & ROOFTOP (ROOF_Y = 48.5) ═══════════════ */}
+      {/* the authored tower exterior and rooftop (lab_exterior.glb); the procedural one below is its fallback */}
+      {exterior && <primitive object={exterior.scene} />}
+
+      {/* Rooftop airlock interaction proxy (walk in or press E / click to enter the Lab): invisible, kept with either exterior */}
+      <group position={[0, ROOF_Y + 2.08, LAB_DOOR_Z + 0.22]} userData={{ rooftopDoor: true }}>
+        <mesh position={[0, 0, 0.2]}>
+          <boxGeometry args={[4.4, 4.4, 1.0]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      </group>
+
+      {/* ═══════════════ 1. LEGACY EXTERIOR TOWER & ROOFTOP (ROOF_Y = 48.5), only while lab_exterior.glb is missing ═══════════════ */}
+      <group name="lab-exterior-legacy" visible={!exterior}>
+      <mesh geometry={staticResources.tbGeo} material={staticResources.bMat} />
+      <mesh geometry={staticResources.txGeo} material={staticResources.dMat} />
       <mesh position={[0, 28.2, 12.22]}>
         <planeGeometry args={[19, 10.7]} />
         <primitive object={projectShowcase.material} attach="material" />
@@ -1234,12 +1272,8 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
         <meshBasicMaterial map={staticResources.headerTex} />
       </mesh>
 
-      {/* Rooftop Hexagonal Amber Airlock Door (walk in or press E / click to enter the Lab!) */}
-      <group position={[0, ROOF_Y + 2.08, LAB_DOOR_Z + 0.22]} userData={{ rooftopDoor: true }}>
-        <mesh position={[0, 0, 0.2]}>
-          <boxGeometry args={[4.4, 4.4, 1.0]} />
-          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-        </mesh>
+      {/* Rooftop Hexagonal Amber Airlock Door (visual only; the interaction proxy is above) */}
+      <group position={[0, ROOF_Y + 2.08, LAB_DOOR_Z + 0.22]}>
         <mesh rotation={[0, 0, Math.PI / 6]}>
           <circleGeometry args={[2.02, 6]} />
           <meshBasicMaterial color="#070910" />
@@ -1314,6 +1348,7 @@ export const LabTowerAndStations: React.FC<LabTowerAndStationsProps> = ({
           side={THREE.DoubleSide}
         />
       </mesh>
+      </group>
 
       {/* ═══════════════ 2. GRAND TWO-HALL STARSHIP LAB (LAB_Y = -80.0) ═══════════════ */}
       {/* everything in this group is authored in the original lab units and scaled up by LAB_SCALE (see layout.ts) */}

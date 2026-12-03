@@ -1,4 +1,5 @@
 import { L2, L2_Y } from './l2'
+import { labExterior } from './labExterior'
 import type { ChapterId, Floor, PortfolioContent, Project, StationId } from '@/types/portfolio'
 import { content as defaultContent } from '@/content'
 import type { LabData } from './labModel'
@@ -494,7 +495,9 @@ export function resolvePlayerHorizontal(
       if (cx < -6.85 || cx > 6.85 || cz < layout.basementEndZ + 0.4 || cz > 4.05) return true
     }
 
-    const boxes = inLab && cx > 300 ? L2.colliders : layout.colliders
+    // rooftop: lab_exterior.glb's COL_* boxes replace the legacy rooftop boxes once it has loaded (src/world/labExterior.ts)
+    const boxes =
+      playerY >= 0 && labExterior.colliders.length ? labExterior.colliders : inLab && cx > 300 ? L2.colliders : layout.colliders
     for (const box of boxes) {
       if (maxY <= box.minY || minY >= box.maxY) continue
       const closestX = Math.max(box.minX, Math.min(cx, box.maxX))
