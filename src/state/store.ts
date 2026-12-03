@@ -1,3 +1,4 @@
+import { QA_HOOKS } from '@/state/qa'
 /**
  * Global app state (zustand). OWNED BY OPUS. Any module may READ and call actions;
  * only Opus changes the shape. UI (Sonnet) and World (Carbon) both use this.
@@ -154,4 +155,4 @@ export const useAppStore = create<AppState>()((set, get) => ({
 export const selectPaused = (s: AppState) => s.bookOpen || s.modal !== null || s.screen !== 'play'
 
 // dev-only: lets tests/v5-flow.mjs and tests/v5-mobile.mjs read and drive the store
-if (import.meta.env.DEV && typeof window !== 'undefined') (window as unknown as Record<string, unknown>).__store = useAppStore
+if (QA_HOOKS && typeof window !== 'undefined') (window as unknown as Record<string, unknown>).__store = useAppStore

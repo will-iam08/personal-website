@@ -1,3 +1,4 @@
+import { QA_HOOKS } from '@/state/qa'
 import * as THREE from 'three'
 import type { AABB, PlayerPose } from './layout'
 
@@ -58,4 +59,4 @@ export const l2Ui = {
   },
 }
 
-if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__l2 = L2
+if (QA_HOOKS) (window as unknown as Record<string, unknown>).__l2 = L2
