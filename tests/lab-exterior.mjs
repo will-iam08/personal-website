@@ -5,8 +5,10 @@
  *        LABEL (default "after"; "before" = legacy procedural exterior via ?ext=0, skips the glb checks), W, H (1440x900), DSF (2), PARAMS (q=ultra).
  * 1. flight_in held at 16 / 22 s (approach through the city) and 36 / 42 / 46 s (landed, down the ramp, facing the tower): captures;
  *    draw calls and frame time measured at 22 s (approach) and 42 s (walk-off).
- * 2. Skips to play on the rooftop: draw calls / frame time on the pad (facing the entry), captures of the entry and the pad seam.
- * 3. Roof walk: pushes into the side rails, the front gate rail and the pavilion shoulders; each must stop on the forecourt.
+ * 2. Skips to play on the rooftop: draw calls / frame time on the pad (facing the entry), captures of the entry and the pad seam;
+ *    sign crops (header / service / visitor lettering projected to the screen) from the pad seam (z 11.6) and the spawn (z 10.2).
+ * 3. Roof walk: pushes into the side rails, the front gate rail and the pavilion shoulders. Deterministic: no 100 ms sample may enter
+ *    a COL_* box grown by the player radius or leave the forecourt; the stop point is only logged.
  * 4. Walks into the entry: the visitor must end up inside the lab (main floor).
  * Fails on console errors, (after) a missing LabExterior / visible COL_* / legacy exterior still drawn, a push that is not stopped,
  * or an entry that does not reach the lab.
@@ -121,10 +123,50 @@ await waitFor(async () => (await S('s.screen')) === 'play', 60000, 'play')
 await sleep(2500)
 const pose = () => page.evaluate(() => { const p = window.__pose.current; return { x: p.x, y: p.y, z: p.z, yaw: p.yaw } })
 const setPose = (o) => page.evaluate((v) => Object.assign(window.__pose.current, v), o)
-log('play at', JSON.stringify(await pose()))
+const spawn = await pose()
+log('play at', JSON.stringify(spawn))
+// sign crops: the lettering mesh's vertices, split into header (high) / service (west) / visitor (east), projected to CSS px
+async function signCrops(tag) {
+  if (LABEL === 'before') return
+  const rects = await page.evaluate(() => {
+    const cam = window.__opening.camera(), cv = window.__renderer.domElement.getBoundingClientRect()
+    const ext = window.__scene.getObjectByName('LabExterior')
+    const out = {}, v = ext.position.clone(), l = v.clone(), inv = ext.matrixWorld.clone().invert()
+    ext.traverse((o) => {
+      if (!o.isMesh || !o.visible) return
+      const mats = Array.isArray(o.material) ? o.material : [o.material]
+      if (!mats.some((m) => /lettering/i.test(m.name))) return
+      const p = o.geometry.attributes.position
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld)
+        l.copy(v).applyMatrix4(inv) // rooftop-local: floor y = 0, entry on -z of the pad
+        const k = l.y > 4.4 ? 'header' : l.x < 0 ? 'service' : 'visitor'
+        v.project(cam)
+        if (v.z > 1) continue
+        const sx = cv.left + (v.x * 0.5 + 0.5) * cv.width, sy = cv.top + (-v.y * 0.5 + 0.5) * cv.height
+        const r = (out[k] ??= { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 })
+        r.x0 = Math.min(r.x0, sx); r.y0 = Math.min(r.y0, sy); r.x1 = Math.max(r.x1, sx); r.y1 = Math.max(r.y1, sy)
+      }
+    })
+    return out
+  })
+  for (const k of ['header', 'service', 'visitor']) {
+    const r = rects[k]
+    if (!r) { fails.push(`${tag}: no ${k} lettering on screen`); continue }
+    const pad = 14, x = Math.max(0, r.x0 - pad), y = Math.max(0, r.y0 - pad)
+    const width = Math.min(W - x, r.x1 - r.x0 + 2 * pad), height = Math.min(H - y, r.y1 - r.y0 + 2 * pad)
+    log(`${tag} ${k} crop ${Math.round(width)}x${Math.round(height)} css px at (${Math.round(x)}, ${Math.round(y)})`)
+    await page.screenshot({ path: path.join(OUT, `sign-${k}-${tag}-${TAG}.png`), clip: { x, y, width, height } })
+  }
+}
+await setPose({ x: 0, z: 11.6, yaw: 0, pitch: 0.12 }) // pad seam: the farthest point the visitor can stand
+await sleep(800)
+await shot('pad-seam-entry-view')
+await signCrops('seam')
 await setPose({ x: 0, z: 10.2, yaw: 0, pitch: 0.08 })
 await sleep(800)
 await shot('pad-entry-view')
+await signCrops('spawn')
 metrics.pad = await measure('pad, facing the entry')
 await setPose({ x: 0, z: 10.6, yaw: Math.PI, pitch: -0.42 })
 await sleep(800)
@@ -135,6 +177,22 @@ await shot('pad-seam-close')
 fs.writeFileSync(path.join(OUT, `cost-${TAG}.json`), JSON.stringify({ tag: TAG, params: PARAMS, ...metrics }, null, 2))
 
 // 3. roof walk: rails / gate / shoulders stop the visitor on the forecourt
+// Deterministic (as l2-terrace): the only assertions are that no 100 ms sample enters a COL_* box grown by the player radius
+// (0.36 m, 1 cm tolerance) or leaves the forecourt. Where it stops and whether it still closes the last cm is only logged.
+const R = 0.36, TOL = 0.01
+const colBoxes = LABEL === 'before' ? [] : await page.evaluate(() => {
+  const ext = window.__scene.getObjectByName('LabExterior'), inv = ext.matrixWorld.clone().invert(), out = []
+  ext.traverse((o) => {
+    if (!/^COL_/.test(o.name) || !o.isMesh) return
+    o.geometry.computeBoundingBox()
+    const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld).applyMatrix4(inv)
+    out.push({ name: o.name, x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z })
+  })
+  return out
+})
+if (LABEL !== 'before' && colBoxes.length !== 8) fails.push(`expected 8 COL_* boxes, found ${colBoxes.length}`)
+const inside = (p) => colBoxes.find((b) => p.x > b.x0 - R + TOL && p.x < b.x1 + R - TOL && p.z > b.z0 - R + TOL && p.z < b.z1 + R - TOL)
+const onForecourt = (p) => p.y > 40 && Math.abs(p.x) < 11.6 && p.z < 12.0 && p.z > 2.4
 async function push(start, yaw, label) {
   await setPose({ ...start, yaw, pitch: 0 })
   await sleep(300)
@@ -143,11 +201,12 @@ async function push(start, yaw, label) {
   for (let i = 0; i < 30; i++) { await sleep(100); s.push(await pose()) }
   await page.keyboard.up('KeyW')
   const end = s.at(-1), mid = s[19]
-  const moving = Math.hypot(end.x - mid.x, end.z - mid.z) > 0.02
-  const on = end.y > 40 && Math.abs(end.x) < 11.6 && end.z < 12.0 && end.z > 2.4
-  log(`push ${label}: stopped at (${end.x.toFixed(2)}, ${end.z.toFixed(2)}) y=${end.y.toFixed(1)}, still moving ${moving}`)
-  if (moving) fails.push(`push ${label}: not stopped`)
-  if (!on) fails.push(`push ${label}: left the forecourt at (${end.x.toFixed(2)}, ${end.z.toFixed(2)}) y=${end.y.toFixed(1)}`)
+  const last = Math.hypot(end.x - mid.x, end.z - mid.z)
+  const inBox = s.map((p) => [p, inside(p)]).find(([, b]) => b)
+  const off = s.find((p) => !onForecourt(p))
+  log(`push ${label}: end (${end.x.toFixed(2)}, ${end.z.toFixed(2)}) y=${end.y.toFixed(1)}, last-second movement ${last.toFixed(3)} m, entered a collider ${inBox ? inBox[1].name : 'no'}, left the forecourt ${off ? 'YES' : 'no'}`)
+  if (inBox) fails.push(`push ${label}: entered ${inBox[1].name} at (${inBox[0].x.toFixed(2)}, ${inBox[0].z.toFixed(2)})`)
+  if (off) fails.push(`push ${label}: left the forecourt at (${off.x.toFixed(2)}, ${off.z.toFixed(2)}) y=${off.y.toFixed(1)}`)
   return end
 }
 await push({ x: 6, z: 5 }, -Math.PI / 2, 'east side rail')
