@@ -1,0 +1,67 @@
+{
+  "beforeBytes": 500264,
+  "afterBytes": 500792,
+  "nodes": 152,
+  "meshes": 105,
+  "beforePrimitives": 105,
+  "afterPrimitives": 106,
+  "originalMaterial": {
+    "name": "led_green",
+    "doubleSided": true,
+    "pbrMetallicRoughness": {
+      "baseColorFactor": [
+        0.10000000149011612,
+        1,
+        0.3499999940395355,
+        1
+      ],
+      "roughnessFactor": 0.4000000059604645,
+      "metallicFactor": 0
+    },
+    "emissiveFactor": [
+      0.10000000149011612,
+      1,
+      0.3499999940395355
+    ],
+    "extensions": {
+      "KHR_materials_emissive_strength": {
+        "emissiveStrength": 4
+      }
+    }
+  },
+  "overheadMaterial": {
+    "name": "led_overhead",
+    "doubleSided": true,
+    "pbrMetallicRoughness": {
+      "baseColorFactor": [
+        0.48,
+        0.62,
+        0.72,
+        1
+      ],
+      "roughnessFactor": 0.4000000059604645,
+      "metallicFactor": 0
+    },
+    "emissiveFactor": [
+      0.48,
+      0.62,
+      0.72
+    ],
+    "extensions": {
+      "KHR_materials_emissive_strength": {
+        "emissiveStrength": 0.65
+      }
+    }
+  },
+  "trianglesUnchanged": true,
+  "vertexDataUnchanged": true,
+  "nodesUnchanged": true,
+  "animationsUnchanged": true,
+  "unaffectedMaterialsUnchanged": true,
+  "binaryChanges": "Only the existing 648 uint16 indices of B14 are reordered; triangle winding and values preserved",
+  "trianglesByFixture": [
+    36,
+    180
+  ],
+  "sha256": "550860cc03aef7eb41400a95806e361d31e17841d139fd1692ce632b18d9df55"
+}

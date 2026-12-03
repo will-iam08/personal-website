@@ -54,6 +54,8 @@ M = {
     "screen_magenta": mat("screen_magenta", (.04,.64,.80), 0, .3, emit=(.04,.64,.80), strength=2.6),
     "screen_dark": mat("screen_dark", (0.01, 0.03, 0.05), 0.5, 0.2, emit=(.025,.50,.74), strength=1.5),
     "led_green": mat("led_green", (0.1, 1.0, 0.35), 0, 0.4, emit=(0.1, 1.0, 0.35), strength=4),
+    # Independent overhead practical: keep pedestal status indicators green.
+    "led_overhead": mat("led_overhead", (0.48, 0.62, 0.72), 0, 0.4, emit=(0.48, 0.62, 0.72), strength=0.65),
     "led_red": mat("led_red", (1.0, 0.1, 0.1), 0, 0.4, emit=(1.0, 0.08, 0.08), strength=4),
     "light_nav_amber": mat("light_nav_amber", (1, 0.48, 0.09), 0, 0.4, emit=(1, 0.40, 0.05), strength=6),
     "light_nav_cyan": mat("light_nav_cyan", (0.07, 0.65, 1), 0, 0.4, emit=(0.03, 0.62, 1), strength=6),
@@ -766,7 +768,7 @@ for r in range(3):
         sx, sy = -0.44 + k * 0.097, 4.23 + r * 0.23
         o = cube(f"sw{r}_{k}", (sx, sy, 2.98 - (sy - 4.25) * 0.19), (0.014, 0.014, 0.014), M["led_green"] if (r + k) % 3 == 0 else M["seat_trim"] if (r + k) % 5 == 0 else M["gear_metal"], None, None)
         (sw_led if (r + k) % 3 == 0 or (r + k) % 5 == 0 else sw_dark).append(o)
-for lst, nm, mm in ((sw_dark, "OverheadSwitches", M["gear_metal"]), (sw_led, "OverheadLeds", M["led_green"])):
+for lst, nm, mm in ((sw_dark, "OverheadSwitches", M["gear_metal"]), (sw_led, "OverheadLeds", M["led_overhead"])):
     if lst:
         o = join(lst, nm)
         o.data.materials.clear()

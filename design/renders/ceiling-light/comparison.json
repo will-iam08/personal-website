@@ -1,0 +1,62 @@
+[
+  {
+    "frame": "flight_in-12.png",
+    "cameraMatched": true,
+    "exposure": 1.0849999999714344,
+    "before": {
+      "greenPixels": 66428,
+      "greenExcess": 2234938,
+      "legibleLightPixels": 6106
+    },
+    "after": {
+      "greenPixels": 0,
+      "greenExcess": 7,
+      "legibleLightPixels": 2394
+    }
+  },
+  {
+    "frame": "flight_in-27.5.png",
+    "cameraMatched": true,
+    "exposure": 1.0849999999999997,
+    "before": {
+      "greenPixels": 57488,
+      "greenExcess": 2151335,
+      "legibleLightPixels": 4952
+    },
+    "after": {
+      "greenPixels": 0,
+      "greenExcess": 144,
+      "legibleLightPixels": 1368
+    }
+  },
+  {
+    "frame": "flight_out-12.png",
+    "cameraMatched": true,
+    "exposure": 1.0849999999999997,
+    "before": {
+      "greenPixels": 53785,
+      "greenExcess": 2048544,
+      "legibleLightPixels": 4972
+    },
+    "after": {
+      "greenPixels": 0,
+      "greenExcess": 17,
+      "legibleLightPixels": 1333
+    }
+  },
+  {
+    "frame": "flight_out-27.5.png",
+    "cameraMatched": true,
+    "exposure": 1.0849999999999997,
+    "before": {
+      "greenPixels": 67554,
+      "greenExcess": 2264907,
+      "legibleLightPixels": 6016
+    },
+    "after": {
+      "greenPixels": 0,
+      "greenExcess": 42,
+      "legibleLightPixels": 2331
+    }
+  }
+]
