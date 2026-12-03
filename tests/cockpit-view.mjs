@@ -40,7 +40,7 @@ page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
 
 const url = new URL(BASE)
 if (Q !== 'auto') url.searchParams.set('q', Q)
-if (!/localhost|127\.0\.0\.1/.test(url.hostname) || url.port === '4173') url.searchParams.set('qa', '')
+url.searchParams.set('qa', '') // test hooks in production builds too (src/state/qa.ts); no effect in dev
 await enterLab(page, url.toString())
 await page.waitForSelector('.nn-title', { timeout: 30000 })
 await page.waitForFunction(() => !!window.__opening && window.__store?.getState().worldReady, null, { timeout: 60000 })
