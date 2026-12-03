@@ -7,6 +7,8 @@ import { isL2Pos, L2, L2_X, L2_Y, l2Ui, scopeState } from './l2'
 import type { RideState } from './ElevatorRide'
 import { useAppStore } from '@/state'
 import { whenLabReached } from './lazyGate'
+import { cityShare } from './opening/cityShare'
+import { LAB } from './opening/skyline'
 
 /**
  * L2 observation deck + telescope.
@@ -18,6 +20,14 @@ import { whenLabReached } from './lazyGate'
 
 const O = new THREE.Vector3(L2_X, L2_Y, 0)
 const DEG = Math.PI / 180
+/**
+ * The city below the terrace: SkylineCity's own merged meshes (cityShare) drawn a second time inside the deck group, placed so
+ * the deck sits where the lab tower stands in the city (LAB, opening space) with its floor L2_CITY_ALT metres above the
+ * streets. Same geometry and materials, so it costs 4 draws on L2 and no memory or upload; the deck group is drawn only on L2.
+ * 200 m puts the eye above nearly every roof (towers near the lab reach ~165 m): at 74-120 m the nearest towers filled the
+ * west view with close facades (and cost ~4 ms more GPU at 2880x1800); from 200 m the city reads as a skyline under the sky.
+ */
+const L2_CITY_ALT = 200
 
 export type TargetKind = 'galaxy' | 'nebula' | 'planet'
 export const SCOPE_TARGETS: Array<{ kind: TargetKind; az: number; alt: number; en: string; zh: string; enSub: string; zhSub: string; files: string[] }> = [
@@ -561,6 +571,31 @@ export const ObservatoryL2: React.FC<{
 
   useEffect(() => () => deck.disposables.forEach((d) => d.dispose()), [deck])
 
+  // the city skyline to the west of the terrace (and through the glass): shared meshes, see L2_CITY_ALT
+  useEffect(() => {
+    const city = new THREE.Group()
+    city.name = 'l2-city'
+    city.position.set(-LAB.x, -L2_CITY_ALT, -LAB.z)
+    deck.root.add(city)
+    const apply = (meshes: readonly THREE.Mesh[] | null) => {
+      city.clear()
+      for (const m of meshes ?? []) {
+        const c = new THREE.Mesh(m.geometry, m.material)
+        c.position.copy(m.position)
+        c.quaternion.copy(m.quaternion)
+        c.scale.copy(m.scale)
+        c.renderOrder = m.renderOrder
+        city.add(c)
+      }
+    }
+    apply(cityShare.get())
+    const off = cityShare.subscribe(apply)
+    return () => {
+      off()
+      deck.root.remove(city)
+    }
+  }, [deck])
+
   // optional authored assets
   useEffect(() => {
     let alive = true
@@ -591,7 +626,8 @@ export const ObservatoryL2: React.FC<{
         deck.lights.clear()
         // open the roof to the sky: drop the ceiling raft and its warm ceiling strips (the glass walls and the sky dome stay)
         root.traverse((o) => {
-          if (/^Ceiling[ _]raft/i.test(o.name) || /^PressureShell[ _]light_inset_sand/i.test(o.name)) o.visible = false
+          // (names as exported: "PressureShell light_inset_sand" before the terrace re-export, "PressureShell__light_inset_sand" after)
+          if (/^Ceiling[ _]+raft/i.test(o.name) || /^PressureShell[ _]+light_inset_sand/i.test(o.name)) o.visible = false
         })
         root.traverse((o) => {
           const m = o as THREE.Mesh
@@ -614,6 +650,12 @@ export const ObservatoryL2: React.FC<{
         if (sp) {
           const p = wp(sp)
           L2.spawn = { x: p.x, y: p.y, z: p.z, yaw: yawOf(sp), pitch: 0.02 }
+        }
+        // outdoor terrace (TERRACE_HANDOFF.md): floor point, eye added by the player; faces local -X (west, the city)
+        const terr = byName.get('Spawn_ObservatoryTerrace')
+        if (terr) {
+          const p = wp(terr)
+          L2.terrace = { x: p.x, y: p.y, z: p.z, yaw: yawOf(terr), pitch: 0 }
         }
         const call = byName.get('Btn_Call_L2')
         if (call) {

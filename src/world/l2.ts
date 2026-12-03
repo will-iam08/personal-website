@@ -23,6 +23,8 @@ export interface L2Registry {
   /** the telescope: stand within `scopeRadius` of `scopeStand` and press E */
   scopeStand: [number, number, number]
   scopeRadius: number
+  /** outdoor terrace floor point facing the city (Spawn_ObservatoryTerrace), null until observatory.glb provides it */
+  terrace: PlayerPose | null
   /** true once observatory.glb replaced the procedural deck */
   glb: boolean
 }
@@ -35,6 +37,7 @@ export const L2: L2Registry = {
   callRadius: 3.4,
   scopeStand: [L2_X, L2_Y, -0.1],
   scopeRadius: 3.0,
+  terrace: null,
   glb: false,
 }
 

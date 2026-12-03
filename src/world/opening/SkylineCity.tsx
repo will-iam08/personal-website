@@ -7,6 +7,7 @@ import { box, geoMesh, hex, NEON, newGeo, pixTex, sc, seeded, WIN } from './geo'
 import { LAB, laneAltitudeOver, laneInfo, SKY_LANES, ST } from './skyline'
 import { D03, d03Enabled, exposeD03Debug, isD03Cell } from './district03'
 import { District03Building } from './District03Building'
+import { cityShare } from './cityShare'
 
 interface Props {
   content: PortfolioContent
@@ -286,6 +287,11 @@ export const SkylineCity: React.FC<Props> = ({ content, projectShowcase, reduced
     }
   }, [res])
   useEffect(() => () => res.disposables.forEach((d) => d.dispose()), [res])
+  // the L2 observatory draws this same city (shared geometry/materials) below its terrace (ObservatoryL2)
+  useEffect(() => {
+    cityShare.set([...res.cityMeshes, res.gnd, res.streets])
+    return () => cityShare.set(null)
+  }, [res])
 
   const dm = useMemo(() => new THREE.Object3D(), [])
   const tick = useRef(0)
