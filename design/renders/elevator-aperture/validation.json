@@ -1,0 +1,329 @@
+{
+  "asset": "C:\\Users\\willi\\orca\\workspaces\\personal-website\\shuttle-ride-assets\\public\\models\\elevator.glb",
+  "cases": [
+    {
+      "route": "l1-to-b1",
+      "t": 2.2,
+      "row": -1,
+      "kind": "glyph",
+      "camera": "normal",
+      "eye": [
+        0.0026330796536058187,
+        0.25,
+        1.6482213735580444
+      ],
+      "projectedCentre": [
+        0.4647774398326874,
+        -1.3330000638961792,
+        1.0057429075241089
+      ],
+      "samples": 142,
+      "frame": 0,
+      "rail_or_conduit": 0
+    },
+    {
+      "route": "l1-to-b1",
+      "t": 2.2,
+      "row": 0,
+      "kind": "glyph",
+      "camera": "normal",
+      "eye": [
+        0.0026330796536058187,
+        0.25,
+        1.6482213735580444
+      ],
+      "projectedCentre": [
+        0.47305503487586975,
+        -1.3329999446868896,
+        2.121483325958252
+      ],
+      "samples": 98,
+      "frame": 0,
+      "rail_or_conduit": 0
+    },
+    {
+      "route": "l1-to-b1",
+      "t": 2.2,
+      "row": -1,
+      "kind": "backing",
+      "camera": "normal",
+      "eye": [
+        0.0026330796536058187,
+        0.25,
+        1.6482213735580444
+      ],
+      "projectedCentre": [
+        0.4366898536682129,
+        -1.3329999446868896,
+        1.0045652389526367
+      ],
+      "samples": 24,
+      "frame": 0,
+      "rail_or_conduit": 0
+    },
+    {
+      "route": "l1-to-b1",
+      "t": 2.2,
+      "row": 0,
+      "kind": "backing",
+      "camera": "normal",
+      "eye": [
+        0.0026330796536058187,
+        0.25,
+        1.6482213735580444
+      ],
+      "projectedCentre": [
+        0.4366898536682129,
+        -1.3329999446868896,
+        2.111558437347412
+      ],
+      "samples": 24,
+      "frame": 0,
+      "rail_or_conduit": 0
+    },
+    {
+      "route": "l1-to-b1",
+      "t": 2.7,
+      "row": -3,
+      "kind": "glyph",
+      "camera": "normal",
+      "eye": [
+        0.0365641824901104,
+        -0.5317129492759705,
+        1.648547887802124
+      ],
+      "projectedCentre": [
+        0.37727317214012146,
+        -1.3329999446868896,
+        1.4287967681884766
+      ],
+      "samples": 157,
+      "frame": 0,
+      "rail_or_conduit": 0
+    },
+    {
+      "route": "l1-to-b1",
+      "t": 2.7,
+      "row": -3,
+      "kind": "backing",
+      "camera": "normal",
+      "eye": [
+        0.0365641824901104,
+        -0.5317129492759705,
+        1.648547887802124
+      ],
+      "projectedCentre": [
+        0.3522493541240692,
+        -1.3329999446868896,
+        1.4269113540649414
+      ],
+      "samples": 24,
+      "frame": 0,
+      "rail_or_conduit": 0
+    },
+    {
+      "route": "l1-to-b1",
+      "t": 2.7,
+      "row": -3,
+      "kind": "glyph",
+      "camera": "held_rear",
+      "eye": [
+        0.0026330796536058187,
+        0.25,
+        1.6482213735580444
+      ],
+      "projectedCentre": [
+        0.46759843826293945,
+        -1.3329999446868896,
+        1.363816499710083
+      ],
+      "samples": 157,
+      "frame": 0,
+      "rail_or_conduit": 0
+    },
+    {
+      "route": "l1-to-b1",
+      "t": 2.7,
+      "row": -3,
+      "kind": "backing",
+      "camera": "held_rear",
+      "eye": [
+        0.0026330796536058187,
+        0.25,
+        1.6482213735580444
+      ],
+      "projectedCentre": [
+        0.4366898536682129,
+        -1.3329999446868896,
+        1.3601863384246826
+      ],
+      "samples": 24,
+      "frame": 0,
+      "rail_or_conduit": 0
+    },
+    {
+      "route": "l2-to-l1",
+      "t": 2.2,
+      "row": -1,
+      "kind": "glyph",
+      "camera": "normal",
+      "eye": [
+        0.0026330796536058187,
+        0.25,
+        1.6482213735580444
+      ],
+      "projectedCentre": [
+        0.4647774398326874,
+        -1.3330000638961792,
+        1.0057429075241089
+      ],
+      "samples": 142,
+      "frame": 0,
+      "rail_or_conduit": 0
+    },
+    {
+      "route": "l2-to-l1",
+      "t": 2.2,
+      "row": 0,
+      "kind": "glyph",
+      "camera": "normal",
+      "eye": [
+        0.0026330796536058187,
+        0.25,
+        1.6482213735580444
+      ],
+      "projectedCentre": [
+        0.47305503487586975,
+        -1.3329999446868896,
+        2.121483325958252
+      ],
+      "samples": 98,
+      "frame": 0,
+      "rail_or_conduit": 0
+    },
+    {
+      "route": "l2-to-l1",
+      "t": 2.2,
+      "row": -1,
+      "kind": "backing",
+      "camera": "normal",
+      "eye": [
+        0.0026330796536058187,
+        0.25,
+        1.6482213735580444
+      ],
+      "projectedCentre": [
+        0.4366898536682129,
+        -1.3329999446868896,
+        1.0045652389526367
+      ],
+      "samples": 24,
+      "frame": 0,
+      "rail_or_conduit": 0
+    },
+    {
+      "route": "l2-to-l1",
+      "t": 2.2,
+      "row": 0,
+      "kind": "backing",
+      "camera": "normal",
+      "eye": [
+        0.0026330796536058187,
+        0.25,
+        1.6482213735580444
+      ],
+      "projectedCentre": [
+        0.4366898536682129,
+        -1.3329999446868896,
+        2.111558437347412
+      ],
+      "samples": 24,
+      "frame": 0,
+      "rail_or_conduit": 0
+    },
+    {
+      "route": "l2-to-l1",
+      "t": 2.7,
+      "row": -3,
+      "kind": "glyph",
+      "camera": "normal",
+      "eye": [
+        0.0365641824901104,
+        -0.5317129492759705,
+        1.648547887802124
+      ],
+      "projectedCentre": [
+        0.37727317214012146,
+        -1.3329999446868896,
+        1.4287967681884766
+      ],
+      "samples": 157,
+      "frame": 0,
+      "rail_or_conduit": 0
+    },
+    {
+      "route": "l2-to-l1",
+      "t": 2.7,
+      "row": -3,
+      "kind": "backing",
+      "camera": "normal",
+      "eye": [
+        0.0365641824901104,
+        -0.5317129492759705,
+        1.648547887802124
+      ],
+      "projectedCentre": [
+        0.3522493541240692,
+        -1.3329999446868896,
+        1.4269113540649414
+      ],
+      "samples": 24,
+      "frame": 0,
+      "rail_or_conduit": 0
+    },
+    {
+      "route": "l2-to-l1",
+      "t": 2.7,
+      "row": -3,
+      "kind": "glyph",
+      "camera": "held_rear",
+      "eye": [
+        0.0026330796536058187,
+        0.25,
+        1.6482213735580444
+      ],
+      "projectedCentre": [
+        0.46759843826293945,
+        -1.3329999446868896,
+        1.363816499710083
+      ],
+      "samples": 157,
+      "frame": 0,
+      "rail_or_conduit": 0
+    },
+    {
+      "route": "l2-to-l1",
+      "t": 2.7,
+      "row": -3,
+      "kind": "backing",
+      "camera": "held_rear",
+      "eye": [
+        0.0026330796536058187,
+        0.25,
+        1.6482213735580444
+      ],
+      "projectedCentre": [
+        0.4366898536682129,
+        -1.3329999446868896,
+        1.3601863384246826
+      ],
+      "samples": 24,
+      "frame": 0,
+      "rail_or_conduit": 0
+    }
+  ],
+  "glyphSamples": 1108,
+  "backingSamples": 192,
+  "frameBlocks": 0,
+  "railBlocks": 0
+}

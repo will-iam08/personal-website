@@ -1,0 +1,11 @@
+{
+  "bytes": 598672,
+  "errors": 0,
+  "warnings": 0,
+  "contractNodesPreserved": 29,
+  "clips": [
+    "DoorsOpen",
+    "DoorsClose"
+  ],
+  "duration": 1.2
+}

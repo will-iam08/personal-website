@@ -440,8 +440,11 @@ for name, y, pitch in (("ShaftLoopNear", -2.28, 2.0), ("ShaftLoopFar", -4.70, 1.
             if ftag:
                 # Stencil plates project forward of the power conduits: at phone
                 # resolution a cable across a letter can erase the whole stroke.
-                parts("Shaft far stencil band", (.86, y + 1.782, z + .95), (.79, .012, .150), shadow)
-                label(f"ShaftFar_{i}", ftag, (.86, y + 1.800, z + .95), .220, white,
+                # The runtime rear eye is Blender y=+0.25, not inside the
+                # rear window. Clear both foreground rails and the aperture:
+                # use a compact plate entirely within one glazed pane.
+                parts("Shaft far stencil band", (.63, y + 2.662, z + 1.00), (.59, .012, .085), shadow)
+                label(f"ShaftFar_{i}", ftag, (.63, y + 2.680, z + 1.00), .158, white,
                       shaft_collection, loop, rear=True, spacing=1.14)
 
 fixed = partial(cube, c=shaft_collection, parent=shaft)
