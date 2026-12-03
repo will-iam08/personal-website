@@ -303,7 +303,7 @@ html:has(.ab) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 .lx__dots i:nth-child(2) { animation-delay: 0.15s; } .lx__dots i:nth-child(3) { animation-delay: 0.3s; }
 @keyframes lx-dot { 0%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
 .lx__meter { position: relative; height: 4px; border-radius: 4px; background: #1a232d; overflow: hidden; }
-.lx__bar { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(var(--p)); background: linear-gradient(90deg, var(--teal-d), var(--teal) 80%, #f0d3a3); }
+.lx__bar { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(var(--p, 0)); background: linear-gradient(90deg, var(--teal-d), var(--teal) 80%, #f0d3a3); }
 .lx__bar::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, #ffffff55, transparent); background-size: 40% 100%; background-repeat: no-repeat; animation: lx-shim 1.4s linear infinite; }
 @keyframes lx-shim { from { background-position: -40% 0; } to { background-position: 140% 0; } }
 .lx__nums { display: flex; justify-content: space-between; align-items: baseline; margin-top: 12px; }

@@ -46,7 +46,11 @@ export function LabLoader({
   const l = locale
   const [phase, setPhase] = useState<'open' | 'load' | 'arrive'>('open')
   const [s, setS] = useState<BootProgress>(boot.get)
-  const [shown, setShown] = useState(0)
+  // the percentage and bar are written straight to the DOM every frame: a React update per frame would also make React retry
+  // the lab's still-suspended 3D tree (World) on each one
+  const rootRef = useRef<HTMLDivElement>(null)
+  const pctRef = useRef<HTMLSpanElement>(null)
+  const meterRef = useRef<HTMLDivElement>(null)
   const [bytes, setBytes] = useState(0)
   const reduce = useRef(prefersReducedMotion()).current
   const cb = useRef({ onCovered, onDone })
@@ -99,7 +103,12 @@ export function LabLoader({
       const goal = capped ? 1 : tgt
       cur = Math.max(cur, cur + (goal - cur) * (reduce ? 1 : 0.07))
       if (goal >= 1 && cur > 0.995) cur = 1
-      setShown(cur)
+      rootRef.current?.style.setProperty('--p', cur.toFixed(4))
+      const pct = String(Math.round(cur * 100))
+      if (pctRef.current && pctRef.current.firstChild?.nodeValue !== pct) {
+        pctRef.current.firstChild!.nodeValue = pct
+        meterRef.current?.setAttribute('aria-valuenow', pct)
+      }
       if (cur >= 1 && !finished && (st.ready || capped)) {
         finished = true
         setPhase('arrive')
@@ -112,7 +121,6 @@ export function LabLoader({
     return () => cancelAnimationFrame(raf)
   }, [reduce])
 
-  const pct = Math.round(shown * 100)
   const steps: Array<{ label: string; detail?: string; state: 'done' | 'live' | 'wait' }> = [
     { label: T.stepCode[l], state: s.code >= 1 ? 'done' : 'live' },
     {
@@ -131,11 +139,10 @@ export function LabLoader({
   const style = {
     ['--ox' as string]: `${from?.x ?? window.innerWidth / 2}px`,
     ['--oy' as string]: `${from?.y ?? window.innerHeight / 2}px`,
-    ['--p' as string]: shown.toFixed(4),
   } as CSSProperties
 
   return (
-    <div className="lx" data-phase={phase} data-reduce={reduce ? '' : undefined} style={style} role="dialog" aria-modal="true" aria-labelledby="lx-title" data-testid="lab-loader">
+    <div ref={rootRef} className="lx" data-phase={phase} data-reduce={reduce ? '' : undefined} style={style} role="dialog" aria-modal="true" aria-labelledby="lx-title" data-testid="lab-loader">
       <div className="lx__tunnel" aria-hidden>
         {Array.from({ length: 6 }, (_, i) => (
           <span key={i} className="lx__ring" style={{ ['--i' as string]: i } as CSSProperties} />
@@ -154,12 +161,12 @@ export function LabLoader({
             <i />
           </span>
         </h2>
-        <div className="lx__meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={T.enRoute[l]}>
+        <div className="lx__meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} ref={meterRef} aria-valuenow={0} aria-label={T.enRoute[l]}>
           <div className="lx__bar" />
         </div>
         <div className="lx__nums">
-          <span className="lx__pct" data-testid="lab-progress">
-            {pct}
+          <span className="lx__pct" ref={pctRef} data-testid="lab-progress">
+            {'0'}
             <small>%</small>
           </span>
           <span className="lx__bytes">

@@ -66,18 +66,22 @@ export function requestWorldTeleport(target: StationId | ChapterId): void {
   )
 }
 
+// cached: a render that suspends before it commits runs useState initialisers again, and every probe canvas holds a WebGL context
+let webglSupport: boolean | undefined
 function detectWebGLSupport(): boolean {
+  if (webglSupport !== undefined) return webglSupport
   if (typeof document === 'undefined') return false
   try {
     const canvas = document.createElement('canvas')
-    return !!(
-      canvas.getContext('webgl2') ||
+    const gl = (canvas.getContext('webgl2') ||
       canvas.getContext('webgl') ||
-      canvas.getContext('experimental-webgl')
-    )
+      canvas.getContext('experimental-webgl')) as WebGLRenderingContext | null
+    webglSupport = !!gl
+    gl?.getExtension('WEBGL_lose_context')?.loseContext() // free the probe context right away
   } catch {
-    return false
+    webglSupport = false
   }
+  return webglSupport
 }
 
 interface ErrorBoundaryProps {
