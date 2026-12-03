@@ -12,6 +12,7 @@
  *   CPU       CDP CPU throttling rate (e.g. 4)
  *   GPU       comma list; 'unlock' = no vsync/frame cap (fps = real throughput); 'test' = the flags our headless tests use (--use-angle=d3d11 --ignore-gpu-blocklist); 'high' = --force_high_performance_gpu;
  *             'low' = --force_low_power_gpu (iGPU) ; default = no GPU flags (what a normal Chrome does)
+ *   BROWSER   'webkit' = Playwright's WebKit (closest to Safari available on Windows; no CPU throttling/profiles)
  *   HEADLESS  1 = headless (to compare with our old test numbers)
  *   PARAMS    extra query string, e.g. 'q=high'
  *   OUT       JSON report path (default .qa-shots/perf/<label>.json); LABEL = report name
@@ -28,7 +29,8 @@ import { createRequire } from 'node:module'
 const ROOT = path.resolve(import.meta.dirname, '..')
 const PW = process.env.PW_CORE ?? 'C:/Users/willi/AppData/Local/Temp/pw/node_modules/playwright-core'
 const require = createRequire(fs.existsSync(PW) ? path.join(PW, 'x.js') : import.meta.url)
-const { chromium } = require(fs.existsSync(PW) ? PW : 'playwright-core')
+const pw = require(fs.existsSync(PW) ? PW : 'playwright-core')
+const WEBKIT = process.env.BROWSER === 'webkit'
 
 const BASE = process.argv[2] ?? 'http://127.0.0.1:4173'
 const W = +(process.env.W ?? 1707), H = +(process.env.H ?? 898), DSF = +(process.env.DSF ?? 1.5)
@@ -49,7 +51,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const T0 = Date.now()
 const log = (...a) => console.log(`[${((Date.now() - T0) / 1000).toFixed(1)}s]`, ...a)
 
-const browser = await chromium.launch({
+const browser = WEBKIT ? await pw.webkit.launch({ headless: process.env.HEADLESS === '1' }) : await pw.chromium.launch({
   executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: process.env.HEADLESS === '1',
   args: [...gpuArgs, '--autoplay-policy=no-user-gesture-required', `--window-size=${W + 16},${H + 120}`],
@@ -59,7 +61,7 @@ const page = await ctx.newPage()
 const errors = []
 page.on('console', (m) => { if (m.type() === 'error' && !/502|Bad Gateway|\/api\//.test(m.text())) errors.push(m.text()) })
 page.on('pageerror', (e) => { errors.push(`pageerror: ${e.message}`); if (process.env.STACK) console.log('PAGEERROR', e.stack) })
-const cdp = await ctx.newCDPSession(page)
+const cdp = WEBKIT ? { send: async () => ({}) } : await ctx.newCDPSession(page)
 if (process.env.CPU) await cdp.send('Emulation.setCPUThrottlingRate', { rate: +process.env.CPU })
 // PROFILE=<startPhase>,<endPhase>: CPU-profile that span (use an unminified build: npx vite build --minify false --sourcemap --outDir dist-prof)
 const [profA, profB] = (process.env.PROFILE ?? '').split(',')
