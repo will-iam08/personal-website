@@ -79,6 +79,9 @@ html:has(.ab) { scroll-behavior: smooth; scroll-padding-top: 72px; }
   background: rgba(7, 9, 13, 0.72); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2);
   border-bottom: 1px solid rgba(40, 50, 63, 0.6); animation: ab-down 0.7s var(--ease) both; }
 @keyframes ab-down { from { transform: translateY(-100%); } }
+.ab-top { transition: background-color 0.25s ease, border-color 0.25s ease; }
+.ab-top[data-scrolled] { background: #080a0f; -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom-color: rgba(52, 64, 80, 0.75); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .ab-top { background: #07090d; } }
 .ab-top__in { max-width: 1160px; margin: 0 auto; height: 60px; padding: 0 var(--gut-r) 0 var(--gut); display: flex; align-items: center; gap: 16px; }
 .ab-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink) !important; font-weight: 600; letter-spacing: 0.01em; min-width: 0; }
 .ab-brand__mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em;

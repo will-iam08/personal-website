@@ -133,6 +133,19 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
     }
   }, [])
 
+  // once the page has scrolled, the top bar gets an opaque backdrop so nothing reads through it
+  const topRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    let on: boolean | null = null
+    const sync = () => {
+      const next = window.scrollY > 4
+      if (next !== on) topRef.current?.toggleAttribute('data-scrolled', (on = next))
+    }
+    sync()
+    window.addEventListener('scroll', sync, { passive: true })
+    return () => window.removeEventListener('scroll', sync)
+  }, [])
+
   const visit = (e: MouseEvent<HTMLButtonElement>) => {
     const b = e.currentTarget.getBoundingClientRect()
     const at = { x: b.left + b.width / 2, y: b.top + b.height / 2 }
@@ -166,7 +179,7 @@ export function About({ locale, onLocale, onVisitLab, leaving }: AboutProps) {
       <a className="ab-skip" href="#about">
         {T.about[l]}
       </a>
-      <header className="ab-top">
+      <header className="ab-top" ref={topRef}>
         <div className="ab-top__in">
           <a className="ab-brand" href="#top">
             <span className="ab-brand__mark" aria-hidden>
