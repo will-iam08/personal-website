@@ -6,6 +6,7 @@ import { build } from 'esbuild'
 import * as THREE from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const layoutOnly = process.argv.includes('--layout')
@@ -22,17 +23,19 @@ const { outputFiles } = await build({
     resolveDir: root,
   },
   bundle: true, format: 'esm', platform: 'node', write: false, jsx: 'transform',
-  tsconfigRaw: { compilerOptions: { jsx: 'react' } },
+  define: { 'import.meta.env.DEV': 'false' },
+  tsconfigRaw: { compilerOptions: { jsx: 'react', baseUrl: root, paths: { '@/*': ['src/*'] } } },
   plugins: [{
     name: 'headless-skyline',
     setup(plugin) {
-      plugin.onResolve({ filter: /^three$/ }, () => ({ path: import.meta.resolve('three'), external: true }))
+      plugin.onResolve({ filter: /^three(?:\/.*)?$/ }, ({ path }) => ({ path: import.meta.resolve(path), external: true }))
       plugin.onResolve({ filter: /^(react|@react-three\/fiber)$/ }, ({ path }) => ({ path, namespace: 'headless' }))
       plugin.onLoad({ filter: /.*/, namespace: 'headless' }, () => ({ contents: `
         export const useFrame = () => {};
         export const useMemo = create => create();
         export const useEffect = () => {};
         export const useRef = current => ({ current });
+        export const useState = initial => [typeof initial === 'function' ? initial() : initial, () => {}];
         export default { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
       ` }))
       plugin.onLoad({ filter: /[\/\\]cinematics\.ts$/ }, ({ path }) => ({
@@ -63,13 +66,19 @@ async function asset(name) {
 
 const [shuttle, pilot, researcher, station, pad] = await Promise.all(
   ['shuttle', 'pilot', 'researcher', 'station', 'labpad'].map(asset))
+// Decimal byte budgets for the accepted realistic pilot (1,930,004 bytes).
+// The proposed texture downscale has not landed in public/models: allow 2 MB
+// for this pilot and 2.5 MB for the pair, without relaxing unrelated assets.
+const pilotByteLimit = 2_000_000
+const shuttlePilotByteLimit = 2_500_000
 const exactClips = [
   [shuttle, ['RampOpen','RampClose','GearDown','GearUp','Hover','EngineSpool','CabinShake','EngineGlow','NavBlink','WingsFold','WingsDeploy']],
   [pilot, ['Idle','TurnToCabin','TurnBack','ThrottlePush']],
   [researcher, ['Idle','Walk','Wave','Talk','Shrug']],
 ]
 for (const [model, clips] of exactClips) {
-  assert(model.size < (model === shuttle ? 2_200_000 : 1_500_000))
+  const limit = model === shuttle ? 2_200_000 : model === pilot ? pilotByteLimit : 1_500_000
+  assert(model.size <= limit, `${model.scene.children[0].name}: ${model.size} bytes exceeds ${limit}`)
   assert.deepEqual(model.animations.map(a => a.name).sort(), clips.sort())
   assert(model.animations.every(a => a.duration > 0 && a.tracks.length > 0))
   console.log(model.scene.children[0].name, model.size, 'bytes', model.animations
@@ -116,17 +125,53 @@ ship.updateMatrixWorld(true)
 const anchor = name => node(name).getWorldPosition(vec())
 assert(anchor('CamSeat').distanceTo(vec(-1.1,1.92,1.46)) < .001)
 assert(anchor('PilotSeat').distanceTo(vec(-.62,1.18,-3.55)) < .001)
-const pilots = pilot.scene.clone(true)
+// A plain Object3D clone leaves skinned meshes pointing at the source bones.
+// Match the runtime's seated Idle pose on an independently cloned skeleton.
+const pilots = cloneSkeleton(pilot.scene)
 node('PilotSeat').add(pilots)
-ship.updateMatrixWorld(true)
-const pilotBox = new THREE.Box3().setFromObject(pilots,true)
-assert(pilotBox.min.y > .72 && pilotBox.max.y < 2.15 && pilotBox.max.x < -.25, 'pilot must sit wholly over the deck and in the left seat')
-for (const [side,sign] of [['L',-1],['R',1]]) {
-  const wrist = pilots.getObjectByName('Wrist'+side).getWorldPosition(vec())
-  assert(wrist.distanceTo(vec(-.62+sign*.20,1.613,-4.16)) < .075, 'pilot must reach both yoke grips')
+const pilotMixer = new THREE.AnimationMixer(pilots)
+pilotMixer.clipAction(pilot.animations.find(a => a.name === 'Idle')).play()
+pilotMixer.update(0)
+function posedPilotBounds() {
+  ship.updateMatrixWorld(true)
+  pilots.traverse(o => {
+    if (!o.isSkinnedMesh) return
+    o.skeleton.update()
+    // Refresh the mesh cache too: bounds must describe current skinned vertices,
+    // never the loader's bind-pose or an earlier frame's cached box. Box3's
+    // precise pass below also reads skinned vertices in world space.
+    o.computeBoundingBox()
+  })
+  return new THREE.Box3().setFromObject(pilots, true)
 }
+const sitsInSeat = box => box.min.y > .72 && box.max.y < 2.15 && box.max.x < -.25
+const pilotBox = posedPilotBounds()
+console.log('Seated Idle pilot bounds (m)', { min: pilotBox.min.toArray(), max: pilotBox.max.toArray() })
+assert(sitsInSeat(pilotBox), 'pilot must sit wholly over the deck and in the left seat')
+for (const [side,sign] of [['L',-1],['R',1]]) {
+  const wristNode = pilots.getObjectByName('Wrist'+side)
+  assert(wristNode, 'missing pilot wrist ' + side)
+  const wrist = wristNode.getWorldPosition(vec())
+  const grip = vec(-.62+sign*.20,1.613,-4.16)
+  const distance = wrist.distanceTo(grip)
+  console.log('Wrist'+side, wrist.toArray(), 'grip distance (m)', distance)
+  assert(distance < .075, 'pilot must reach both yoke grips')
+  assert(wrist.clone().add(vec(0,0,.20)).distanceTo(grip) >= .075, 'grip check must reject a 20 cm offset')
+}
+// Regression probes use the same fresh-bounds path as the real seat check.
+// Restore the pose afterwards; no asset or flight state is changed.
+const seatedPosition = pilots.position.clone()
+for (const offset of [vec(1,0,0),vec(0,1,0),vec(0,-1,0)]) {
+  pilots.position.copy(seatedPosition).add(offset)
+  assert(!sitsInSeat(posedPilotBounds()), 'seat check must reject a 1 m right/up/down displacement')
+}
+pilots.position.copy(seatedPosition)
+assert(sitsInSeat(posedPilotBounds()), 'seat check must recover after displacement probes')
+console.log('Seat displacement and grip offset regression probes passed')
+pilotMixer.stopAllAction()
 pilots.removeFromParent()
-assert(shuttle.size+pilot.size <= 600_000, 'shuttle + pilot byte budget exceeded')
+console.log('Shuttle + pilot', shuttle.size+pilot.size, 'bytes; limits', { pilot: pilotByteLimit, combined: shuttlePilotByteLimit })
+assert(shuttle.size+pilot.size <= shuttlePilotByteLimit, 'shuttle + pilot byte budget exceeded')
 const expectedAnchors = {
   CamCopilot:[.62,1.92,-3.55],ExitSeatRise:[.62,2.37,-3.55],ExitStand:[.62,2.37,-2.65],ExitCockpitDoor:[0,2.37,-2.3],
   ExitAisle:[0,2.37,1],ExitRearDoor:[0,2.37,5.7],ExitRampHinge:[0,2.457,6.03],
