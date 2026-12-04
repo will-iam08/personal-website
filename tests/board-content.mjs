@@ -19,6 +19,13 @@ try {
     const page = await ctx.newPage(), errors = []
     page.on('pageerror', e => errors.push(e.message))
     await page.goto(base)
+    if (phone) {
+      const note = await page.locator('[data-testid="phone-lab-note"]').boundingBox()
+      const port = await page.locator('[data-comp="port"] .bd-port__shell').boundingBox()
+      const hero = await page.locator('[data-testid="board-hero"]').boundingBox()
+      assert(note.x + note.width <= port.x, 'phone lab instruction must not overlap the port')
+      assert(note.y + note.height <= hero.y + hero.height, 'phone lab instruction must fit the hero')
+    }
     await page.locator('#projects').scrollIntoViewIfNeeded()
     assert.equal(await page.locator('[data-testid="cartridge"]').count(), modules.length)
     for (const p of modules) {

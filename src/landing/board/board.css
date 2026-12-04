@@ -216,7 +216,7 @@ html:has(.bd) { background: #090b0d; }
 .bd-lab__go:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px rgba(var(--acc-rgb), 0.6), 0 calc(var(--k) * 0.8) calc(var(--k) * 2.4) rgba(var(--acc-rgb), 0.3); }
 .bd-lab__go svg { width: 1.1em; height: 1.1em; }
 .bd-lab__hint { font: 600 calc(var(--k) * 0.6) / 1.2 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--silk); opacity: 0.5; }
-.bd-lab__note { font: 400 calc(var(--k) * 1.05) / 1.45 var(--font); color: var(--ink2); max-width: 30em; }
+.bd-lab__note { font: 400 calc(var(--k) * 1.05) / 1.45 var(--font); color: var(--ink2); max-width: 100%; }
 .bd-hero[data-layout="tall"] .bd-lab__q { font-size: calc(var(--k) * 1.35); }
 .bd-hero[data-layout="tall"] .bd-lab__note { font-size: calc(var(--k) * 1.12); }
 .bd-hero[data-layout="tall"] .bd-lab__go { font-size: calc(var(--k) * 1.2); }

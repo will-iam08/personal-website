@@ -42,6 +42,7 @@ export const B = {
   // scope
   scope: { en: 'Probe', zh: '探头' },
   scopeDemo: { en: 'Illustrative signal', zh: '示意信号' },
+  phoneLab: { en: 'The 3D lab tour needs a computer.', zh: '3D 实验室参观需要用电脑打开。' },
   // sections
   kAbout: { en: 'U1 · MCU', zh: 'U1 · 主控' },
   kExp: { en: 'U2–U4 · Memory', zh: 'U2–U4 · 存储' },

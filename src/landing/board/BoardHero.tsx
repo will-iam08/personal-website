@@ -718,7 +718,7 @@ export function BoardHero({ l, phone, onVisitLab, plugRef }: BoardHeroProps) {
               </>
             ) : (
               <p className="bd-lab__note" id="bd-phone-note" data-testid="phone-lab-note" data-open={phoneNote ? '' : undefined}>
-                {T.phoneLab[l]}
+                {B.phoneLab[l]}
               </p>
             )}
           </div>

@@ -19,6 +19,8 @@ Recovered fixes stabilize the cartridge bench during flashing, make tall reveal 
 
 Lighthouse also found that the console's log role invalidated its list items. Restoring native ordered-list semantics fixes that accessibility defect. Moving the power lever with a transform instead of animating its top position removes the measured layout shift.
 
+Live Chinese phone captures exposed the longer computer-only instruction running behind the port illustration. V5 now uses the concise first sentence and caps its width to its allocated board area; board-content checks that the instruction clears the port and fits inside the hero.
+
 The visual tradeoff remains that decorative component labels are small and muted, especially on phones; they supplement larger accessible link targets. Phone users must scroll through the tall board to reach the detailed sections. This is usable, but the v4 fallback is calmer and quicker to scan.
 
 ## Verification and evidence
