@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
 import type { Locale } from '@/types/portfolio'
 import { boot } from '@/state/boot'
-import { About } from './About'
+import Board from './board/Board'
 import { LabLoader } from './LabLoader'
 import { exitToAbout, isPhoneLike, labRequested, urlFor } from './detect'
 import './landing.css'
 import { applyTheme } from './theme'
 
 applyTheme()
+
+/** `?v=4` keeps the v4 About page for comparison (its own lazy chunk); everyone else gets the v5 board. */
+const V4 = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('v') === '4'
+const About = lazy(() => import('./About').then((m) => ({ default: m.About })))
 
 /**
  * Site root. Everyone lands on the About page; "Visit my lab" (desktop) runs the transit sequence while the 3D lab downloads:
@@ -99,7 +103,14 @@ export default function Site() {
   return (
     <>
       {App && covered && <App />}
-      {showAbout && <About locale={locale} onLocale={setLocale} onVisitLab={phone ? null : visit} leaving={phase === 'loading'} />}
+      {showAbout &&
+        (V4 ? (
+          <Suspense fallback={null}>
+            <About locale={locale} onLocale={setLocale} onVisitLab={phone ? null : visit} leaving={phase === 'loading'} />
+          </Suspense>
+        ) : (
+          <Board locale={locale} onLocale={setLocale} onVisitLab={phone ? null : visit} leaving={phase === 'loading'} />
+        ))}
       {phase === 'loading' && (
         <LabLoader locale={locale} from={from} onCovered={onCovered} onDone={() => setPhase('lab')} onCancel={exitToAbout} />
       )}
