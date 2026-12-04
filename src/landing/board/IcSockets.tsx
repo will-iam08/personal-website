@@ -50,8 +50,14 @@ function Group({ g, l, projects, ready, githubUrl, i, trace }: { g: SkillGroup; 
   const toCart = (id: string) => (e: RMouseEvent<HTMLAnchorElement>) => {
     e.preventDefault()
     trace.hide()
-    window.dispatchEvent(new CustomEvent('bd-flash', { detail: id }))
-    document.getElementById('projects')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
+    const cartridge = document.getElementById(`cart-${id}`)
+    if (cartridge) window.dispatchEvent(new CustomEvent('bd-flash', { detail: id }))
+    const target = document.getElementById(cartridge ? 'projects' : `p-${id}`)
+    if (!target) return
+    const section = cartridge ? target : target.closest('section') ?? target
+    section.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
+    target.tabIndex = -1
+    target.focus({ preventScroll: true })
   }
   return (
     <div className="ab-skill bd-skill" data-reveal style={{ ['--d' as string]: `${i * 70}ms` }} data-testid="skill-group">
@@ -96,7 +102,7 @@ function Group({ g, l, projects, ready, githubUrl, i, trace }: { g: SkillGroup; 
           used.map((p) => (
             <a
               key={p.id}
-              href={`#p-${p.id}`}
+              href={p.id === 'hardware-lab' ? `#p-${p.id}` : '#projects'}
               onClick={toCart(p.id)}
               onPointerEnter={(e) => trace.show(e.currentTarget, p.id)}
               onPointerLeave={trace.hide}

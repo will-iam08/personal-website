@@ -11,7 +11,8 @@ import { sfx } from './sfx'
  * Projects as cartridges (v5). Each project is a small daughterboard module. Dragging one into the expansion slot J3 (mouse
  * or pen) or pressing its Flash button flashes it: a short hex-dump progress readout, then its v4 wireframe boots on the
  * bench above the slot, with the same hotspots, exploded view and details dialog (../Model3D.tsx, ../ProjectDetail.tsx).
- * The first module is flashed when the section first comes into view, so there is always something running.
+ * Module 1 is running from the first render (no layout jump, readable without scripts finishing); the flash readout is an
+ * overlay on the stage, so the page does not change height while it plays.
  * ← / → on the bench (and the arrow buttons, and a swipe on touch screens) flash the previous / next module.
  * Reduced motion: flashing is instant. Facts come only from src/content.
  */
@@ -32,7 +33,7 @@ function dump(p: Project): string[] {
 }
 
 export function Cartridges({ items, l }: { items: Project[]; l: Locale }) {
-  const [cur, setCur] = useState(-1)
+  const [cur, setCur] = useState(0)
   const [flashing, setFlashing] = useState<number | null>(null)
   const [pct, setPct] = useState(0)
   const [open, setOpen] = useState<number | null>(null)
@@ -72,24 +73,6 @@ export function Cartridges({ items, l }: { items: Project[]; l: Locale }) {
     [items.length, reduced],
   )
   useEffect(() => () => window.clearInterval(timer.current), [])
-
-  // flash the first module when the section first comes into view
-  useEffect(() => {
-    const el = root.current
-    if (!el) return
-    if (typeof IntersectionObserver === 'undefined') return setCur(0)
-    const io = new IntersectionObserver((en) => {
-      if (en.some((e) => e.isIntersecting)) {
-        io.disconnect()
-        setCur((c) => {
-          if (c < 0) window.setTimeout(() => flash(0), 0)
-          return c
-        })
-      }
-    }, { threshold: 0.25 })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [flash])
 
   // a skill's "used in" link asks for a module: flash it
   useEffect(() => {
@@ -226,7 +209,7 @@ export function Cartridges({ items, l }: { items: Project[]; l: Locale }) {
               </p>
             </div>
           )}
-          {p && !fl && (
+          {p && (
             <article className="ab-slide bd-run" id={`p-${p.id}`} data-i={cur} data-active="" aria-roledescription="slide" aria-label={`${cur + 1} / ${n} · ${p.title[l]}`} data-testid="project-slide" key={p.id}>
               <div className="ab-slide__stage bd-run__model">
                 <span className="ab-slide__no" aria-hidden>
@@ -281,7 +264,7 @@ export function Cartridges({ items, l }: { items: Project[]; l: Locale }) {
               </div>
             </article>
           )}
-          {!p && !fl && <p className="bd-bench__empty">{B.slotEmpty[l]}</p>}
+          {!p && <p className="bd-bench__empty">{B.slotEmpty[l]}</p>}
         </div>
         <div className="bd-slot" ref={slot} data-over={over ? '' : undefined} data-testid="slot" aria-hidden>
           <span className="bd-slot__mouth" />

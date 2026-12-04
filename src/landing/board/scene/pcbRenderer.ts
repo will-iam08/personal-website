@@ -346,6 +346,7 @@ export async function createRenderer(canvas: AnyCanvas, opts: BoardOpts, onStats
   }
 
   function animating(t: number): boolean {
+    if (opts.reduced) return false
     const booting = bootAt !== Infinity && t - bootAt < LAYOUTS[layout].bootS + 0.6
     let pulsing = false
     for (let i = 0; i < 6; i++) if (pulses[i * 4 + 3] > 0 && t - pulses[i * 4 + 1] < 0.6) pulsing = true

@@ -59,7 +59,7 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g
   await sleep(500)
   await page.screenshot({ path: path.join(OUT, 'skills-desktop.png') })
 
-  const anchors = new Set(await page.$$eval('[id^="p-"]', (e) => e.map((x) => x.id)))
+  const anchors = new Set(await page.$$eval('[id]', (e) => e.map((x) => x.id)))
   const map = []
   for (let gi = 0; gi < groups.length; gi++) {
     const chips = await page.$$(`${group(gi)} [data-testid="skill-chip"]`)
@@ -90,7 +90,7 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g
   // interactive demos respond
   const fw = groups.findIndex((g) => g.chips.includes('React'))
   if (fw >= 0) {
-    await page.click(`${group(fw)} [data-testid="skill-chip"]:text-is("React")`)
+    await page.locator(group(fw)).getByRole('button', { name: 'React', exact: true }).click()
     await sleep(400)
     const before = await page.$eval(`${group(fw)} .sd`, (s) => s.textContent)
     await page.click(`${group(fw)} .sd button[aria-label="+1"]`)
@@ -98,7 +98,7 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g
     await sleep(300)
     const after = await page.$eval(`${group(fw)} .sd`, (s) => s.textContent)
     if (before === after) fail('desktop: React demo did not respond to +1')
-    await page.click(`${group(fw)} [data-testid="skill-chip"]:text-is("PWAs")`)
+    await page.locator(group(fw)).getByRole('button', { name: 'PWAs', exact: true }).click()
     await sleep(400)
     const t0 = await page.$eval(`${group(fw)} .sd`, (s) => s.textContent)
     await page.click(`${group(fw)} .sd .sd-toggle`)

@@ -41,6 +41,7 @@ export const B = {
   bootSeek: { en: 'Seeking Winter 2027 co-op', zh: '寻找 Winter 2027 Co-op' },
   // scope
   scope: { en: 'Probe', zh: '探头' },
+  scopeDemo: { en: 'Illustrative signal', zh: '示意信号' },
   // sections
   kAbout: { en: 'U1 · MCU', zh: 'U1 · 主控' },
   kExp: { en: 'U2–U4 · Memory', zh: 'U2–U4 · 存储' },

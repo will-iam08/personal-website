@@ -52,6 +52,8 @@ for (const [name, dev] of Object.entries(DEVICES)) {
     page.on('request', (r) => urls.push(r.url()))
     await page.goto(BASE, { waitUntil: 'networkidle' })
     await page.waitForSelector('.ab')
+    // Include the deferred board worker/renderer, rather than measuring before its post-load timer fires.
+    await page.waitForTimeout(2600)
     if (await page.$('[data-testid="visit-lab"], [data-testid="visit-lab-nav"]')) fail(`${name}-${orient}: lab button shown on a phone`)
     const tag = `${name}-${orient}`
     console.log(`${tag}: ${(bytes / 1024).toFixed(1)} KB transferred, ${urls.length} requests`)
@@ -72,7 +74,8 @@ for (const [name, dev] of Object.entries(DEVICES)) {
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
       const r = await page.evaluate(() => {
         // slides parked inside a horizontal scroller (the project showcase) are off-screen on purpose
-        const inScroller = (el) => !!el.closest('.ab-show__track')
+        // (v5: the board canvas is oversized under a clipping hero for the tilt; the scope and tooltips are parked hidden)
+        const inScroller = (el) => !!el.closest('.ab-show__track, .bd-canvas, .bd-scope, .bd-tip')
         const over = [...document.querySelectorAll('.ab *:not(.ab-bg *):not(.ab-bg)')].filter((el) => {
           if (inScroller(el)) return false
           const b = el.getBoundingClientRect()

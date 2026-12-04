@@ -23,12 +23,21 @@ import { createRequire } from 'node:module'
 const ROOT = path.resolve(import.meta.dirname, '..')
 const require = createRequire(process.env.PW_CORE ? path.join(process.env.PW_CORE, 'x.js') : import.meta.url)
 const { chromium } = require('playwright-core')
+// This suite exercises the retained v4 particle scene; board-scene.mjs covers the default v5 renderer.
 const BASE = process.argv[2] ?? 'http://localhost:4173'
+const sceneUrl = (query = '') => {
+  const url = new URL(BASE)
+  url.searchParams.set('v', '4')
+  for (const [key, value] of new URLSearchParams(query)) url.searchParams.set(key, value)
+  return url.href
+}
 const OUT = process.env.QA_OUT ? path.resolve(process.env.QA_OUT) : path.join(ROOT, '.qa-shots', 'landing-v4')
 fs.mkdirSync(OUT, { recursive: true })
 const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let failures = 0
+const only = (process.env.ONLY ?? '').split(',').filter(Boolean)
+const want = key => !only.length || only.includes(key)
 const fail = (m) => { failures++; console.log('  FAIL', m) }
 const ignorable = (t) => /502|Bad Gateway|\/api\//.test(t)
 const HEAVY = /\.glb|\/assets\/(world|App|cinematics|quality)-|three/
@@ -81,7 +90,7 @@ async function frameTimes(page, ms, move) {
 }
 
 // ------------------------------------------------------------------ desktop
-for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
+if (want('desktop')) for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
   for (const dpr of [1, 2]) {
     const tag = `${vp.width}x${vp.height}@${dpr}x`
     const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: dpr })
@@ -92,11 +101,11 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
     const H = vp.height
 
     if (full) {
-      await page.goto(`${BASE}/?scene=0`, { waitUntil: 'networkidle' })
+      await page.goto(sceneUrl('scene=0'), { waitUntil: 'networkidle' })
       await sleep(1600)
       await page.screenshot({ path: path.join(OUT, `${tag}-hero-before-css-only.png`) })
     }
-    await page.goto(`${BASE}/?grain=still`, { waitUntil: 'networkidle' })
+    await page.goto(sceneUrl('grain=still'), { waitUntil: 'networkidle' })
     await page.waitForFunction(() => window.__hero?.running && window.__hero.counts.name > 0, null, { timeout: 15000 }).catch(() => fail(`${tag}: scene never started`))
     const tRun = Date.now()
     if (full) {
@@ -195,7 +204,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
 
       // skip: a fresh load, scrolled during the assembly, ends it at once
       const p2 = await ctx.newPage()
-      await p2.goto(BASE, { waitUntil: 'networkidle' })
+      await p2.goto(sceneUrl(), { waitUntil: 'networkidle' })
       await p2.waitForFunction(() => window.__hero?.counts.name > 0, null, { timeout: 15000 }).catch(() => {})
       await sleep(250)
       await p2.mouse.move(W / 2, H / 2)
@@ -278,11 +287,11 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
 }
 
 // ------------------------------------------------------------------ reduced motion, no WebGL
-{
+if (want('reduced')) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
   const page = await ctx.newPage()
   const { errors } = watch(page)
-  await page.goto(BASE, { waitUntil: 'networkidle' })
+  await page.goto(sceneUrl(), { waitUntil: 'networkidle' })
   await sleep(2500)
   const s = await heroStats(page)
   if (!s) fail('reduced motion: scene never created (expected one static frame)')
@@ -294,7 +303,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
   console.log(`reduced motion: frames ${s?.frames}, running ${s?.running}`)
   await ctx.close()
 }
-{
+if (want('fallback')) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await ctx.newPage()
   const { errors } = watch(page)
@@ -304,7 +313,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) 
     // the renderer would otherwise run in a worker on an OffscreenCanvas, out of reach of this stub
     delete HTMLCanvasElement.prototype.transferControlToOffscreen
   })
-  await page.goto(BASE, { waitUntil: 'networkidle' })
+  await page.goto(sceneUrl(), { waitUntil: 'networkidle' })
   await sleep(2500)
   const r = await page.evaluate(() => ({ scene: document.querySelector('.ab-bg')?.hasAttribute('data-scene'), city: getComputedStyle(document.querySelector('.ab-bg__still')).opacity }))
   if (r.scene || r.city === '0') fail(`no WebGL: fallback not shown (${JSON.stringify(r)})`)
@@ -319,7 +328,7 @@ const PHONES = {
   iphone14: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' },
   pixel7: { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36' },
 }
-for (const [name, dev] of Object.entries(PHONES)) {
+if (want('phones')) for (const [name, dev] of Object.entries(PHONES)) {
   for (const orient of ['portrait', 'landscape']) {
     const vp = orient === 'portrait' ? dev.viewport : { width: dev.viewport.height, height: dev.viewport.width }
     const tag = `${name}-${orient}`
@@ -330,7 +339,7 @@ for (const [name, dev] of Object.entries(PHONES)) {
     await cdp.send('Network.enable')
     let bytes = 0
     cdp.on('Network.loadingFinished', (e) => { bytes += e.encodedDataLength })
-    await page.goto(BASE, { waitUntil: 'networkidle' })
+    await page.goto(sceneUrl(), { waitUntil: 'networkidle' })
     await page.waitForFunction(() => window.__hero?.running, null, { timeout: 15000 }).catch(() => fail(`${tag}: scene never started`))
     await sleep(2200)
     const firstKB = bytes / 1024

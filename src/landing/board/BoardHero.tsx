@@ -424,7 +424,7 @@ export function BoardHero({ l, phone, onVisitLab, plugRef }: BoardHeroProps) {
   })
 
   const seek = l === 'zh' ? B.bootSeek.zh : B.bootSeek.en
-  const projectCount = projects.filter((p) => p.status !== 'under-excavation').length
+  const projectCount = projects.filter((p) => p.status !== 'under-excavation' && p.id !== 'hardware-lab').length
   const lines = [
     { t: '0.000', s: B.bootPg[l] },
     { t: '0.012', s: B.bootClk[l] },
@@ -674,7 +674,7 @@ export function BoardHero({ l, phone, onVisitLab, plugRef }: BoardHeroProps) {
               <span>{B.conTitle[l]}</span>
               <i className="bd-led bd-led--rx" />
             </p>
-            <ol className="bd-console__log" role="log" aria-label={B.conTitle[l]} data-testid="console">
+            <ol className="bd-console__log" aria-label={B.conTitle[l]} data-testid="console">
               {lines.map((ln, i) => (
                 <li key={i} className={ln.hot ? 'bd-console__hot' : undefined} style={{ ['--i' as string]: i, ['--n' as string]: ln.s.length + 10 } as CSSProperties}>
                   <span className="bd-console__t" aria-hidden>
@@ -725,7 +725,7 @@ export function BoardHero({ l, phone, onVisitLab, plugRef }: BoardHeroProps) {
           {onVisitLab && <Plug L={L} enabled={!reduced} onPlugged={plugged_} onGrab={setGrab} handle={plug} />}
         </div>
       </div>
-      <Probe net={net} enabled={probe} reduced={reduced} />
+      <Probe net={net} enabled={probe} reduced={reduced} l={l} />
       <a className="bd-cue" href="#about" aria-label={T.about[l]}>
         <span aria-hidden />
       </a>

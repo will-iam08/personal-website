@@ -160,8 +160,8 @@ html:has(.bd) { background: #090b0d; }
 .bd-sw { position: absolute; left: 1%; top: 6%; width: 32%; height: 88%; padding: 0; border: 0; border-radius: 6px; cursor: pointer;
   background: linear-gradient(180deg, #1f2226, #121417); box-shadow: 0 calc(var(--k) * 0.3) 0 #050607, 0 calc(var(--k) * 0.7) calc(var(--k) * 1.2) rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.07); }
 .bd-sw__lever { position: absolute; left: 22%; right: 22%; top: 12%; height: 38%; border-radius: 3px;
-  background: linear-gradient(180deg, #d9dde1, #8a9097); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6); transition: top 0.28s cubic-bezier(0.3, 1.5, 0.5, 1); }
-.bd-sw[aria-pressed="true"] .bd-sw__lever { top: 50%; }
+  background: linear-gradient(180deg, #d9dde1, #8a9097); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6); transition: transform 0.28s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.bd-sw[aria-pressed="true"] .bd-sw__lever { transform: translateY(100%); }
 .bd-hero[data-power="off"] .bd-sw { box-shadow: 0 0 0 1px rgba(var(--acc-rgb), 0.5), 0 0 calc(var(--k) * 1.6) rgba(var(--acc-rgb), 0.25), 0 calc(var(--k) * 0.3) 0 #050607; animation: bd-sw-hint 1.6s ease-in-out infinite; }
 @keyframes bd-sw-hint { 50% { box-shadow: 0 0 0 1px rgba(var(--acc-rgb), 0.15), 0 calc(var(--k) * 0.3) 0 #050607; } }
 .bd-sw:focus-visible { outline: 1.5px solid var(--acc); outline-offset: 3px; }
@@ -398,3 +398,7 @@ html:has(.bd) { background: #090b0d; }
 .bd-hero[data-layout="tall"] .bd-tp .bd-lbl { font-size: calc(var(--k) * 0.82); width: 6.5em; }
 .bd-hero[data-layout="tall"] .bd-console__log { font-size: calc(var(--k) * 0.8); }
 .bd-hero[data-layout="tall"] .bd-eeprom .bd-lbl { top: calc(100% + var(--k) * 1.2); }
+/* the flash readout overlays the running module, so the bench keeps its height */
+.bd-bench__stage { position: relative; }
+.bd-flash { position: absolute; inset: 0; z-index: 4; border-radius: 12px; background: rgba(6, 8, 10, 0.9); backdrop-filter: blur(3px); }
+.bd-bench[data-state="flash"] .bd-run { opacity: 0.25; }

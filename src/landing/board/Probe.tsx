@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import type { Locale } from '@/types/portfolio'
+import { B } from './strings'
 import type { Net, Wave } from './layout'
 
 /**
@@ -53,9 +55,10 @@ export interface ProbeProps {
   /** the probe cursor is on (desktop, pointer over the board) */
   enabled: boolean
   reduced: boolean
+  l: Locale
 }
 
-export function Probe({ net, enabled, reduced }: ProbeProps) {
+export function Probe({ net, enabled, reduced, l }: ProbeProps) {
   const tip = useRef<HTMLDivElement>(null)
   const scope = useRef<HTMLDivElement>(null)
   const cv = useRef<HTMLCanvasElement>(null)
@@ -162,7 +165,7 @@ export function Probe({ net, enabled, reduced }: ProbeProps) {
         <canvas ref={cv} width={176} height={58} />
         <p className="bd-scope__v">
           <span>{vpp}</span>
-          <span>50 ms/div</span>
+          <span>{B.scopeDemo[l]}</span>
         </p>
       </div>
     </>

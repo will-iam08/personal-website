@@ -270,7 +270,7 @@ export const LAYOUTS = { wide: build(WIDE), tall: build(TALL) }
 export type LayoutId = keyof typeof LAYOUTS
 
 /** Phones and narrow or portrait windows get the vertical board. */
-export const pickLayout = (w: number, h: number): LayoutId => (w < 760 || w / Math.max(1, h) < 0.9 ? 'tall' : 'wide')
+export const pickLayout = (w: number, h: number): LayoutId => (w < 760 || h < 520 || w / Math.max(1, h) < 0.9 ? 'tall' : 'wide')
 
 /** the net (if any) a component's click pulses, and the section it scrolls to */
 export const NAV: Partial<Record<CompId, { nets: string[]; target: string }>> = {
