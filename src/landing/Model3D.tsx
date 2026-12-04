@@ -175,6 +175,7 @@ export function Model3D({
                     className="ab-hs"
                     style={{ left: `${(h.x / 400) * 100}%`, top: `${(h.y / 260) * 100}%` } as CSSProperties}
                     aria-label={h.label[l]}
+                    data-side={h.x < 140 ? 'l' : h.x > 260 ? 'r' : undefined}
                     data-testid="hotspot"
                   >
                     <span className="ab-hs__dot" aria-hidden />

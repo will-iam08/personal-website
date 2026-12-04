@@ -424,6 +424,12 @@ html[data-lt="c"]:has(.ab) { background: #0c0d10; }
 .ab-hs:hover .ab-hs__tip, .ab-hs:focus-visible .ab-hs__tip, .ab-hs:focus .ab-hs__tip { opacity: 1; translate: -50% 0; }
 .ab-m3[data-ex] .ab-hs__tip { opacity: 0.9; translate: -50% 0; }
 .ab-m3:not([data-ex]) .ab-hs:not(:hover):not(:focus) .ab-hs__tip { opacity: 0; }
+/* tips of hotspots near an edge open inward, so a label never leaves the stage (or a phone screen) */
+.ab-hs[data-side="l"] .ab-hs__tip { left: -2px; }
+.ab-hs[data-side="r"] .ab-hs__tip { left: auto; right: -2px; }
+.ab-hs[data-side] .ab-hs__tip, .ab-m3[data-ex] .ab-hs[data-side] .ab-hs__tip { translate: 0 4px; }
+.ab-hs[data-side]:hover .ab-hs__tip, .ab-hs[data-side]:focus .ab-hs__tip, .ab-m3[data-ex] .ab-hs[data-side] .ab-hs__tip { translate: 0 0; }
+@media (max-width: 859px) { .ab-hs__tip { white-space: normal; width: max-content; max-width: 46vw; } }
 .ab-art--exp .ab-m3 { position: relative; inset: auto; width: 100%; aspect-ratio: 400 / 260; }
 .ab-art--exp .ab-m3__ex { bottom: -14px; right: 0; }
 
